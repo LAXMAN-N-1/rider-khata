@@ -202,4 +202,12 @@ class SpendsRepository {
       throw ApiException.fromDio(e);
     }
   }
+
+  Future<void> deleteCategory(String id) async {
+    try {
+      await _client.dio.delete<void>('${ApiPaths.categories}/$id');
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
 }

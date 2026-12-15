@@ -9,6 +9,7 @@ import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
@@ -680,10 +681,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   }
 
   Future<void> _createCustomCategory() async {
-    final slug = await showDialog<String>(
-      context: context,
-      builder: (_) => const _CreateCustomCategoryDialog(),
-    );
+    final slug = await showCreateCustomCategoryDialog(context);
     if (slug != null && mounted) {
       setState(() => _selectedCategory = slug);
     }
@@ -803,87 +801,8 @@ class _MoneyField extends StatelessWidget {
           : AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
       decoration: InputDecoration(
         labelText: label,
-        prefixText: '₹ ',
+        prefixText: '${MoneyFormatter.currencySymbol} ',
       ),
-    );
-  }
-}
-
-class _CreateCustomCategoryDialog extends ConsumerStatefulWidget {
-  const _CreateCustomCategoryDialog();
-
-  @override
-  ConsumerState<_CreateCustomCategoryDialog> createState() =>
-      _CreateCustomCategoryDialogState();
-}
-
-class _CreateCustomCategoryDialogState
-    extends ConsumerState<_CreateCustomCategoryDialog> {
-  final _nameCtrl = TextEditingController();
-  String? _error;
-  bool _submitting = false;
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('New spend category'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _nameCtrl,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Category name (e.g. Toll)'),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text(AppStrings.cancel),
-        ),
-        FilledButton(
-          onPressed: _submitting
-              ? null
-              : () async {
-                  final name = _nameCtrl.text.trim();
-                  if (name.isEmpty) {
-                    setState(() => _error = 'Enter category name');
-                    return;
-                  }
-                  setState(() {
-                    _submitting = true;
-                    _error = null;
-                  });
-                  try {
-                    final created = await ref
-                        .read(spendsRepositoryProvider)
-                        .createCustomCategory(CategoryCreate(name: name));
-                    await ref.read(authProvider.notifier).refreshAppConfig();
-                    if (context.mounted) Navigator.of(context).pop(created.slug);
-                  } on ApiException catch (e) {
-                    if (context.mounted) {
-                      setState(() {
-                        _error = e.detail;
-                        _submitting = false;
-                      });
-                    }
-                  }
-                },
-          child: const Text(AppStrings.save),
-        ),
-      ],
     );
   }
 }

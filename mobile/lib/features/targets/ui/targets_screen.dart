@@ -379,15 +379,17 @@ class _TargetFormSheetState extends ConsumerState<_TargetFormSheet> {
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     final totalPaise = MoneyFormatter.parsePaise(_totalCtrl.text);
+    final minPaise = ref.read(authProvider).config?.limits.targetMinPaise ?? 100;
     final maxPaise = ref.read(authProvider).config?.limits.targetMaxPaise ?? 500000000;
 
     if (name.isEmpty) {
       setState(() => _errorText = 'Enter a target name');
       return;
     }
-    if (totalPaise < 100 || totalPaise > maxPaise) {
+    if (totalPaise < minPaise || totalPaise > maxPaise) {
       setState(
-        () => _errorText = 'Amount must be ₹1 to ${MoneyFormatter.formatInr(maxPaise)}',
+        () => _errorText =
+            'Amount must be ${MoneyFormatter.formatInr(minPaise)} to ${MoneyFormatter.formatInr(maxPaise)}',
       );
       return;
     }
@@ -523,9 +525,9 @@ class _TargetFormSheetState extends ConsumerState<_TargetFormSheet> {
                 FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
               ],
               style: AppTheme.tabularAmountStyle.copyWith(fontSize: 18),
-              decoration: const InputDecoration(
-                labelText: 'Target amount (₹)',
-                prefixText: '₹ ',
+              decoration: InputDecoration(
+                labelText: 'Target amount (${MoneyFormatter.currencySymbol})',
+                prefixText: '${MoneyFormatter.currencySymbol} ',
               ),
             ),
             const SizedBox(height: 12),
@@ -679,9 +681,9 @@ class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
             inputFormatters: [
               FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
             ],
-            decoration: const InputDecoration(
-              labelText: 'Amount (₹)',
-              prefixText: '₹ ',
+            decoration: InputDecoration(
+              labelText: 'Amount (${MoneyFormatter.currencySymbol})',
+              prefixText: '${MoneyFormatter.currencySymbol} ',
             ),
           ),
           const SizedBox(height: 10),

@@ -11,6 +11,7 @@ import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
@@ -196,9 +197,13 @@ class HomeScreen extends ConsumerWidget {
     WidgetRef ref,
     int currentGoalPaise,
   ) async {
+    final maxPaise = ref.read(authProvider).config?.limits.incomeMaxPaise ?? 9999900;
     final newPaise = await showDialog<int>(
       context: context,
-      builder: (_) => _EditGoalDialog(initialGoalPaise: currentGoalPaise),
+      builder: (_) => _EditGoalDialog(
+        initialGoalPaise: currentGoalPaise,
+        maxGoalPaise: maxPaise,
+      ),
     );
 
     if (newPaise != null && context.mounted) {
@@ -267,12 +272,11 @@ class HomeScreen extends ConsumerWidget {
     QuickAddOut? existing,
     AppConfigOut? config,
   ) async {
-    final categories = CategoriesHelper.effectiveCategories(config);
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => _QuickAddFormDialog(
         existing: existing,
-        categories: categories,
+        config: config,
       ),
     );
     if (saved == true) {
@@ -283,8 +287,12 @@ class HomeScreen extends ConsumerWidget {
 
 class _EditGoalDialog extends StatefulWidget {
   final int initialGoalPaise;
+  final int maxGoalPaise;
 
-  const _EditGoalDialog({required this.initialGoalPaise});
+  const _EditGoalDialog({
+    required this.initialGoalPaise,
+    required this.maxGoalPaise,
+  });
 
   @override
   State<_EditGoalDialog> createState() => _EditGoalDialogState();
@@ -292,6 +300,7 @@ class _EditGoalDialog extends StatefulWidget {
 
 class _EditGoalDialogState extends State<_EditGoalDialog> {
   late final TextEditingController _ctrl;
+  String? _error;
 
   @override
   void initState() {
@@ -309,15 +318,25 @@ class _EditGoalDialogState extends State<_EditGoalDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text(AppStrings.editGoal),
-      content: TextField(
-        controller: _ctrl,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: const InputDecoration(
-          labelText: AppStrings.dailyGoal,
-          prefixText: '₹ ',
-        ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _ctrl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: AppStrings.dailyGoal,
+              prefixText: '${MoneyFormatter.currencySymbol} ',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+          ],
+        ],
       ),
       actions: [
         TextButton(
@@ -327,9 +346,14 @@ class _EditGoalDialogState extends State<_EditGoalDialog> {
         FilledButton(
           onPressed: () {
             final paise = MoneyFormatter.parsePaise(_ctrl.text);
-            if (paise > 0 && paise <= 9999900) {
-              Navigator.of(context).pop(paise);
+            if (paise < 100 || paise > widget.maxGoalPaise) {
+              setState(
+                () => _error =
+                    'Enter ${MoneyFormatter.formatInr(100)} to ${MoneyFormatter.formatInr(widget.maxGoalPaise)}',
+              );
+              return;
             }
+            Navigator.of(context).pop(paise);
           },
           child: const Text(AppStrings.save),
         ),
@@ -340,11 +364,11 @@ class _EditGoalDialogState extends State<_EditGoalDialog> {
 
 class _QuickAddFormDialog extends ConsumerStatefulWidget {
   final QuickAddOut? existing;
-  final List<CategoryOut> categories;
+  final AppConfigOut? config;
 
   const _QuickAddFormDialog({
     required this.existing,
-    required this.categories,
+    required this.config,
   });
 
   @override
@@ -355,6 +379,7 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
   late final TextEditingController _labelCtrl;
   late final TextEditingController _amountCtrl;
   late String _selectedCat;
+  String? _error;
 
   @override
   void initState() {
@@ -363,7 +388,8 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
     _amountCtrl = TextEditingController(
       text: widget.existing == null ? '' : (widget.existing!.amountPaise ~/ 100).toString(),
     );
-    _selectedCat = widget.existing?.category ?? widget.categories.first.slug;
+    final categories = CategoriesHelper.effectiveCategories(widget.config);
+    _selectedCat = widget.existing?.category ?? categories.first.slug;
   }
 
   @override
@@ -375,6 +401,11 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final config = ref.watch(authProvider).config ?? widget.config;
+    final categories = CategoriesHelper.effectiveCategories(config);
+    final minPaise = config?.limits.spendMinPaise ?? 100;
+    final maxPaise = config?.limits.spendMaxPaise ?? 9999900;
+
     return AlertDialog(
       title: Text(widget.existing == null ? 'New Quick Add' : 'Edit Quick Add'),
       content: SingleChildScrollView(
@@ -392,21 +423,40 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
               controller: _amountCtrl,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+              decoration: InputDecoration(
+                labelText: 'Amount',
+                prefixText: '${MoneyFormatter.currencySymbol} ',
+              ),
             ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: widget.categories.map((cat) {
-                final sel = _selectedCat == cat.slug;
-                return ChoiceChip(
-                  selected: sel,
-                  label: Text(cat.name),
-                  onSelected: (_) => setState(() => _selectedCat = cat.slug),
-                );
-              }).toList(),
+              children: [
+                ...categories.map((cat) {
+                  final sel = _selectedCat == cat.slug;
+                  return ChoiceChip(
+                    selected: sel,
+                    label: Text(cat.name),
+                    onSelected: (_) => setState(() => _selectedCat = cat.slug),
+                  );
+                }),
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 16),
+                  label: const Text('+ Custom'),
+                  onPressed: () async {
+                    final slug = await showCreateCustomCategoryDialog(context);
+                    if (slug != null && mounted) {
+                      setState(() => _selectedCat = slug);
+                    }
+                  },
+                ),
+              ],
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+            ],
           ],
         ),
       ),
@@ -419,7 +469,17 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
           onPressed: () async {
             final label = _labelCtrl.text.trim();
             final paise = MoneyFormatter.parsePaise(_amountCtrl.text);
-            if (label.isEmpty || paise < 100 || paise > 9999900) return;
+            if (label.isEmpty) {
+              setState(() => _error = 'Enter a label');
+              return;
+            }
+            if (paise < minPaise || paise > maxPaise) {
+              setState(
+                () => _error =
+                    'Amount must be ${MoneyFormatter.formatInr(minPaise)} to ${MoneyFormatter.formatInr(maxPaise)}',
+              );
+              return;
+            }
 
             final repo = ref.read(dashboardRepositoryProvider);
             try {
@@ -657,17 +717,27 @@ class _QuickAddCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maxQuickAdds = config?.limits.maxQuickAdds ?? 8;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              AppStrings.quickAdd,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  AppStrings.quickAdd,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                Text(
+                  '${quickAdds.length}/$maxQuickAdds',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -703,11 +773,12 @@ class _QuickAddCard extends StatelessWidget {
                     ),
                   );
                 }),
-                ActionChip(
-                  avatar: const Icon(Icons.add, size: 18),
-                  label: const Text(AppStrings.newQuickAdd),
-                  onPressed: onTapNew,
-                ),
+                if (quickAdds.length < maxQuickAdds)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: const Text(AppStrings.newQuickAdd),
+                    onPressed: onTapNew,
+                  ),
               ],
             ),
           ],

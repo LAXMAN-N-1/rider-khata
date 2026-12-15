@@ -3,6 +3,14 @@
 class MoneyFormatter {
   MoneyFormatter._();
 
+  static String currencySymbol = '₹';
+
+  static void applyCurrencySymbol(String? symbol) {
+    if (symbol != null && symbol.trim().isNotEmpty) {
+      currencySymbol = symbol.trim();
+    }
+  }
+
   /// Parse a decimal string like "1234.50", "-50.25", or "1000" into integer paise.
   static int parsePaise(Object? raw) {
     if (raw == null) return 0;
@@ -48,7 +56,7 @@ class MoneyFormatter {
     final decimalPart = includeDecimals ? '.${rem.toString().padLeft(2, '0')}' : '';
 
     final sign = negative ? '-' : (showPlusSign && paise > 0 ? '+' : '');
-    final symbol = withSymbol ? '₹' : '';
+    final symbol = withSymbol ? currencySymbol : '';
     return '$sign$symbol$groupedRupees$decimalPart';
   }
 

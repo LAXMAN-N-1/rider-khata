@@ -10,6 +10,8 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
+import 'package:rider_khata/core/widgets/server_url_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
@@ -175,6 +177,29 @@ class ProfileScreen extends ConsumerWidget {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/battery-guide'),
                     ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.category_outlined),
+                      title: const Text('Spend categories'),
+                      subtitle: Text(
+                        '${CategoriesHelper.effectiveCategories(auth.config).length} active categories',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _showManageCategoriesSheet(context, ref),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.dns_outlined),
+                      title: const Text('Server connection'),
+                      subtitle: Text(ref.watch(serverUrlProvider)),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () async {
+                        final changed = await showServerUrlDialog(context, ref);
+                        if (changed == true) {
+                          refreshAllLedgerData(ref);
+                        }
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -316,6 +341,95 @@ class ProfileScreen extends ConsumerWidget {
     await showDialog<void>(
       context: context,
       builder: (_) => const _DeleteAccountDialog(),
+    );
+  }
+
+  Future<void> _showManageCategoriesSheet(
+    BuildContext context,
+    WidgetRef ref,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => const _ManageCategoriesSheet(),
+    );
+  }
+}
+
+class _ManageCategoriesSheet extends ConsumerWidget {
+  const _ManageCategoriesSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final config = ref.watch(authProvider).config;
+    final categories = CategoriesHelper.effectiveCategories(config);
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Spend Categories',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () async {
+                    final created = await showCreateCustomCategoryDialog(context);
+                    if (created != null) {
+                      refreshAllLedgerData(ref);
+                    }
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Custom'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: categories.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (ctx, i) {
+                  final cat = categories[i];
+                  final color = CategoriesHelper.parseHexColor(cat.color);
+                  return ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: color.withValues(alpha: 0.14),
+                      child: Icon(CategoriesHelper.iconForName(cat.icon), color: color),
+                    ),
+                    title: Text(cat.name),
+                    subtitle: Text(cat.isDefault ? 'Built-in' : 'Custom (${cat.slug})'),
+                    trailing: cat.isDefault
+                        ? null
+                        : IconButton(
+                            tooltip: AppStrings.delete,
+                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                            icon: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
+                            onPressed: () async {
+                              await ref.read(spendsRepositoryProvider).deleteCategory(cat.id);
+                              await ref.read(authProvider.notifier).refreshAppConfig();
+                              refreshAllLedgerData(ref);
+                            },
+                          ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -499,9 +613,9 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
               controller: _goalCtrl,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: AppStrings.dailyGoal,
-                prefixText: '₹ ',
+                prefixText: '${MoneyFormatter.currencySymbol} ',
               ),
             ),
           ],
@@ -517,7 +631,18 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
             final name = _nameCtrl.text.trim();
             final zomato = _zomatoCtrl.text.trim();
             final goalPaise = MoneyFormatter.parsePaise(_goalCtrl.text);
-            if (name.isEmpty || zomato.isEmpty || goalPaise <= 0) return;
+            final maxGoalPaise =
+                ref.read(authProvider).config?.limits.incomeMaxPaise ?? 9999900;
+            if (name.isEmpty || zomato.isEmpty || goalPaise < 100 || goalPaise > maxGoalPaise) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Enter valid details and a goal up to ${MoneyFormatter.formatInr(maxGoalPaise)}',
+                  ),
+                ),
+              );
+              return;
+            }
 
             try {
               await ref.read(authProvider.notifier).updateMe(

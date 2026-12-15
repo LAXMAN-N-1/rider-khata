@@ -6,6 +6,7 @@ import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/server_url_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -92,6 +93,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                       ),
+                    ),
+                    IconButton(
+                      tooltip: 'Server URL',
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      onPressed: () => showServerUrlDialog(context, ref),
+                      icon: const Icon(Icons.dns_outlined),
                     ),
                   ],
                 ),

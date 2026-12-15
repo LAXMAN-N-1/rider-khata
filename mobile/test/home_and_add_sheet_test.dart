@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
@@ -40,12 +41,13 @@ ApiClient _dummyClient() => ApiClient(
     );
 
 class _FakeAuthRepo extends AuthRepository {
-  _FakeAuthRepo() : super(_dummyClient());
+  final int maxQuickAdds;
+  _FakeAuthRepo({this.maxQuickAdds = 8}) : super(_dummyClient());
 
   @override
-  Future<AppConfigOut> fetchAppConfig() async => const AppConfigOut(
-        version: AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
-        categories: [
+  Future<AppConfigOut> fetchAppConfig() async => AppConfigOut(
+        version: const AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
+        categories: const [
           CategoryOut(
             id: 'c1',
             slug: 'petrol',
@@ -67,17 +69,17 @@ class _FakeAuthRepo extends AuthRepository {
             createdAt: '',
           ),
         ],
-        targetTypes: [TargetTypeOut(slug: 'loan', name: 'Loan')],
+        targetTypes: const [TargetTypeOut(slug: 'loan', name: 'Loan')],
         limits: AppLimitsOut(
           incomeMaxPaise: 9999900,
           spendMinPaise: 100,
           spendMaxPaise: 9999900,
           targetMinPaise: 100,
           targetMaxPaise: 500000000,
-          maxQuickAdds: 8,
+          maxQuickAdds: maxQuickAdds,
         ),
         timezone: 'Asia/Kolkata',
-        currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+        currency: const CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
       );
 
   @override
@@ -300,6 +302,7 @@ class _FakeReportsRepo extends ReportsRepository {
 void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    SharedPreferences.setMockInitialValues({});
   });
 
   testWidgets('Home displays live data, Quick Add logs spend with Undo, and Add Sheet saves spend', (
@@ -362,6 +365,38 @@ void main() {
     expect(fakeState.lastCreatedSpend?.amountPaise, 12000);
     expect(fakeState.lastCreatedSpend?.category, 'food');
     expect(fakeState.spendTotalPaise, 37000);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Home respects dynamic maxQuickAdds limit from AppConfig', (tester) async {
+    final fakeState = _FakeStateRepo();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(_MemTokenStore()),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo(maxQuickAdds: 1)),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo(fakeState)),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncRepo(fakeState)),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo(fakeState)),
+          targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepo()),
+          reportsRepositoryProvider.overrideWithValue(_FakeReportsRepo()),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('1/1'), findsOneWidget);
+    expect(find.text(AppStrings.newQuickAdd), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));

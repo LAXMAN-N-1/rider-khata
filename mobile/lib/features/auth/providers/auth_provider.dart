@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
@@ -76,6 +77,29 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
   }
 }
 
+final serverUrlProvider = StateNotifierProvider<ServerUrlNotifier, String>((ref) {
+  return ServerUrlNotifier(ref.read(themePrefsProvider));
+});
+
+class ServerUrlNotifier extends StateNotifier<String> {
+  final ThemePrefs _prefs;
+
+  ServerUrlNotifier(this._prefs) : super(AppEnv.apiBaseUrl);
+
+  Future<void> loadSavedUrl() async {
+    final saved = await _prefs.readServerUrl();
+    if (saved != null && saved.isNotEmpty) {
+      state = saved;
+    }
+  }
+
+  Future<void> setServerUrl(String? url) async {
+    await _prefs.writeServerUrl(url);
+    final cleaned = url?.trim() ?? '';
+    state = cleaned.isEmpty ? AppEnv.apiBaseUrl : cleaned.replaceAll(RegExp(r'/+$'), '');
+  }
+}
+
 final unauthorizedEventsProvider = Provider<StreamController<void>>((ref) {
   final controller = StreamController<void>.broadcast();
   ref.onDispose(controller.close);
@@ -85,13 +109,18 @@ final unauthorizedEventsProvider = Provider<StreamController<void>>((ref) {
 final apiClientProvider = Provider<ApiClient>((ref) {
   final tokenStore = ref.read(tokenStoreProvider);
   final events = ref.read(unauthorizedEventsProvider);
-  return ApiClient(
+  final client = ApiClient(
     readToken: tokenStore.readToken,
     onUnauthorized: () async {
       await tokenStore.clearToken();
       events.add(null);
     },
+    baseUrl: ref.read(serverUrlProvider),
   );
+  ref.listen<String>(serverUrlProvider, (_, next) {
+    client.dio.options.baseUrl = next;
+  });
+  return client;
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
@@ -107,6 +136,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
     tokenStore: ref.read(tokenStoreProvider),
     unauthorizedStream: ref.read(unauthorizedEventsProvider).stream,
     db: ref.read(appDatabaseProvider),
+    loadServerUrl: () => ref.read(serverUrlProvider.notifier).loadSavedUrl(),
   );
 });
 
@@ -121,12 +151,16 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required TokenStore tokenStore,
     required Stream<void> unauthorizedStream,
     AppDatabase? db,
+    Future<void> Function()? loadServerUrl,
   })  : _repo = repo,
         _tokenStore = tokenStore,
         _db = db,
+        _loadServerUrl = loadServerUrl,
         super(const AuthState.loading()) {
     _unauthSub = unauthorizedStream.listen((_) => markUnauthenticated());
   }
+
+  final Future<void> Function()? _loadServerUrl;
 
   @override
   void dispose() {
@@ -136,10 +170,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> bootstrap() async {
     state = state.copyWith(status: AuthStatus.loading, clearError: true);
+    await _loadServerUrl?.call();
 
     AppConfigOut? config;
     try {
       config = await _repo.fetchAppConfig();
+      MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
     } catch (_) {
       // Non-fatal at boot if offline; login/register will still work when network returns.
     }
@@ -158,6 +194,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // Refresh config with user's custom categories now that token is verified.
       try {
         config = await _repo.fetchAppConfig();
+        MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
       } catch (_) {}
       state = AuthState(
         status: AuthStatus.authenticated,
@@ -190,6 +227,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     AppConfigOut? config = state.config;
     try {
       config = await _repo.fetchAppConfig();
+      MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
     } catch (_) {}
     state = AuthState(
       status: AuthStatus.authenticated,
@@ -214,6 +252,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     AppConfigOut? config = state.config;
     try {
       config = await _repo.fetchAppConfig();
+      MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
     } catch (_) {}
     state = AuthState(
       status: AuthStatus.authenticated,
@@ -225,6 +264,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> refreshAppConfig() async {
     try {
       final config = await _repo.fetchAppConfig();
+      MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
       state = state.copyWith(config: config);
     } catch (_) {}
   }
