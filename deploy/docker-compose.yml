@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-rider_khata}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-rider_khata}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-rider_khata} -d ${POSTGRES_DB:-rider_khata}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-rider_khata}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-rider_khata}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_EXPIRE_DAYS: ${JWT_EXPIRE_DAYS:-30}
+      APP_ENV: ${APP_ENV:-production}
+      APP_LATEST_VERSION: ${APP_LATEST_VERSION:-1.0.0}
+      APP_MIN_VERSION: ${APP_MIN_VERSION:-1.0.0}
+      APK_URL: ${APK_URL:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      WEB_CONCURRENCY: 1
+      FORWARDED_ALLOW_IPS: "*"
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

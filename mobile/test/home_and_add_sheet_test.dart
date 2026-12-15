@@ -1,0 +1,285 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/storage/token_storage.dart';
+import 'package:rider_khata/core/strings.dart';
+import 'package:rider_khata/features/auth/data/auth_repository.dart';
+import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/home/data/dashboard_repository.dart';
+import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
+import 'package:rider_khata/features/income/data/income_repository.dart';
+import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/spends/data/spends_repository.dart';
+import 'package:rider_khata/features/spends/providers/spends_provider.dart';
+import 'package:rider_khata/main.dart';
+
+class _MemTokenStore implements TokenStore {
+  String? _token = 'valid-token';
+  @override
+  Future<void> clearToken() async => _token = null;
+  @override
+  Future<String?> readToken() async => _token;
+  @override
+  Future<void> writeToken(String token) async => _token = token;
+}
+
+ApiClient _dummyClient() => ApiClient(
+      readToken: () async => null,
+      onUnauthorized: () async {},
+    );
+
+class _FakeAuthRepo extends AuthRepository {
+  _FakeAuthRepo() : super(_dummyClient());
+
+  @override
+  Future<AppConfigOut> fetchAppConfig() async => const AppConfigOut(
+        version: AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
+        categories: [
+          CategoryOut(
+            id: 'c1',
+            slug: 'petrol',
+            name: 'Petrol',
+            icon: 'local_gas_station',
+            color: '#E23744',
+            sortOrder: 0,
+            isDefault: true,
+            createdAt: '',
+          ),
+          CategoryOut(
+            id: 'c2',
+            slug: 'food',
+            name: 'Food',
+            icon: 'restaurant',
+            color: '#F59E0B',
+            sortOrder: 1,
+            isDefault: true,
+            createdAt: '',
+          ),
+        ],
+        targetTypes: [TargetTypeOut(slug: 'loan', name: 'Loan')],
+        limits: AppLimitsOut(
+          incomeMaxPaise: 9999900,
+          spendMinPaise: 100,
+          spendMaxPaise: 9999900,
+          targetMinPaise: 100,
+          targetMaxPaise: 500000000,
+          maxQuickAdds: 8,
+        ),
+        timezone: 'Asia/Kolkata',
+        currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+      );
+
+  @override
+  Future<UserOut> getMe() async => const UserOut(
+        id: 'u1',
+        name: 'Suresh',
+        phone: '9876543210',
+        zomatoId: 'ZOM99',
+        dailyGoalPaise: 100000,
+        reminderEnabled: true,
+        reminderTime: '22:00:00',
+        createdAt: '',
+        updatedAt: '',
+      );
+}
+
+class _FakeStateRepo {
+  int incomeTotalPaise = 65000;
+  int spendTotalPaise = 0;
+  final List<SpendOut> spends = [];
+  final List<IncomeOut> incomes = [];
+  SpendCreate? lastCreatedSpend;
+  IncomeCreate? lastCreatedIncome;
+}
+
+class _FakeDashRepo extends DashboardRepository {
+  final _FakeStateRepo state;
+  _FakeDashRepo(this.state) : super(_dummyClient());
+
+  @override
+  Future<DashboardTodayOut> getToday({required String date}) async {
+    final net = state.incomeTotalPaise - state.spendTotalPaise;
+    return DashboardTodayOut(
+      date: date,
+      todayIncome: TodayIncomeSummary(
+        orderEarningsPaise: state.incomeTotalPaise,
+        incentivePaise: 0,
+        tipsPaise: 0,
+        totalPaise: state.incomeTotalPaise,
+        ordersCount: 10,
+        hoursWorked: '5.00',
+      ),
+      todaySpendPaise: state.spendTotalPaise,
+      netProfitPaise: net,
+      keepPercent: state.incomeTotalPaise == 0 ? '0.00' : '61.54',
+      dailyGoalPaise: 100000,
+      goalProgressPercent: '65.00',
+      goalReached: false,
+      last7Days: Last7DaysSummary(
+        fromDate: date,
+        toDate: date,
+        incomePaise: state.incomeTotalPaise,
+        spendPaise: state.spendTotalPaise,
+        savedPaise: 0,
+      ),
+      topTargets: const [],
+      recentSpends: List.of(state.spends),
+    );
+  }
+
+  @override
+  Future<List<QuickAddOut>> listQuickAdds() async => const [
+        QuickAddOut(
+          id: 'qa1',
+          label: 'Petrol',
+          amountPaise: 25000,
+          category: 'petrol',
+          sortOrder: 0,
+          createdAt: '',
+          updatedAt: '',
+        ),
+      ];
+}
+
+class _FakeIncRepo extends IncomeRepository {
+  final _FakeStateRepo state;
+  _FakeIncRepo(this.state) : super(_dummyClient());
+
+  @override
+  Future<IncomeListOut> listIncome({
+    String? from,
+    String? to,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    return IncomeListOut(items: state.incomes, total: state.incomes.length, limit: 100, offset: 0);
+  }
+
+  @override
+  Future<IncomeOut> createIncome(IncomeCreate payload) async {
+    state.lastCreatedIncome = payload;
+    final total = (payload.orderEarningsPaise ?? 0) +
+        (payload.incentivePaise ?? 0) +
+        (payload.tipsPaise ?? 0);
+    state.incomeTotalPaise += total;
+    final out = IncomeOut(
+      id: 'inc-${state.incomes.length + 1}',
+      entryDate: payload.entryDate ?? '2026-12-15',
+      orderEarningsPaise: payload.orderEarningsPaise ?? 0,
+      incentivePaise: payload.incentivePaise ?? 0,
+      tipsPaise: payload.tipsPaise ?? 0,
+      totalPaise: total,
+      ordersCount: payload.ordersCount ?? 0,
+      hoursWorked: payload.hoursWorked ?? '0.00',
+      note: payload.note,
+      clientId: payload.clientId,
+      createdAt: '',
+      updatedAt: '',
+    );
+    state.incomes.insert(0, out);
+    return out;
+  }
+}
+
+class _FakeSpdRepo extends SpendsRepository {
+  final _FakeStateRepo state;
+  _FakeSpdRepo(this.state) : super(_dummyClient());
+
+  @override
+  Future<SpendListOut> listSpends({
+    String? from,
+    String? to,
+    String? category,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    return SpendListOut(items: state.spends, total: state.spends.length, limit: 100, offset: 0);
+  }
+
+  @override
+  Future<SpendOut> createSpend(SpendCreate payload) async {
+    state.lastCreatedSpend = payload;
+    state.spendTotalPaise += payload.amountPaise;
+    final out = SpendOut(
+      id: 'spd-${state.spends.length + 1}',
+      entryDate: payload.entryDate ?? '2026-12-15',
+      amountPaise: payload.amountPaise,
+      category: payload.category,
+      note: payload.note,
+      clientId: payload.clientId,
+      createdAt: '',
+      updatedAt: '',
+    );
+    state.spends.insert(0, out);
+    return out;
+  }
+
+  @override
+  Future<void> deleteSpend(String id) async {
+    final idx = state.spends.indexWhere((s) => s.id == id);
+    if (idx != -1) {
+      state.spendTotalPaise -= state.spends[idx].amountPaise;
+      state.spends.removeAt(idx);
+    }
+  }
+}
+
+void main() {
+  testWidgets('Home displays live data, Quick Add logs spend with Undo, and Add Sheet saves spend', (
+    tester,
+  ) async {
+    final fakeState = _FakeStateRepo();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(_MemTokenStore()),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo(fakeState)),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncRepo(fakeState)),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo(fakeState)),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('₹650 of ₹1,000'), findsOneWidget);
+    expect(find.text('₹350 to go'), findsOneWidget);
+
+    // One-tap Quick Add logs Petrol ₹250 and shows Undo snackbar
+    await tester.tap(find.text('Petrol ₹250'));
+    await tester.pumpAndSettle();
+
+    expect(fakeState.lastCreatedSpend?.amountPaise, 25000);
+    expect(fakeState.lastCreatedSpend?.clientId, isNotNull);
+    expect(find.text('Logged Petrol (₹250)'), findsOneWidget);
+    expect(find.text('+₹400'), findsWidgets);
+
+    // Dismiss snackbar before opening Add Sheet
+    ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    // Tap global + FAB, switch to Spend segment, enter ₹120 Food, and Save
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.addEntryTitle), findsOneWidget);
+    await tester.tap(find.text(AppStrings.addSpendTab));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '120');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Food'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, AppStrings.save));
+    await tester.pumpAndSettle();
+
+    expect(fakeState.lastCreatedSpend?.amountPaise, 12000);
+    expect(fakeState.lastCreatedSpend?.category, 'food');
+    expect(fakeState.spendTotalPaise, 37000);
+  });
+}

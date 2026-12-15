@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/auth/ui/login_screen.dart';
+import 'package:rider_khata/features/auth/ui/register_screen.dart';
+import 'package:rider_khata/features/auth/ui/splash_screen.dart';
+import 'package:rider_khata/features/home/ui/app_shell.dart';
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  _RouterRefreshNotifier(Ref ref) {
+    ref.listen<AuthState>(authProvider, (_, _) => notifyListeners());
+  }
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refreshNotifier = _RouterRefreshNotifier(ref);
+
+  return GoRouter(
+    initialLocation: '/splash',
+    refreshListenable: refreshNotifier,
+    redirect: (context, state) {
+      final authState = ref.read(authProvider);
+      final location = state.matchedLocation;
+
+      if (authState.status == AuthStatus.loading) {
+        return location == '/splash' ? null : '/splash';
+      }
+
+      if (authState.status == AuthStatus.unauthenticated) {
+        if (location == '/login' || location == '/register') return null;
+        return '/login';
+      }
+
+      if (authState.status == AuthStatus.authenticated) {
+        if (location == '/splash' || location == '/login' || location == '/register') {
+          return '/home';
+        }
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const AppShell(),
+      ),
+    ],
+  );
+});

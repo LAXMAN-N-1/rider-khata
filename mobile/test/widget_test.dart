@@ -1,0 +1,242 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/storage/token_storage.dart';
+import 'package:rider_khata/core/strings.dart';
+import 'package:rider_khata/features/auth/data/auth_repository.dart';
+import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/home/data/dashboard_repository.dart';
+import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
+import 'package:rider_khata/features/income/data/income_repository.dart';
+import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/spends/data/spends_repository.dart';
+import 'package:rider_khata/features/spends/providers/spends_provider.dart';
+import 'package:rider_khata/main.dart';
+
+class _InMemoryTokenStore implements TokenStore {
+  String? _token;
+  _InMemoryTokenStore([this._token]);
+
+  @override
+  Future<void> clearToken() async => _token = null;
+
+  @override
+  Future<String?> readToken() async => _token;
+
+  @override
+  Future<void> writeToken(String token) async => _token = token;
+}
+
+ApiClient _dummyClient() => ApiClient(
+      readToken: () async => null,
+      onUnauthorized: () async {},
+    );
+
+class _FakeAuthRepository extends AuthRepository {
+  final UserOut? userToReturn;
+  final bool failLogin;
+
+  _FakeAuthRepository({this.userToReturn, this.failLogin = false})
+      : super(_dummyClient());
+
+  @override
+  Future<AppConfigOut> fetchAppConfig() async {
+    return const AppConfigOut(
+      version: AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
+      categories: [],
+      targetTypes: [TargetTypeOut(slug: 'loan', name: 'Loan')],
+      limits: AppLimitsOut(
+        incomeMaxPaise: 9999900,
+        spendMinPaise: 100,
+        spendMaxPaise: 9999900,
+        targetMinPaise: 100,
+        targetMaxPaise: 500000000,
+        maxQuickAdds: 8,
+      ),
+      timezone: 'Asia/Kolkata',
+      currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+    );
+  }
+
+  @override
+  Future<UserOut> getMe() async {
+    if (userToReturn != null) return userToReturn!;
+    throw const ApiException(statusCode: 401, detail: 'Unauthorized', code: 'unauthorized');
+  }
+
+  @override
+  Future<AuthResponse> login({required String phone, required String password}) async {
+    if (failLogin) {
+      throw const ApiException(
+        statusCode: 401,
+        detail: 'Invalid phone number or password',
+        code: 'invalid_credentials',
+      );
+    }
+    return AuthResponse(
+      accessToken: 'fake-jwt-token',
+      tokenType: 'bearer',
+      user: userToReturn!,
+    );
+  }
+}
+
+class _FakeDashboardRepository extends DashboardRepository {
+  _FakeDashboardRepository() : super(_dummyClient());
+
+  @override
+  Future<DashboardTodayOut> getToday({required String date}) async {
+    return DashboardTodayOut(
+      date: date,
+      todayIncome: const TodayIncomeSummary(
+        orderEarningsPaise: 0,
+        incentivePaise: 0,
+        tipsPaise: 0,
+        totalPaise: 0,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+      ),
+      todaySpendPaise: 0,
+      netProfitPaise: 0,
+      keepPercent: '0.00',
+      dailyGoalPaise: 100000,
+      goalProgressPercent: '0.00',
+      goalReached: false,
+      last7Days: Last7DaysSummary(
+        fromDate: date,
+        toDate: date,
+        incomePaise: 0,
+        spendPaise: 0,
+        savedPaise: 0,
+      ),
+      topTargets: const [],
+      recentSpends: const [],
+    );
+  }
+
+  @override
+  Future<List<QuickAddOut>> listQuickAdds() async => const [];
+}
+
+class _FakeIncomeRepository extends IncomeRepository {
+  _FakeIncomeRepository() : super(_dummyClient());
+
+  @override
+  Future<IncomeListOut> listIncome({
+    String? from,
+    String? to,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    return const IncomeListOut(items: [], total: 0, limit: 100, offset: 0);
+  }
+}
+
+class _FakeSpendsRepository extends SpendsRepository {
+  _FakeSpendsRepository() : super(_dummyClient());
+
+  @override
+  Future<SpendListOut> listSpends({
+    String? from,
+    String? to,
+    String? category,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    return const SpendListOut(items: [], total: 0, limit: 100, offset: 0);
+  }
+}
+
+UserOut _sampleUser() => const UserOut(
+      id: '00000000-0000-0000-0000-000000000001',
+      name: 'Ramesh',
+      phone: '9876543210',
+      zomatoId: 'ZOM123',
+      dailyGoalPaise: 100000,
+      reminderEnabled: true,
+      reminderTime: '22:00:00',
+      createdAt: '2026-12-15T10:00:00Z',
+      updatedAt: '2026-12-15T10:00:00Z',
+    );
+
+void main() {
+  testWidgets('unauthenticated user lands on Login and validates phone', (tester) async {
+    final store = _InMemoryTokenStore();
+    final repo = _FakeAuthRepository(userToReturn: _sampleUser());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          authRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.loginTitle), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).first, '5123456789');
+    await tester.enterText(find.byType(TextFormField).last, '123456');
+    await tester.tap(find.widgetWithText(FilledButton, AppStrings.loginButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.errPhoneInvalid), findsOneWidget);
+  });
+
+  testWidgets('stored token restores authenticated 5-tab Home shell automatically', (tester) async {
+    final store = _InMemoryTokenStore('saved-jwt');
+    final repo = _FakeAuthRepository(userToReturn: _sampleUser());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          authRepositoryProvider.overrideWithValue(repo),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hi, Ramesh'), findsOneWidget);
+    expect(find.text(AppStrings.dailyGoal), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text(AppStrings.last7Days),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(AppStrings.last7Days), findsOneWidget);
+  });
+
+  testWidgets('wrong credentials displays server error banner on Login', (tester) async {
+    final store = _InMemoryTokenStore();
+    final repo = _FakeAuthRepository(userToReturn: _sampleUser(), failLogin: true);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          authRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, '9876543210');
+    await tester.enterText(find.byType(TextFormField).last, 'wrongpass');
+    await tester.tap(find.widgetWithText(FilledButton, AppStrings.loginButton));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Invalid phone number or password'), findsOneWidget);
+  });
+}
