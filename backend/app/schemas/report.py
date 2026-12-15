@@ -1,0 +1,116 @@
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel
+
+ReportPeriod = Literal["week", "month"]
+
+
+class IncomeSplitTotals(BaseModel):
+    order_earnings: Decimal
+    incentive: Decimal
+    tips: Decimal
+    total: Decimal
+
+
+class IncomeSplitPercentages(BaseModel):
+    order_earnings: Decimal
+    incentive: Decimal
+    tips: Decimal
+
+
+class BestDayOut(BaseModel):
+    date: date
+    income: Decimal
+
+
+class TopSpendCategoryOut(BaseModel):
+    category: str
+    amount: Decimal
+    percent: Decimal
+
+
+class PeriodChangeOut(BaseModel):
+    income_percent: Decimal | None
+    spend_percent: Decimal | None
+    net_percent: Decimal | None
+
+
+class SmartInsightOut(BaseModel):
+    code: str
+    title: str
+    tone: Literal["positive", "warning", "info"]
+
+
+class ReportSummaryOut(BaseModel):
+    period: ReportPeriod
+    from_date: date
+    to_date: date
+    prev_from_date: date
+    prev_to_date: date
+    income: IncomeSplitTotals
+    spend_total: Decimal
+    net_profit: Decimal
+    contributions_total: Decimal
+    orders_count: int
+    hours_worked: Decimal
+    per_order: Decimal | None
+    per_hour: Decimal | None
+    best_day: BestDayOut | None
+    top_spend_category: TopSpendCategoryOut | None
+    change_vs_previous: PeriodChangeOut
+    insights: list[SmartInsightOut]
+
+
+class DailyIncomePoint(BaseModel):
+    date: date
+    order_earnings: Decimal
+    incentive: Decimal
+    tips: Decimal
+    total: Decimal
+    orders_count: int
+    hours_worked: Decimal
+
+
+class BestWeekdayOut(BaseModel):
+    weekday: int
+    weekday_name: str
+    average_income: Decimal
+    days_logged: int
+
+
+class IncomeAnalysisOut(BaseModel):
+    period: ReportPeriod
+    from_date: date
+    to_date: date
+    total_income: Decimal
+    daily_series: list[DailyIncomePoint]
+    split_percentages: IncomeSplitPercentages
+    best_weekday: BestWeekdayOut | None
+    per_order: Decimal | None
+    per_hour: Decimal | None
+    previous_income_total: Decimal
+    change_percent: Decimal | None
+
+
+class SpendCategoryBreakdownItem(BaseModel):
+    category: str
+    amount: Decimal
+    percent: Decimal
+
+
+class DailySpendPoint(BaseModel):
+    date: date
+    amount: Decimal
+
+
+class SpendAnalysisOut(BaseModel):
+    period: ReportPeriod
+    from_date: date
+    to_date: date
+    total: Decimal
+    categories: list[SpendCategoryBreakdownItem]
+    daily_series: list[DailySpendPoint]
+    previous_spend_total: Decimal
+    change_percent: Decimal | None

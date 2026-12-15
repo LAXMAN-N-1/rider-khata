@@ -1,5 +1,6 @@
 from functools import lru_cache
-from pydantic import Field
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +20,17 @@ class Settings(BaseSettings):
 
     database_url: str = Field(..., description="SQLAlchemy PostgreSQL connection string")
     jwt_secret: str = Field(..., min_length=16, description="HS256 signing secret")
+
+    @field_validator("database_url")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Ensure PostgreSQL URLs use the psycopg (v3) SQLAlchemy driver."""
+        url = value.strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://") :]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://") :]
+        return url
     jwt_algorithm: str = "HS256"
     jwt_expire_days: int = Field(default=30, ge=1, le=365)
 
@@ -28,6 +40,7 @@ class Settings(BaseSettings):
 
     cors_origins: str = "*"
     rate_limit_enabled: bool = True
+    sentry_dsn: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

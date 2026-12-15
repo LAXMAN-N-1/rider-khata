@@ -1,16 +1,24 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/notifications/notification_service.dart';
+import 'package:rider_khata/core/offline/app_database.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
+import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/home/ui/home_screen.dart';
 import 'package:rider_khata/features/income/ui/income_screen.dart';
 import 'package:rider_khata/features/profile/ui/profile_screen.dart';
+import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 import 'package:rider_khata/features/spends/ui/spends_screen.dart';
-import 'package:rider_khata/features/targets/ui/targets_placeholder_screen.dart';
+import 'package:rider_khata/features/targets/ui/targets_screen.dart';
 
 int compareSemver(String a, String b) {
   final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
@@ -33,17 +41,85 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   int _tabIndex = 0;
   bool _updateBannerDismissed = false;
+  late final AppLifecycleListener _lifecycleListener;
+  StreamSubscription<void>? _notifTapSub;
 
   static const _screens = <Widget>[
     HomeScreen(),
     IncomeScreen(),
     SpendsScreen(),
-    TargetsPlaceholderScreen(),
+    TargetsScreen(),
     ProfileScreen(),
   ];
 
   @override
+  void initState() {
+    super.initState();
+    Future.microtask(_initServices);
+    _lifecycleListener = AppLifecycleListener(
+      onResume: () {
+        if (!mounted) return;
+        ref.read(syncServiceProvider).flushQueue();
+        _rescheduleReminder();
+      },
+    );
+  }
+
+  Future<void> _initServices() async {
+    if (!mounted) return;
+    try {
+      final sync = ref.read(syncServiceProvider);
+      sync.startListening();
+      await sync.flushQueue();
+    } catch (_) {
+      // Connectivity/database plugins may be unavailable in headless widget tests.
+    }
+
+    try {
+      final notif = ref.read(notificationServiceProvider);
+      await notif.init();
+      _notifTapSub = notif.onNotificationTap.listen((_) {
+        if (mounted) {
+          showAddEntrySheet(context, initialTab: 0);
+        }
+      });
+      await _rescheduleReminder();
+    } catch (_) {
+      // Ignore notification initialization errors in widget test / unsupported environments.
+    }
+  }
+
+  Future<void> _rescheduleReminder() async {
+    if (!mounted) return;
+    final user = ref.read(authProvider).user;
+    if (user == null) return;
+    final dash = ref.read(dashboardTodayProvider).valueOrNull;
+    final loggedToday = (dash?.todayIncome.totalPaise ?? 0) > 0;
+    try {
+      await ref.read(notificationServiceProvider).syncDailyReminder(
+            enabled: user.reminderEnabled,
+            reminderTime: user.reminderTime,
+            incomeLoggedToday: loggedToday,
+          );
+    } catch (_) {
+      // Ignore notification scheduling errors in widget test / unsupported environments.
+    }
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener.dispose();
+    _notifTapSub?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen<int>(syncRevisionProvider, (_, _) => refreshAllLedgerData(ref));
+    ref.listen(dashboardTodayProvider, (_, next) {
+      if (next.hasValue) _rescheduleReminder();
+    });
+
     final version = ref.watch(authProvider).config?.version;
     if (version != null && compareSemver(AppEnv.appVersion, version.minVersion) < 0) {
       return Scaffold(
@@ -91,6 +167,11 @@ class _AppShellState extends ConsumerState<AppShell> {
         version != null &&
         compareSemver(AppEnv.appVersion, version.latestVersion) < 0;
 
+    final isOffline = ref.watch(isOfflineProvider);
+    final queueItems = ref.watch(syncQueueItemsProvider).valueOrNull ?? const <SyncQueueItem>[];
+    final pendingCount = queueItems.where((q) => q.status == 'pending').length;
+    final failedItems = queueItems.where((q) => q.status == 'failed').toList();
+
     return Scaffold(
       body: Column(
         children: [
@@ -108,6 +189,18 @@ class _AppShellState extends ConsumerState<AppShell> {
                     child: const Text('Dismiss'),
                   ),
                 ],
+              ),
+            ),
+          if (isOffline || pendingCount > 0 || failedItems.isNotEmpty)
+            SafeArea(
+              bottom: false,
+              top: !showUpdateBanner,
+              child: _SyncStatusBanner(
+                isOffline: isOffline,
+                pendingCount: pendingCount,
+                failedItems: failedItems,
+                onRetrySync: () => ref.read(syncServiceProvider).flushQueue(),
+                onInspectFailed: () => _showFailedItemsDialog(context, failedItems),
               ),
             ),
           Expanded(
@@ -158,6 +251,138 @@ class _AppShellState extends ConsumerState<AppShell> {
             label: AppStrings.navProfile,
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showFailedItemsDialog(
+    BuildContext context,
+    List<SyncQueueItem> failedItems,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sync errors'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: failedItems.length,
+            separatorBuilder: (_, _) => const Divider(),
+            itemBuilder: (_, idx) {
+              final item = failedItems[idx];
+              final payload = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${item.entityType.toUpperCase()} (${item.operation})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    item.errorMessage ?? 'Rejected by server',
+                    style: const TextStyle(color: AppColors.primaryRed),
+                  ),
+                  Text(
+                    payload.toString(),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () async {
+                          await ref.read(appDatabaseProvider).retryFailedItem(item.id);
+                          await ref.read(syncServiceProvider).flushQueue();
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                        child: const Text(AppStrings.retry),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await ref.read(appDatabaseProvider).removeQueueItem(item.id);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                        },
+                        child: const Text('Discard'),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyncStatusBanner extends StatelessWidget {
+  final bool isOffline;
+  final int pendingCount;
+  final List<SyncQueueItem> failedItems;
+  final VoidCallback onRetrySync;
+  final VoidCallback onInspectFailed;
+
+  const _SyncStatusBanner({
+    required this.isOffline,
+    required this.pendingCount,
+    required this.failedItems,
+    required this.onRetrySync,
+    required this.onInspectFailed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isError = failedItems.isNotEmpty;
+    final bg = isError
+        ? AppColors.primaryRed.withValues(alpha: 0.12)
+        : Colors.amber.withValues(alpha: 0.16);
+    final fg = isError ? AppColors.primaryRed : Colors.amber.shade900;
+
+    final message = isError
+        ? '${failedItems.length} item(s) failed to sync'
+        : (isOffline
+            ? (pendingCount > 0
+                ? 'Offline • $pendingCount pending sync'
+                : 'Offline mode — showing saved data')
+            : '$pendingCount item(s) pending sync');
+
+    return InkWell(
+      onTap: isError ? onInspectFailed : onRetrySync,
+      child: Container(
+        width: double.infinity,
+        color: bg,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        child: Row(
+          children: [
+            Icon(
+              isError
+                  ? Icons.sync_problem_outlined
+                  : (isOffline ? Icons.cloud_off_outlined : Icons.sync_outlined),
+              size: 18,
+              color: fg,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: fg),
+              ),
+            ),
+            Text(
+              isError ? 'Review' : 'Sync now',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: fg),
+            ),
+          ],
+        ),
       ),
     );
   }

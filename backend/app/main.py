@@ -1,3 +1,4 @@
+import sentry_sdk
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi.middleware import SlowAPIMiddleware
@@ -8,12 +9,29 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.errors import AppError, register_exception_handlers
 from app.core.rate_limit import limiter
-from app.routers import app_info, auth, categories, dashboard, income, me, quick_adds, spends
+from app.routers import (
+    app_info,
+    auth,
+    categories,
+    dashboard,
+    income,
+    me,
+    quick_adds,
+    reports,
+    spends,
+    targets,
+)
 
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
+    if settings.sentry_dsn.strip():
+        sentry_sdk.init(
+            dsn=settings.sentry_dsn.strip(),
+            environment=settings.app_env,
+            send_default_pii=False,
+        )
     application = FastAPI(
         title=settings.app_name,
         version="1.0.0",
@@ -51,6 +69,8 @@ def create_app() -> FastAPI:
     application.include_router(spends.router, prefix=settings.api_v1_prefix)
     application.include_router(quick_adds.router, prefix=settings.api_v1_prefix)
     application.include_router(categories.router, prefix=settings.api_v1_prefix)
+    application.include_router(targets.router, prefix=settings.api_v1_prefix)
+    application.include_router(reports.router, prefix=settings.api_v1_prefix)
     application.include_router(dashboard.router, prefix=settings.api_v1_prefix)
     application.include_router(app_info.router, prefix=settings.api_v1_prefix)
 

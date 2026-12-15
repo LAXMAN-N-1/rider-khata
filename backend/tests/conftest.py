@@ -1,6 +1,6 @@
-from collections.abc import Generator
 import os
 import secrets
+from collections.abc import Generator
 
 # Ensure required settings are populated for tests before importing app modules.
 os.environ.setdefault(
@@ -13,8 +13,8 @@ os.environ.setdefault(
 os.environ.setdefault("JWT_SECRET", secrets.token_hex(32))
 os.environ.setdefault("RATE_LIMIT_ENABLED", "true")
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 

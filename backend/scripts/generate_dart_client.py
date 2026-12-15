@@ -2,8 +2,8 @@
 """Generate typed Dart API models and endpoint constants from FastAPI's OpenAPI schema."""
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from typing import Any
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -28,11 +28,20 @@ MONEY_FIELDS = {
     "paid",
     "remaining",
     "total_amount",
+    "daily_needed",
     "income_max",
     "spend_min",
     "spend_max",
     "target_min",
     "target_max",
+    "spend_total",
+    "contributions_total",
+    "per_order",
+    "per_hour",
+    "total_income",
+    "previous_income_total",
+    "previous_spend_total",
+    "average_income",
 }
 
 SKIP_SCHEMAS = {"HTTPValidationError", "ValidationError"}
@@ -55,6 +64,7 @@ def _unwrap_nullable(prop: dict[str, Any]) -> tuple[dict[str, Any], bool]:
 
 
 def _dart_type_and_parser(
+    schema_name: str,
     prop_name: str,
     prop_schema: dict[str, Any],
     is_required: bool,
@@ -65,8 +75,23 @@ def _dart_type_and_parser(
     q = "?" if nullable else ""
     camel = to_camel(prop_name)
 
-    if prop_name in MONEY_FIELDS and prop_name != "total" or (
-        prop_name == "total" and unwrapped.get("type") == "string"
+    if "$ref" in unwrapped:
+        ref_name = unwrapped["$ref"].split("/")[-1]
+        dart_type = f"{ref_name}{q}"
+        if nullable:
+            from_json = (
+                f"json['{prop_name}'] == null ? null : {ref_name}.fromJson(json['{prop_name}'] as Map<String, dynamic>)"
+            )
+            to_json = f"if ({camel} != null) '{prop_name}': {camel}!.toJson(),"
+        else:
+            from_json = f"{ref_name}.fromJson(json['{prop_name}'] as Map<String, dynamic>)"
+            to_json = f"'{prop_name}': {camel}.toJson(),"
+        return camel, dart_type, from_json, to_json
+
+    is_percentage_schema = schema_name == "IncomeSplitPercentages"
+    if not is_percentage_schema and (
+        (prop_name in MONEY_FIELDS and prop_name != "total")
+        or (prop_name == "total" and unwrapped.get("type") == "string")
     ):
         field_name = f"{camel}Paise"
         dart_type = f"int{q}"
@@ -81,19 +106,6 @@ def _dart_type_and_parser(
             from_json = f"MoneyFormatter.parsePaise(json['{prop_name}'])"
             to_json = f"'{prop_name}': MoneyFormatter.paiseToApiString({field_name}),"
         return field_name, dart_type, from_json, to_json
-
-    if "$ref" in unwrapped:
-        ref_name = unwrapped["$ref"].split("/")[-1]
-        dart_type = f"{ref_name}{q}"
-        if nullable:
-            from_json = (
-                f"json['{prop_name}'] == null ? null : {ref_name}.fromJson(json['{prop_name}'] as Map<String, dynamic>)"
-            )
-            to_json = f"if ({camel} != null) '{prop_name}': {camel}!.toJson(),"
-        else:
-            from_json = f"{ref_name}.fromJson(json['{prop_name}'] as Map<String, dynamic>)"
-            to_json = f"'{prop_name}': {camel}.toJson(),"
-        return camel, dart_type, from_json, to_json
 
     schema_type = unwrapped.get("type")
     if schema_type == "array":
@@ -171,6 +183,10 @@ def generate() -> None:
         "  static const String spends = '/api/v1/spends';",
         "  static const String quickAdds = '/api/v1/quick-adds';",
         "  static const String categories = '/api/v1/categories';",
+        "  static const String targets = '/api/v1/targets';",
+        "  static const String reportsSummary = '/api/v1/reports/summary';",
+        "  static const String reportsIncomeAnalysis = '/api/v1/reports/income-analysis';",
+        "  static const String reportsSpendAnalysis = '/api/v1/reports/spend-analysis';",
         "  static const String dashboardToday = '/api/v1/dashboard/today';",
         "  static const String appVersion = '/api/v1/app/version';",
         "  static const String appConfig = '/api/v1/app/config';",
@@ -185,7 +201,7 @@ def generate() -> None:
         required = set(schema.get("required", []))
 
         fields_meta = [
-            _dart_type_and_parser(prop_name, prop_schema, prop_name in required)
+            _dart_type_and_parser(name, prop_name, prop_schema, prop_name in required)
             for prop_name, prop_schema in props.items()
         ]
 

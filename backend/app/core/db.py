@@ -1,4 +1,5 @@
 from collections.abc import Generator
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -11,9 +12,15 @@ class Base(DeclarativeBase):
 
 def _create_engine():
     settings = get_settings()
+    connect_args: dict[str, object] = {}
+    # Disable psycopg3 auto-prepared statements behind PgBouncer (-pooler endpoints).
+    if "-pooler." in settings.database_url:
+        connect_args["prepare_threshold"] = None
+
     return create_engine(
         settings.database_url,
         pool_pre_ping=True,
+        connect_args=connect_args,
         future=True,
     )
 

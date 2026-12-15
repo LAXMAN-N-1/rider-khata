@@ -1,9 +1,13 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/offline/app_database.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
@@ -12,8 +16,12 @@ import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/reports/data/reports_repository.dart';
+import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
+import 'package:rider_khata/features/targets/data/targets_repository.dart';
+import 'package:rider_khata/features/targets/providers/targets_provider.dart';
 import 'package:rider_khata/main.dart';
 
 class _MemTokenStore implements TokenStore {
@@ -218,7 +226,7 @@ class _FakeSpdRepo extends SpendsRepository {
   }
 
   @override
-  Future<void> deleteSpend(String id) async {
+  Future<void> deleteSpend(String id, {String? clientId}) async {
     final idx = state.spends.indexWhere((s) => s.id == id);
     if (idx != -1) {
       state.spendTotalPaise -= state.spends[idx].amountPaise;
@@ -227,7 +235,73 @@ class _FakeSpdRepo extends SpendsRepository {
   }
 }
 
+class _FakeTargetsRepo extends TargetsRepository {
+  _FakeTargetsRepo() : super(_dummyClient());
+
+  @override
+  Future<List<TargetOut>> listTargets() async => const [];
+}
+
+class _FakeReportsRepo extends ReportsRepository {
+  _FakeReportsRepo() : super(_dummyClient());
+
+  @override
+  Future<ReportSummaryOut> getSummary({required String period, String? date}) async =>
+      const ReportSummaryOut(
+        period: 'week',
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        prevFromDate: '2026-12-07',
+        prevToDate: '2026-12-13',
+        income: IncomeSplitTotals(
+          orderEarningsPaise: 0,
+          incentivePaise: 0,
+          tipsPaise: 0,
+          totalPaise: 0,
+        ),
+        spendTotalPaise: 0,
+        netProfitPaise: 0,
+        contributionsTotalPaise: 0,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+        changeVsPrevious: PeriodChangeOut(),
+        insights: [],
+      );
+
+  @override
+  Future<IncomeAnalysisOut> getIncomeAnalysis({required String period, String? date}) async =>
+      const IncomeAnalysisOut(
+        period: 'week',
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        totalIncomePaise: 0,
+        dailySeries: [],
+        splitPercentages: IncomeSplitPercentages(
+          orderEarnings: '0.00',
+          incentive: '0.00',
+          tips: '0.00',
+        ),
+        previousIncomeTotalPaise: 0,
+      );
+
+  @override
+  Future<SpendAnalysisOut> getSpendAnalysis({required String period, String? date}) async =>
+      const SpendAnalysisOut(
+        period: 'week',
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        totalPaise: 0,
+        categories: [],
+        dailySeries: [],
+        previousSpendTotalPaise: 0,
+      );
+}
+
 void main() {
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+
   testWidgets('Home displays live data, Quick Add logs spend with Undo, and Add Sheet saves spend', (
     tester,
   ) async {
@@ -238,9 +312,16 @@ void main() {
         overrides: [
           tokenStoreProvider.overrideWithValue(_MemTokenStore()),
           authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo(fakeState)),
           incomeRepositoryProvider.overrideWithValue(_FakeIncRepo(fakeState)),
           spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo(fakeState)),
+          targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepo()),
+          reportsRepositoryProvider.overrideWithValue(_FakeReportsRepo()),
         ],
         child: const RiderKhataApp(),
       ),
@@ -281,5 +362,9 @@ void main() {
     expect(fakeState.lastCreatedSpend?.amountPaise, 12000);
     expect(fakeState.lastCreatedSpend?.category, 'food');
     expect(fakeState.spendTotalPaise, 37000);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
   });
 }

@@ -68,7 +68,12 @@ class AppStrings {
   static const String recentSpends = 'Recent Spends';
   static const String todayEmptyNudge = 'No entries logged today yet. Tap + to log your shift or spend.';
   static const String noSpendsYet = 'No spends logged yet';
-  static const String targetsComingSoon = 'Savings, loan & EMI targets are arriving in the next update.';
+  static const String noTargetsYet = 'No active targets yet. Add a loan, EMI, or savings goal in Targets.';
+  static const String addTarget = 'Add Target';
+  static const String editTarget = 'Edit Target';
+  static const String setAsideMoney = 'Set aside money';
+  static const String completedTargets = 'Completed Targets';
+  static const String targetCompletedCelebration = 'Target completed! Great job!';
 
   // Add / Edit Sheet
   static const String addIncomeTab = 'Income';

@@ -1286,6 +1286,553 @@
         }
       }
     },
+    "/api/v1/targets": {
+      "get": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "List Targets",
+        "description": "List active and completed targets with live progress calculations.",
+        "operationId": "list_targets_api_v1_targets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TargetOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Targets Api V1 Targets Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Create Target",
+        "description": "Create a new loan, EMI, or savings target.",
+        "operationId": "create_target_api_v1_targets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/targets/{target_id}": {
+      "put": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Update Target",
+        "description": "Update an existing target and recompute completion status.",
+        "operationId": "update_target_api_v1_targets__target_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Delete Target",
+        "description": "Soft-delete a target and its contributions idempotently (204).",
+        "operationId": "delete_target_api_v1_targets__target_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/contributions": {
+      "get": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "List Contributions",
+        "description": "List active contributions for a target owned by the authenticated user.",
+        "operationId": "list_contributions_api_v1_targets__target_id__contributions_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContributionOut"
+                  },
+                  "title": "Response List Contributions Api V1 Targets  Target Id  Contributions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Add Contribution",
+        "description": "Set money aside toward a target, with client_id idempotency and auto-completion.",
+        "operationId": "add_contribution_api_v1_targets__target_id__contributions_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContributionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContributionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/contributions/{contribution_id}": {
+      "delete": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Delete Contribution",
+        "description": "Soft-delete a contribution idempotently and reopen target if remaining > 0.",
+        "operationId": "delete_contribution_api_v1_targets__target_id__contributions__contribution_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          },
+          {
+            "name": "contribution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contribution Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/summary": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Reports Summary",
+        "description": "Return calendar week/month income, spend, net, efficiency, and smart insights.",
+        "operationId": "get_reports_summary_api_v1_reports_summary_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "week",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSummaryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/income-analysis": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Income Analysis",
+        "description": "Return daily earnings series, split percentages, best weekday (8w), and comparisons.",
+        "operationId": "get_income_analysis_api_v1_reports_income_analysis_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "week",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncomeAnalysisOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reports/spend-analysis": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Get Spend Analysis",
+        "description": "Return spend category breakdown with percentages and daily series.",
+        "operationId": "get_spend_analysis_api_v1_reports_spend_analysis_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "week",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpendAnalysisOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dashboard/today": {
       "get": {
         "tags": [
@@ -1518,6 +2065,53 @@
         ],
         "title": "AuthResponse"
       },
+      "BestDayOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "income": {
+            "type": "string",
+            "title": "Income"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "income"
+        ],
+        "title": "BestDayOut"
+      },
+      "BestWeekdayOut": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "title": "Weekday"
+          },
+          "weekday_name": {
+            "type": "string",
+            "title": "Weekday Name"
+          },
+          "average_income": {
+            "type": "string",
+            "title": "Average Income"
+          },
+          "days_logged": {
+            "type": "integer",
+            "title": "Days Logged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "weekday_name",
+          "average_income",
+          "days_logged"
+        ],
+        "title": "BestWeekdayOut"
+      },
       "CategoryCreate": {
         "properties": {
           "name": {
@@ -1637,6 +2231,120 @@
         ],
         "title": "ChangePasswordRequest"
       },
+      "ContributionCreate": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "contribution_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Contribution Date"
+          },
+          "income_entry_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Entry Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "ContributionCreate"
+      },
+      "ContributionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "contribution_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Contribution Date"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "income_entry_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Entry Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "target_id",
+          "contribution_date",
+          "amount",
+          "income_entry_id",
+          "client_id",
+          "created_at"
+        ],
+        "title": "ContributionOut"
+      },
       "CurrencyConfigOut": {
         "properties": {
           "code": {
@@ -1659,6 +2367,69 @@
           "locale"
         ],
         "title": "CurrencyConfigOut"
+      },
+      "DailyIncomePoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "order_earnings": {
+            "type": "string",
+            "title": "Order Earnings"
+          },
+          "incentive": {
+            "type": "string",
+            "title": "Incentive"
+          },
+          "tips": {
+            "type": "string",
+            "title": "Tips"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count"
+          },
+          "hours_worked": {
+            "type": "string",
+            "title": "Hours Worked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "order_earnings",
+          "incentive",
+          "tips",
+          "total",
+          "orders_count",
+          "hours_worked"
+        ],
+        "title": "DailyIncomePoint"
+      },
+      "DailySpendPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "amount"
+        ],
+        "title": "DailySpendPoint"
       },
       "DashboardTargetSummary": {
         "properties": {
@@ -1812,6 +2583,104 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "IncomeAnalysisOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          },
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "total_income": {
+            "type": "string",
+            "title": "Total Income"
+          },
+          "daily_series": {
+            "items": {
+              "$ref": "#/components/schemas/DailyIncomePoint"
+            },
+            "type": "array",
+            "title": "Daily Series"
+          },
+          "split_percentages": {
+            "$ref": "#/components/schemas/IncomeSplitPercentages"
+          },
+          "best_weekday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BestWeekdayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Order"
+          },
+          "per_hour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Hour"
+          },
+          "previous_income_total": {
+            "type": "string",
+            "title": "Previous Income Total"
+          },
+          "change_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "from_date",
+          "to_date",
+          "total_income",
+          "daily_series",
+          "split_percentages",
+          "best_weekday",
+          "per_order",
+          "per_hour",
+          "previous_income_total",
+          "change_percent"
+        ],
+        "title": "IncomeAnalysisOut"
       },
       "IncomeCreate": {
         "properties": {
@@ -2028,6 +2897,57 @@
         ],
         "title": "IncomeOut"
       },
+      "IncomeSplitPercentages": {
+        "properties": {
+          "order_earnings": {
+            "type": "string",
+            "title": "Order Earnings"
+          },
+          "incentive": {
+            "type": "string",
+            "title": "Incentive"
+          },
+          "tips": {
+            "type": "string",
+            "title": "Tips"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_earnings",
+          "incentive",
+          "tips"
+        ],
+        "title": "IncomeSplitPercentages"
+      },
+      "IncomeSplitTotals": {
+        "properties": {
+          "order_earnings": {
+            "type": "string",
+            "title": "Order Earnings"
+          },
+          "incentive": {
+            "type": "string",
+            "title": "Incentive"
+          },
+          "tips": {
+            "type": "string",
+            "title": "Tips"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_earnings",
+          "incentive",
+          "tips",
+          "total"
+        ],
+        "title": "IncomeSplitTotals"
+      },
       "IncomeUpdate": {
         "properties": {
           "entry_date": {
@@ -2201,6 +3121,50 @@
           "detail"
         ],
         "title": "MessageResponse"
+      },
+      "PeriodChangeOut": {
+        "properties": {
+          "income_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Percent"
+          },
+          "spend_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Percent"
+          },
+          "net_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "income_percent",
+          "spend_percent",
+          "net_percent"
+        ],
+        "title": "PeriodChangeOut"
       },
       "QuickAddCreate": {
         "properties": {
@@ -2385,6 +3349,252 @@
           "zomato_id"
         ],
         "title": "RegisterRequest"
+      },
+      "ReportSummaryOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          },
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "prev_from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Prev From Date"
+          },
+          "prev_to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Prev To Date"
+          },
+          "income": {
+            "$ref": "#/components/schemas/IncomeSplitTotals"
+          },
+          "spend_total": {
+            "type": "string",
+            "title": "Spend Total"
+          },
+          "net_profit": {
+            "type": "string",
+            "title": "Net Profit"
+          },
+          "contributions_total": {
+            "type": "string",
+            "title": "Contributions Total"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count"
+          },
+          "hours_worked": {
+            "type": "string",
+            "title": "Hours Worked"
+          },
+          "per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Order"
+          },
+          "per_hour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Hour"
+          },
+          "best_day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BestDayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "top_spend_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopSpendCategoryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_vs_previous": {
+            "$ref": "#/components/schemas/PeriodChangeOut"
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/SmartInsightOut"
+            },
+            "type": "array",
+            "title": "Insights"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "from_date",
+          "to_date",
+          "prev_from_date",
+          "prev_to_date",
+          "income",
+          "spend_total",
+          "net_profit",
+          "contributions_total",
+          "orders_count",
+          "hours_worked",
+          "per_order",
+          "per_hour",
+          "best_day",
+          "top_spend_category",
+          "change_vs_previous",
+          "insights"
+        ],
+        "title": "ReportSummaryOut"
+      },
+      "SmartInsightOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "warning",
+              "info"
+            ],
+            "title": "Tone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "title",
+          "tone"
+        ],
+        "title": "SmartInsightOut"
+      },
+      "SpendAnalysisOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          },
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/SpendCategoryBreakdownItem"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "daily_series": {
+            "items": {
+              "$ref": "#/components/schemas/DailySpendPoint"
+            },
+            "type": "array",
+            "title": "Daily Series"
+          },
+          "previous_spend_total": {
+            "type": "string",
+            "title": "Previous Spend Total"
+          },
+          "change_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "from_date",
+          "to_date",
+          "total",
+          "categories",
+          "daily_series",
+          "previous_spend_total",
+          "change_percent"
+        ],
+        "title": "SpendAnalysisOut"
+      },
+      "SpendCategoryBreakdownItem": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "percent": {
+            "type": "string",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "amount",
+          "percent"
+        ],
+        "title": "SpendCategoryBreakdownItem"
       },
       "SpendCreate": {
         "properties": {
@@ -2599,6 +3809,167 @@
         "type": "object",
         "title": "SpendUpdate"
       },
+      "TargetCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan",
+              "emi",
+              "savings",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total Amount"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "total_amount"
+        ],
+        "title": "TargetCreate"
+      },
+      "TargetOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "loan",
+              "emi",
+              "savings",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "total_amount": {
+            "type": "string",
+            "title": "Total Amount"
+          },
+          "paid": {
+            "type": "string",
+            "title": "Paid"
+          },
+          "remaining": {
+            "type": "string",
+            "title": "Remaining"
+          },
+          "progress_percent": {
+            "type": "string",
+            "title": "Progress Percent"
+          },
+          "daily_needed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Needed"
+          },
+          "estimated_finish_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Finish Date"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "completed"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "total_amount",
+          "paid",
+          "remaining",
+          "progress_percent",
+          "daily_needed",
+          "estimated_finish_date",
+          "deadline",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TargetOut"
+      },
       "TargetTypeOut": {
         "properties": {
           "slug": {
@@ -2616,6 +3987,71 @@
           "name"
         ],
         "title": "TargetTypeOut"
+      },
+      "TargetUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "loan",
+                  "emi",
+                  "savings",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Amount"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          }
+        },
+        "type": "object",
+        "title": "TargetUpdate",
+        "description": "Editing an existing target allows setting a past deadline."
       },
       "TodayIncomeSummary": {
         "properties": {
@@ -2654,6 +4090,29 @@
           "hours_worked"
         ],
         "title": "TodayIncomeSummary"
+      },
+      "TopSpendCategoryOut": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "percent": {
+            "type": "string",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "amount",
+          "percent"
+        ],
+        "title": "TopSpendCategoryOut"
       },
       "UpdateMeRequest": {
         "properties": {

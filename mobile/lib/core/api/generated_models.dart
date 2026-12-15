@@ -16,6 +16,10 @@ class ApiPaths {
   static const String spends = '/api/v1/spends';
   static const String quickAdds = '/api/v1/quick-adds';
   static const String categories = '/api/v1/categories';
+  static const String targets = '/api/v1/targets';
+  static const String reportsSummary = '/api/v1/reports/summary';
+  static const String reportsIncomeAnalysis = '/api/v1/reports/income-analysis';
+  static const String reportsSpendAnalysis = '/api/v1/reports/spend-analysis';
   static const String dashboardToday = '/api/v1/dashboard/today';
   static const String appVersion = '/api/v1/app/version';
   static const String appConfig = '/api/v1/app/config';
@@ -157,6 +161,62 @@ class AuthResponse {
   }
 }
 
+class BestDayOut {
+  final String date;
+  final int incomePaise;
+
+  const BestDayOut({
+    required this.date,
+    required this.incomePaise,
+  });
+
+  factory BestDayOut.fromJson(Map<String, dynamic> json) {
+    return BestDayOut(
+      date: (json['date'] ?? '').toString(),
+      incomePaise: MoneyFormatter.parsePaise(json['income']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'date': date,
+      'income': MoneyFormatter.paiseToApiString(incomePaise),
+    };
+  }
+}
+
+class BestWeekdayOut {
+  final int weekday;
+  final String weekdayName;
+  final int averageIncomePaise;
+  final int daysLogged;
+
+  const BestWeekdayOut({
+    required this.weekday,
+    required this.weekdayName,
+    required this.averageIncomePaise,
+    required this.daysLogged,
+  });
+
+  factory BestWeekdayOut.fromJson(Map<String, dynamic> json) {
+    return BestWeekdayOut(
+      weekday: (json['weekday'] as num).toInt(),
+      weekdayName: (json['weekday_name'] ?? '').toString(),
+      averageIncomePaise: MoneyFormatter.parsePaise(json['average_income']),
+      daysLogged: (json['days_logged'] as num).toInt(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'weekday': weekday,
+      'weekday_name': weekdayName,
+      'average_income': MoneyFormatter.paiseToApiString(averageIncomePaise),
+      'days_logged': daysLogged,
+    };
+  }
+}
+
 class CategoryCreate {
   final String name;
   final String? slug;
@@ -265,6 +325,82 @@ class ChangePasswordRequest {
   }
 }
 
+class ContributionCreate {
+  final int amountPaise;
+  final String? contributionDate;
+  final String? incomeEntryId;
+  final String? clientId;
+
+  const ContributionCreate({
+    required this.amountPaise,
+    this.contributionDate,
+    this.incomeEntryId,
+    this.clientId,
+  });
+
+  factory ContributionCreate.fromJson(Map<String, dynamic> json) {
+    return ContributionCreate(
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      contributionDate: json['contribution_date']?.toString(),
+      incomeEntryId: json['income_entry_id']?.toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      if (contributionDate != null) 'contribution_date': contributionDate,
+      if (incomeEntryId != null) 'income_entry_id': incomeEntryId,
+      if (clientId != null) 'client_id': clientId,
+    };
+  }
+}
+
+class ContributionOut {
+  final String id;
+  final String targetId;
+  final String contributionDate;
+  final int amountPaise;
+  final String? incomeEntryId;
+  final String? clientId;
+  final String createdAt;
+
+  const ContributionOut({
+    required this.id,
+    required this.targetId,
+    required this.contributionDate,
+    required this.amountPaise,
+    this.incomeEntryId,
+    this.clientId,
+    required this.createdAt,
+  });
+
+  factory ContributionOut.fromJson(Map<String, dynamic> json) {
+    return ContributionOut(
+      id: (json['id'] ?? '').toString(),
+      targetId: (json['target_id'] ?? '').toString(),
+      contributionDate: (json['contribution_date'] ?? '').toString(),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      incomeEntryId: json['income_entry_id']?.toString(),
+      clientId: json['client_id']?.toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'target_id': targetId,
+      'contribution_date': contributionDate,
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      if (incomeEntryId != null) 'income_entry_id': incomeEntryId,
+      if (clientId != null) 'client_id': clientId,
+      'created_at': createdAt,
+    };
+  }
+}
+
 class CurrencyConfigOut {
   final String code;
   final String symbol;
@@ -289,6 +425,74 @@ class CurrencyConfigOut {
       'code': code,
       'symbol': symbol,
       'locale': locale,
+    };
+  }
+}
+
+class DailyIncomePoint {
+  final String date;
+  final int orderEarningsPaise;
+  final int incentivePaise;
+  final int tipsPaise;
+  final int totalPaise;
+  final int ordersCount;
+  final String hoursWorked;
+
+  const DailyIncomePoint({
+    required this.date,
+    required this.orderEarningsPaise,
+    required this.incentivePaise,
+    required this.tipsPaise,
+    required this.totalPaise,
+    required this.ordersCount,
+    required this.hoursWorked,
+  });
+
+  factory DailyIncomePoint.fromJson(Map<String, dynamic> json) {
+    return DailyIncomePoint(
+      date: (json['date'] ?? '').toString(),
+      orderEarningsPaise: MoneyFormatter.parsePaise(json['order_earnings']),
+      incentivePaise: MoneyFormatter.parsePaise(json['incentive']),
+      tipsPaise: MoneyFormatter.parsePaise(json['tips']),
+      totalPaise: MoneyFormatter.parsePaise(json['total']),
+      ordersCount: (json['orders_count'] as num).toInt(),
+      hoursWorked: (json['hours_worked'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'date': date,
+      'order_earnings': MoneyFormatter.paiseToApiString(orderEarningsPaise),
+      'incentive': MoneyFormatter.paiseToApiString(incentivePaise),
+      'tips': MoneyFormatter.paiseToApiString(tipsPaise),
+      'total': MoneyFormatter.paiseToApiString(totalPaise),
+      'orders_count': ordersCount,
+      'hours_worked': hoursWorked,
+    };
+  }
+}
+
+class DailySpendPoint {
+  final String date;
+  final int amountPaise;
+
+  const DailySpendPoint({
+    required this.date,
+    required this.amountPaise,
+  });
+
+  factory DailySpendPoint.fromJson(Map<String, dynamic> json) {
+    return DailySpendPoint(
+      date: (json['date'] ?? '').toString(),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'date': date,
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
     };
   }
 }
@@ -417,6 +621,66 @@ class DeleteMeRequest {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'password': password,
+    };
+  }
+}
+
+class IncomeAnalysisOut {
+  final String period;
+  final String fromDate;
+  final String toDate;
+  final int totalIncomePaise;
+  final List<DailyIncomePoint> dailySeries;
+  final IncomeSplitPercentages splitPercentages;
+  final BestWeekdayOut? bestWeekday;
+  final int? perOrderPaise;
+  final int? perHourPaise;
+  final int previousIncomeTotalPaise;
+  final String? changePercent;
+
+  const IncomeAnalysisOut({
+    required this.period,
+    required this.fromDate,
+    required this.toDate,
+    required this.totalIncomePaise,
+    required this.dailySeries,
+    required this.splitPercentages,
+    this.bestWeekday,
+    this.perOrderPaise,
+    this.perHourPaise,
+    required this.previousIncomeTotalPaise,
+    this.changePercent,
+  });
+
+  factory IncomeAnalysisOut.fromJson(Map<String, dynamic> json) {
+    return IncomeAnalysisOut(
+      period: (json['period'] ?? '').toString(),
+      fromDate: (json['from_date'] ?? '').toString(),
+      toDate: (json['to_date'] ?? '').toString(),
+      totalIncomePaise: MoneyFormatter.parsePaise(json['total_income']),
+      dailySeries: json['daily_series'] == null ? const [] : (json['daily_series'] as List<dynamic>).map((e) => DailyIncomePoint.fromJson(e as Map<String, dynamic>)).toList(),
+      splitPercentages: IncomeSplitPercentages.fromJson(json['split_percentages'] as Map<String, dynamic>),
+      bestWeekday: json['best_weekday'] == null ? null : BestWeekdayOut.fromJson(json['best_weekday'] as Map<String, dynamic>),
+      perOrderPaise: json['per_order'] == null ? null : MoneyFormatter.parsePaise(json['per_order']),
+      perHourPaise: json['per_hour'] == null ? null : MoneyFormatter.parsePaise(json['per_hour']),
+      previousIncomeTotalPaise: MoneyFormatter.parsePaise(json['previous_income_total']),
+      changePercent: json['change_percent']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'period': period,
+      'from_date': fromDate,
+      'to_date': toDate,
+      'total_income': MoneyFormatter.paiseToApiString(totalIncomePaise),
+      'daily_series': dailySeries.map((e) => e.toJson()).toList(),
+      'split_percentages': splitPercentages.toJson(),
+      if (bestWeekday != null) 'best_weekday': bestWeekday!.toJson(),
+      if (perOrderPaise != null) 'per_order': MoneyFormatter.paiseToApiString(perOrderPaise!),
+      if (perHourPaise != null) 'per_hour': MoneyFormatter.paiseToApiString(perHourPaise!),
+      'previous_income_total': MoneyFormatter.paiseToApiString(previousIncomeTotalPaise),
+      if (changePercent != null) 'change_percent': changePercent,
     };
   }
 }
@@ -565,6 +829,66 @@ class IncomeOut {
   }
 }
 
+class IncomeSplitPercentages {
+  final String orderEarnings;
+  final String incentive;
+  final String tips;
+
+  const IncomeSplitPercentages({
+    required this.orderEarnings,
+    required this.incentive,
+    required this.tips,
+  });
+
+  factory IncomeSplitPercentages.fromJson(Map<String, dynamic> json) {
+    return IncomeSplitPercentages(
+      orderEarnings: (json['order_earnings'] ?? '').toString(),
+      incentive: (json['incentive'] ?? '').toString(),
+      tips: (json['tips'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'order_earnings': orderEarnings,
+      'incentive': incentive,
+      'tips': tips,
+    };
+  }
+}
+
+class IncomeSplitTotals {
+  final int orderEarningsPaise;
+  final int incentivePaise;
+  final int tipsPaise;
+  final int totalPaise;
+
+  const IncomeSplitTotals({
+    required this.orderEarningsPaise,
+    required this.incentivePaise,
+    required this.tipsPaise,
+    required this.totalPaise,
+  });
+
+  factory IncomeSplitTotals.fromJson(Map<String, dynamic> json) {
+    return IncomeSplitTotals(
+      orderEarningsPaise: MoneyFormatter.parsePaise(json['order_earnings']),
+      incentivePaise: MoneyFormatter.parsePaise(json['incentive']),
+      tipsPaise: MoneyFormatter.parsePaise(json['tips']),
+      totalPaise: MoneyFormatter.parsePaise(json['total']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'order_earnings': MoneyFormatter.paiseToApiString(orderEarningsPaise),
+      'incentive': MoneyFormatter.paiseToApiString(incentivePaise),
+      'tips': MoneyFormatter.paiseToApiString(tipsPaise),
+      'total': MoneyFormatter.paiseToApiString(totalPaise),
+    };
+  }
+}
+
 class IncomeUpdate {
   final String? entryDate;
   final int? orderEarningsPaise;
@@ -685,6 +1009,34 @@ class MessageResponse {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'detail': detail,
+    };
+  }
+}
+
+class PeriodChangeOut {
+  final String? incomePercent;
+  final String? spendPercent;
+  final String? netPercent;
+
+  const PeriodChangeOut({
+    this.incomePercent,
+    this.spendPercent,
+    this.netPercent,
+  });
+
+  factory PeriodChangeOut.fromJson(Map<String, dynamic> json) {
+    return PeriodChangeOut(
+      incomePercent: json['income_percent']?.toString(),
+      spendPercent: json['spend_percent']?.toString(),
+      netPercent: json['net_percent']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (incomePercent != null) 'income_percent': incomePercent,
+      if (spendPercent != null) 'spend_percent': spendPercent,
+      if (netPercent != null) 'net_percent': netPercent,
     };
   }
 }
@@ -825,6 +1177,194 @@ class RegisterRequest {
       'phone': phone,
       'password': password,
       'zomato_id': zomatoId,
+    };
+  }
+}
+
+class ReportSummaryOut {
+  final String period;
+  final String fromDate;
+  final String toDate;
+  final String prevFromDate;
+  final String prevToDate;
+  final IncomeSplitTotals income;
+  final int spendTotalPaise;
+  final int netProfitPaise;
+  final int contributionsTotalPaise;
+  final int ordersCount;
+  final String hoursWorked;
+  final int? perOrderPaise;
+  final int? perHourPaise;
+  final BestDayOut? bestDay;
+  final TopSpendCategoryOut? topSpendCategory;
+  final PeriodChangeOut changeVsPrevious;
+  final List<SmartInsightOut> insights;
+
+  const ReportSummaryOut({
+    required this.period,
+    required this.fromDate,
+    required this.toDate,
+    required this.prevFromDate,
+    required this.prevToDate,
+    required this.income,
+    required this.spendTotalPaise,
+    required this.netProfitPaise,
+    required this.contributionsTotalPaise,
+    required this.ordersCount,
+    required this.hoursWorked,
+    this.perOrderPaise,
+    this.perHourPaise,
+    this.bestDay,
+    this.topSpendCategory,
+    required this.changeVsPrevious,
+    required this.insights,
+  });
+
+  factory ReportSummaryOut.fromJson(Map<String, dynamic> json) {
+    return ReportSummaryOut(
+      period: (json['period'] ?? '').toString(),
+      fromDate: (json['from_date'] ?? '').toString(),
+      toDate: (json['to_date'] ?? '').toString(),
+      prevFromDate: (json['prev_from_date'] ?? '').toString(),
+      prevToDate: (json['prev_to_date'] ?? '').toString(),
+      income: IncomeSplitTotals.fromJson(json['income'] as Map<String, dynamic>),
+      spendTotalPaise: MoneyFormatter.parsePaise(json['spend_total']),
+      netProfitPaise: MoneyFormatter.parsePaise(json['net_profit']),
+      contributionsTotalPaise: MoneyFormatter.parsePaise(json['contributions_total']),
+      ordersCount: (json['orders_count'] as num).toInt(),
+      hoursWorked: (json['hours_worked'] ?? '').toString(),
+      perOrderPaise: json['per_order'] == null ? null : MoneyFormatter.parsePaise(json['per_order']),
+      perHourPaise: json['per_hour'] == null ? null : MoneyFormatter.parsePaise(json['per_hour']),
+      bestDay: json['best_day'] == null ? null : BestDayOut.fromJson(json['best_day'] as Map<String, dynamic>),
+      topSpendCategory: json['top_spend_category'] == null ? null : TopSpendCategoryOut.fromJson(json['top_spend_category'] as Map<String, dynamic>),
+      changeVsPrevious: PeriodChangeOut.fromJson(json['change_vs_previous'] as Map<String, dynamic>),
+      insights: json['insights'] == null ? const [] : (json['insights'] as List<dynamic>).map((e) => SmartInsightOut.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'period': period,
+      'from_date': fromDate,
+      'to_date': toDate,
+      'prev_from_date': prevFromDate,
+      'prev_to_date': prevToDate,
+      'income': income.toJson(),
+      'spend_total': MoneyFormatter.paiseToApiString(spendTotalPaise),
+      'net_profit': MoneyFormatter.paiseToApiString(netProfitPaise),
+      'contributions_total': MoneyFormatter.paiseToApiString(contributionsTotalPaise),
+      'orders_count': ordersCount,
+      'hours_worked': hoursWorked,
+      if (perOrderPaise != null) 'per_order': MoneyFormatter.paiseToApiString(perOrderPaise!),
+      if (perHourPaise != null) 'per_hour': MoneyFormatter.paiseToApiString(perHourPaise!),
+      if (bestDay != null) 'best_day': bestDay!.toJson(),
+      if (topSpendCategory != null) 'top_spend_category': topSpendCategory!.toJson(),
+      'change_vs_previous': changeVsPrevious.toJson(),
+      'insights': insights.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class SmartInsightOut {
+  final String code;
+  final String title;
+  final String tone;
+
+  const SmartInsightOut({
+    required this.code,
+    required this.title,
+    required this.tone,
+  });
+
+  factory SmartInsightOut.fromJson(Map<String, dynamic> json) {
+    return SmartInsightOut(
+      code: (json['code'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      tone: (json['tone'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'code': code,
+      'title': title,
+      'tone': tone,
+    };
+  }
+}
+
+class SpendAnalysisOut {
+  final String period;
+  final String fromDate;
+  final String toDate;
+  final int totalPaise;
+  final List<SpendCategoryBreakdownItem> categories;
+  final List<DailySpendPoint> dailySeries;
+  final int previousSpendTotalPaise;
+  final String? changePercent;
+
+  const SpendAnalysisOut({
+    required this.period,
+    required this.fromDate,
+    required this.toDate,
+    required this.totalPaise,
+    required this.categories,
+    required this.dailySeries,
+    required this.previousSpendTotalPaise,
+    this.changePercent,
+  });
+
+  factory SpendAnalysisOut.fromJson(Map<String, dynamic> json) {
+    return SpendAnalysisOut(
+      period: (json['period'] ?? '').toString(),
+      fromDate: (json['from_date'] ?? '').toString(),
+      toDate: (json['to_date'] ?? '').toString(),
+      totalPaise: MoneyFormatter.parsePaise(json['total']),
+      categories: json['categories'] == null ? const [] : (json['categories'] as List<dynamic>).map((e) => SpendCategoryBreakdownItem.fromJson(e as Map<String, dynamic>)).toList(),
+      dailySeries: json['daily_series'] == null ? const [] : (json['daily_series'] as List<dynamic>).map((e) => DailySpendPoint.fromJson(e as Map<String, dynamic>)).toList(),
+      previousSpendTotalPaise: MoneyFormatter.parsePaise(json['previous_spend_total']),
+      changePercent: json['change_percent']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'period': period,
+      'from_date': fromDate,
+      'to_date': toDate,
+      'total': MoneyFormatter.paiseToApiString(totalPaise),
+      'categories': categories.map((e) => e.toJson()).toList(),
+      'daily_series': dailySeries.map((e) => e.toJson()).toList(),
+      'previous_spend_total': MoneyFormatter.paiseToApiString(previousSpendTotalPaise),
+      if (changePercent != null) 'change_percent': changePercent,
+    };
+  }
+}
+
+class SpendCategoryBreakdownItem {
+  final String category;
+  final int amountPaise;
+  final String percent;
+
+  const SpendCategoryBreakdownItem({
+    required this.category,
+    required this.amountPaise,
+    required this.percent,
+  });
+
+  factory SpendCategoryBreakdownItem.fromJson(Map<String, dynamic> json) {
+    return SpendCategoryBreakdownItem(
+      category: (json['category'] ?? '').toString(),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      percent: (json['percent'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'category': category,
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      'percent': percent,
     };
   }
 }
@@ -977,6 +1517,106 @@ class SpendUpdate {
   }
 }
 
+class TargetCreate {
+  final String name;
+  final String type;
+  final int totalAmountPaise;
+  final String? deadline;
+
+  const TargetCreate({
+    required this.name,
+    required this.type,
+    required this.totalAmountPaise,
+    this.deadline,
+  });
+
+  factory TargetCreate.fromJson(Map<String, dynamic> json) {
+    return TargetCreate(
+      name: (json['name'] ?? '').toString(),
+      type: (json['type'] ?? '').toString(),
+      totalAmountPaise: MoneyFormatter.parsePaise(json['total_amount']),
+      deadline: json['deadline']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'name': name,
+      'type': type,
+      'total_amount': MoneyFormatter.paiseToApiString(totalAmountPaise),
+      if (deadline != null) 'deadline': deadline,
+    };
+  }
+}
+
+class TargetOut {
+  final String id;
+  final String name;
+  final String type;
+  final int totalAmountPaise;
+  final int paidPaise;
+  final int remainingPaise;
+  final String progressPercent;
+  final int? dailyNeededPaise;
+  final String? estimatedFinishDate;
+  final String? deadline;
+  final String status;
+  final String createdAt;
+  final String updatedAt;
+
+  const TargetOut({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.totalAmountPaise,
+    required this.paidPaise,
+    required this.remainingPaise,
+    required this.progressPercent,
+    this.dailyNeededPaise,
+    this.estimatedFinishDate,
+    this.deadline,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory TargetOut.fromJson(Map<String, dynamic> json) {
+    return TargetOut(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      type: (json['type'] ?? '').toString(),
+      totalAmountPaise: MoneyFormatter.parsePaise(json['total_amount']),
+      paidPaise: MoneyFormatter.parsePaise(json['paid']),
+      remainingPaise: MoneyFormatter.parsePaise(json['remaining']),
+      progressPercent: (json['progress_percent'] ?? '').toString(),
+      dailyNeededPaise: json['daily_needed'] == null ? null : MoneyFormatter.parsePaise(json['daily_needed']),
+      estimatedFinishDate: json['estimated_finish_date']?.toString(),
+      deadline: json['deadline']?.toString(),
+      status: (json['status'] ?? '').toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+      updatedAt: (json['updated_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'name': name,
+      'type': type,
+      'total_amount': MoneyFormatter.paiseToApiString(totalAmountPaise),
+      'paid': MoneyFormatter.paiseToApiString(paidPaise),
+      'remaining': MoneyFormatter.paiseToApiString(remainingPaise),
+      'progress_percent': progressPercent,
+      if (dailyNeededPaise != null) 'daily_needed': MoneyFormatter.paiseToApiString(dailyNeededPaise!),
+      if (estimatedFinishDate != null) 'estimated_finish_date': estimatedFinishDate,
+      if (deadline != null) 'deadline': deadline,
+      'status': status,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
+}
+
 class TargetTypeOut {
   final String slug;
   final String name;
@@ -997,6 +1637,38 @@ class TargetTypeOut {
     return <String, dynamic>{
       'slug': slug,
       'name': name,
+    };
+  }
+}
+
+class TargetUpdate {
+  final String? name;
+  final String? type;
+  final int? totalAmountPaise;
+  final String? deadline;
+
+  const TargetUpdate({
+    this.name,
+    this.type,
+    this.totalAmountPaise,
+    this.deadline,
+  });
+
+  factory TargetUpdate.fromJson(Map<String, dynamic> json) {
+    return TargetUpdate(
+      name: json['name']?.toString(),
+      type: json['type']?.toString(),
+      totalAmountPaise: json['total_amount'] == null ? null : MoneyFormatter.parsePaise(json['total_amount']),
+      deadline: json['deadline']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (name != null) 'name': name,
+      if (type != null) 'type': type,
+      if (totalAmountPaise != null) 'total_amount': MoneyFormatter.paiseToApiString(totalAmountPaise!),
+      if (deadline != null) 'deadline': deadline,
     };
   }
 }
@@ -1037,6 +1709,34 @@ class TodayIncomeSummary {
       'total': MoneyFormatter.paiseToApiString(totalPaise),
       'orders_count': ordersCount,
       'hours_worked': hoursWorked,
+    };
+  }
+}
+
+class TopSpendCategoryOut {
+  final String category;
+  final int amountPaise;
+  final String percent;
+
+  const TopSpendCategoryOut({
+    required this.category,
+    required this.amountPaise,
+    required this.percent,
+  });
+
+  factory TopSpendCategoryOut.fromJson(Map<String, dynamic> json) {
+    return TopSpendCategoryOut(
+      category: (json['category'] ?? '').toString(),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      percent: (json['percent'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'category': category,
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      'percent': percent,
     };
   }
 }

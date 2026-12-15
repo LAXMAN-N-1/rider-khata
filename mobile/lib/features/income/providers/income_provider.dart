@@ -2,13 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
 
 enum DateFilterRange { today, last7Days, thisMonth, all }
 
 final incomeRepositoryProvider = Provider<IncomeRepository>((ref) {
-  return IncomeRepository(ref.read(apiClientProvider));
+  return IncomeRepository(
+    ref.read(apiClientProvider),
+    db: ref.read(appDatabaseProvider),
+    setOffline: (val) => ref.read(isOfflineProvider.notifier).state = val,
+  );
 });
 
 final incomeRangeProvider = StateProvider<DateFilterRange>((ref) => DateFilterRange.last7Days);

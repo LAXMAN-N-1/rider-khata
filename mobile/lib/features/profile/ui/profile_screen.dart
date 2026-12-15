@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
+import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -15,8 +20,11 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).user;
+    final auth = ref.watch(authProvider);
+    final user = auth.user;
     final themeMode = ref.watch(themeModeProvider);
+    final period = ref.watch(reportPeriodProvider);
+    final summaryAsync = ref.watch(reportSummaryProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -75,6 +83,106 @@ class ProfileScreen extends ConsumerWidget {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Report',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'week', label: Text('Weekly')),
+                            ButtonSegment(value: 'month', label: Text('Monthly')),
+                          ],
+                          selected: {period},
+                          onSelectionChanged: (sel) =>
+                              ref.read(reportPeriodProvider.notifier).state = sel.first,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    summaryAsync.when(
+                      loading: () => const Center(child: CircularProgressIndicator()),
+                      error: (err, _) => Row(
+                        children: [
+                          Expanded(child: Text(err.toString())),
+                          TextButton(
+                            onPressed: () => refreshAllLedgerData(ref),
+                            child: const Text(AppStrings.retry),
+                          ),
+                        ],
+                      ),
+                      data: (rep) => _ReportSummaryContent(
+                        report: rep,
+                        config: auth.config,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (user != null)
+              Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      secondary: const Icon(Icons.notifications_active_outlined),
+                      title: const Text('Daily reminder'),
+                      subtitle: Text('Reminder time: ${_formatTime(user.reminderTime)}'),
+                      value: user.reminderEnabled,
+                      onChanged: (enabled) async {
+                        if (enabled) {
+                          final ok = await ref
+                              .read(notificationServiceProvider)
+                              .requestPermissionWithRationale(context);
+                          if (!ok) return;
+                        }
+                        await ref.read(authProvider.notifier).updateMe(
+                              UpdateMeRequest(reminderEnabled: enabled),
+                            );
+                        final loggedToday = (ref
+                                    .read(dashboardTodayProvider)
+                                    .valueOrNull
+                                    ?.todayIncome
+                                    .totalPaise ??
+                                0) >
+                            0;
+                        await ref.read(notificationServiceProvider).syncDailyReminder(
+                              enabled: enabled,
+                              reminderTime: user.reminderTime,
+                              incomeLoggedToday: loggedToday,
+                            );
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.schedule_outlined),
+                      title: const Text('Reminder time'),
+                      trailing: Text(_formatTime(user.reminderTime)),
+                      onTap: () => _pickReminderTime(context, ref, user),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.battery_saver_outlined),
+                      title: const Text('Reminders not ringing?'),
+                      subtitle: const Text('Fix battery & autostart settings'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/battery-guide'),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -103,18 +211,39 @@ class ProfileScreen extends ConsumerWidget {
               child: Column(
                 children: [
                   ListTile(
+                    leading: const Icon(Icons.download_outlined),
+                    title: const Text('Export report (v2)'),
+                    subtitle: const Text('PDF & Excel export coming in v2'),
+                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Export report is planned for v2')),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.password_outlined),
+                    title: const Text('Change password'),
+                    onTap: () => _showChangePasswordDialog(context),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
                     leading: const Icon(Icons.logout_outlined),
                     title: const Text(AppStrings.logout),
                     onTap: () => ref.read(authProvider.notifier).logout(),
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Icon(Icons.phonelink_erase_outlined, color: AppColors.primaryRed),
+                    leading: const Icon(Icons.phonelink_erase_outlined),
+                    title: const Text(AppStrings.logoutAll),
+                    onTap: () => ref.read(authProvider.notifier).logout(allDevices: true),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.delete_forever_outlined, color: AppColors.primaryRed),
                     title: const Text(
-                      AppStrings.logoutAll,
+                      'Delete account',
                       style: TextStyle(color: AppColors.primaryRed),
                     ),
-                    onTap: () => ref.read(authProvider.notifier).logout(allDevices: true),
+                    onTap: () => _showDeleteAccountDialog(context),
                   ),
                 ],
               ),
@@ -125,82 +254,443 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _editProfile(BuildContext context, WidgetRef ref, UserOut user) async {
-    final nameCtrl = TextEditingController(text: user.name);
-    final zomatoCtrl = TextEditingController(text: user.zomatoId);
-    final goalCtrl = TextEditingController(text: '${user.dailyGoalPaise ~/ 100}');
+  String _formatTime(String rawTime) {
+    final parts = rawTime.split(':');
+    if (parts.length < 2) return rawTime;
+    return '${parts[0]}:${parts[1]}';
+  }
 
+  Future<void> _pickReminderTime(
+    BuildContext context,
+    WidgetRef ref,
+    UserOut user,
+  ) async {
+    final parts = user.reminderTime.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts[0]) ?? 22,
+      minute: int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0,
+    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked != null) {
+      final hh = picked.hour.toString().padLeft(2, '0');
+      final mm = picked.minute.toString().padLeft(2, '0');
+      final timeStr = '$hh:$mm:00';
+      await ref.read(authProvider.notifier).updateMe(
+            UpdateMeRequest(reminderTime: timeStr),
+          );
+      final loggedToday =
+          (ref.read(dashboardTodayProvider).valueOrNull?.todayIncome.totalPaise ?? 0) > 0;
+      await ref.read(notificationServiceProvider).syncDailyReminder(
+            enabled: user.reminderEnabled,
+            reminderTime: timeStr,
+            incomeLoggedToday: loggedToday,
+          );
+    }
+  }
+
+  Future<void> _editProfile(BuildContext context, WidgetRef ref, UserOut user) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Profile'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: AppStrings.nameLabel),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: zomatoCtrl,
-                decoration: const InputDecoration(labelText: AppStrings.zomatoIdLabel),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: goalCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
-                  labelText: AppStrings.dailyGoal,
-                  prefixText: '₹ ',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(AppStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final name = nameCtrl.text.trim();
-              final zomato = zomatoCtrl.text.trim();
-              final goalPaise = MoneyFormatter.parsePaise(goalCtrl.text);
-              if (name.isEmpty || zomato.isEmpty || goalPaise <= 0) return;
-
-              try {
-                await ref.read(authProvider.notifier).updateMe(
-                      UpdateMeRequest(
-                        name: name,
-                        zomatoId: zomato,
-                        dailyGoalPaise: goalPaise,
-                      ),
-                    );
-                refreshAllLedgerData(ref);
-                if (ctx.mounted) Navigator.of(ctx).pop(true);
-              } on ApiException catch (e) {
-                if (ctx.mounted) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.detail)));
-                }
-              }
-            },
-            child: const Text(AppStrings.save),
-          ),
-        ],
-      ),
+      builder: (_) => _EditProfileDialog(user: user),
     );
-    nameCtrl.dispose();
-    zomatoCtrl.dispose();
-    goalCtrl.dispose();
-
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile updated')),
       );
     }
+  }
+
+  Future<void> _showChangePasswordDialog(BuildContext context) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _ChangePasswordDialog(),
+    );
+    if (changed == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password updated. Please login again.')),
+      );
+    }
+  }
+
+  Future<void> _showDeleteAccountDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+  }
+}
+
+class _ReportSummaryContent extends StatelessWidget {
+  final ReportSummaryOut report;
+  final AppConfigOut? config;
+
+  const _ReportSummaryContent({required this.report, required this.config});
+
+  @override
+  Widget build(BuildContext context) {
+    final topCatStyle = report.topSpendCategory == null
+        ? null
+        : CategoriesHelper.styleFor(report.topSpendCategory!.category, config);
+    final netChange = report.changeVsPrevious.netPercent;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${report.fromDate} – ${report.toDate}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        _ReportRow(
+          label: 'Income',
+          value: MoneyFormatter.formatInr(report.income.totalPaise, showPlusSign: true),
+          color: AppColors.successGreen,
+        ),
+        _ReportRow(
+          label: 'Spend',
+          value: '-${MoneyFormatter.formatInr(report.spendTotalPaise)}',
+          color: AppColors.primaryRed,
+        ),
+        _ReportRow(
+          label: 'Net Profit',
+          value: MoneyFormatter.formatInr(report.netProfitPaise, showPlusSign: true),
+          color: report.netProfitPaise >= 0 ? AppColors.successGreen : AppColors.primaryRed,
+        ),
+        _ReportRow(
+          label: 'Saved to targets',
+          value: MoneyFormatter.formatInr(report.contributionsTotalPaise),
+        ),
+        const Divider(height: 16),
+        _ReportRow(label: 'Orders', value: '${report.ordersCount}'),
+        _ReportRow(
+          label: 'Per order',
+          value: report.perOrderPaise == null
+              ? '—'
+              : MoneyFormatter.formatInr(report.perOrderPaise!),
+        ),
+        _ReportRow(
+          label: 'Per hour',
+          value: report.perHourPaise == null
+              ? '—'
+              : MoneyFormatter.formatInr(report.perHourPaise!),
+        ),
+        _ReportRow(
+          label: 'Best day',
+          value: report.bestDay == null
+              ? '—'
+              : '${report.bestDay!.date} (${MoneyFormatter.formatInr(report.bestDay!.incomePaise)})',
+        ),
+        _ReportRow(
+          label: 'Top spend category',
+          value: topCatStyle == null
+              ? '—'
+              : '${topCatStyle.name} (${MoneyFormatter.formatInr(report.topSpendCategory!.amountPaise)})',
+        ),
+        if (netChange != null)
+          _ReportRow(
+            label: 'Net vs previous',
+            value: '${(double.tryParse(netChange) ?? 0) >= 0 ? '+' : ''}$netChange%',
+          ),
+        if (report.insights.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: report.insights.map((ins) {
+              final accent = switch (ins.tone) {
+                'positive' => AppColors.successGreen,
+                'warning' => AppColors.primaryRed,
+                _ => Colors.blue,
+              };
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  ins.title,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: accent),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ReportRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? color;
+
+  const _ReportRow({required this.label, required this.value, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label),
+          Text(
+            value,
+            style: AppTheme.tabularAmountStyle.copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditProfileDialog extends ConsumerStatefulWidget {
+  final UserOut user;
+
+  const _EditProfileDialog({required this.user});
+
+  @override
+  ConsumerState<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _zomatoCtrl;
+  late final TextEditingController _goalCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.user.name);
+    _zomatoCtrl = TextEditingController(text: widget.user.zomatoId);
+    _goalCtrl = TextEditingController(text: '${widget.user.dailyGoalPaise ~/ 100}');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _zomatoCtrl.dispose();
+    _goalCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Profile'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: AppStrings.nameLabel),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _zomatoCtrl,
+              decoration: const InputDecoration(labelText: AppStrings.zomatoIdLabel),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _goalCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: AppStrings.dailyGoal,
+                prefixText: '₹ ',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text(AppStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final name = _nameCtrl.text.trim();
+            final zomato = _zomatoCtrl.text.trim();
+            final goalPaise = MoneyFormatter.parsePaise(_goalCtrl.text);
+            if (name.isEmpty || zomato.isEmpty || goalPaise <= 0) return;
+
+            try {
+              await ref.read(authProvider.notifier).updateMe(
+                    UpdateMeRequest(
+                      name: name,
+                      zomatoId: zomato,
+                      dailyGoalPaise: goalPaise,
+                    ),
+                  );
+              refreshAllLedgerData(ref);
+              if (context.mounted) Navigator.of(context).pop(true);
+            } on ApiException catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.detail)));
+              }
+            }
+          },
+          child: const Text(AppStrings.save),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChangePasswordDialog extends ConsumerStatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  ConsumerState<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
+  final _oldCtrl = TextEditingController();
+  final _newCtrl = TextEditingController();
+  String? _error;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _oldCtrl.dispose();
+    _newCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Change password'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _oldCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Current password'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _newCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'New password (min 6 chars)'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text(AppStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: _submitting
+              ? null
+              : () async {
+                  if (_newCtrl.text.length < 6) {
+                    setState(() => _error = AppStrings.errPasswordShort);
+                    return;
+                  }
+                  setState(() {
+                    _submitting = true;
+                    _error = null;
+                  });
+                  try {
+                    await ref.read(authProvider.notifier).changePassword(
+                          oldPassword: _oldCtrl.text,
+                          newPassword: _newCtrl.text,
+                        );
+                    if (context.mounted) Navigator.of(context).pop(true);
+                  } on ApiException catch (e) {
+                    if (context.mounted) {
+                      setState(() {
+                        _error = e.detail;
+                        _submitting = false;
+                      });
+                    }
+                  }
+                },
+          child: const Text(AppStrings.save),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeleteAccountDialog extends ConsumerStatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  ConsumerState<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
+  final _pwCtrl = TextEditingController();
+  String? _error;
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _pwCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Delete account permanently?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('This deletes all your income, spends, targets, and account data.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _pwCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Enter password to confirm'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text(AppStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: _submitting
+              ? null
+              : () async {
+                  setState(() {
+                    _submitting = true;
+                    _error = null;
+                  });
+                  try {
+                    await ref.read(authProvider.notifier).deleteAccount(_pwCtrl.text);
+                    if (context.mounted) Navigator.of(context).pop();
+                  } on ApiException catch (e) {
+                    if (context.mounted) {
+                      setState(() {
+                        _error = e.detail;
+                        _submitting = false;
+                      });
+                    }
+                  }
+                },
+          child: const Text('Delete'),
+        ),
+      ],
+    );
   }
 }

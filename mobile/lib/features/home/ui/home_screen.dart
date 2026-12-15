@@ -7,11 +7,14 @@ import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/offline/app_database.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
+import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 const _uuid = Uuid();
@@ -81,6 +84,13 @@ class HomeScreen extends ConsumerWidget {
             ),
             data: (dash) {
               final quickAdds = quickAddsAsync.valueOrNull ?? const <QuickAddOut>[];
+              final queueItems =
+                  ref.watch(syncQueueItemsProvider).valueOrNull ?? const <SyncQueueItem>[];
+              final recentSpends =
+                  applyOfflineSpendOverlay(dash.recentSpends, queueItems).take(5).toList();
+              final insights =
+                  ref.watch(reportSummaryProvider).valueOrNull?.insights ?? const <SmartInsightOut>[];
+
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                 children: [
@@ -101,13 +111,17 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   _TodayCard(dashboard: dash),
+                  if (insights.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _HomeInsightsCard(insights: insights.take(2).toList()),
+                  ],
                   const SizedBox(height: 12),
                   _Last7DaysCard(summary: dash.last7Days),
                   const SizedBox(height: 12),
-                  const _TargetsPreviewCard(),
+                  _TargetsPreviewCard(targets: dash.topTargets),
                   const SizedBox(height: 12),
                   _RecentSpendsCard(
-                    spends: dash.recentSpends,
+                    spends: recentSpends,
                     config: auth.config,
                     onTapSpend: (spend) => showAddEntrySheet(context, editingSpend: spend),
                   ),
@@ -142,13 +156,31 @@ class HomeScreen extends ConsumerWidget {
       messenger.showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 5),
-          content: Text(
-            'Logged ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})',
+          content: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  created.id.startsWith('offline-')
+                      ? 'Saved offline: ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})'
+                      : 'Logged ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})',
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  messenger.hideCurrentSnackBar();
+                  showAddEntrySheet(context, editingSpend: created);
+                },
+                child: const Text(
+                  AppStrings.edit,
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
           ),
           action: SnackBarAction(
             label: AppStrings.undo,
             onPressed: () async {
-              await repo.deleteSpend(created.id);
+              await repo.deleteSpend(created.id, clientId: created.clientId);
               refreshAllLedgerData(ref);
             },
           ),
@@ -164,41 +196,10 @@ class HomeScreen extends ConsumerWidget {
     WidgetRef ref,
     int currentGoalPaise,
   ) async {
-    final ctrl = TextEditingController(
-      text: (currentGoalPaise ~/ 100).toString(),
-    );
     final newPaise = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text(AppStrings.editGoal),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(
-            labelText: AppStrings.dailyGoal,
-            prefixText: '₹ ',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(AppStrings.cancel),
-          ),
-          FilledButton(
-            onPressed: () {
-              final paise = MoneyFormatter.parsePaise(ctrl.text);
-              if (paise > 0 && paise <= 9999900) {
-                Navigator.of(ctx).pop(paise);
-              }
-            },
-            child: const Text(AppStrings.save),
-          ),
-        ],
-      ),
+      builder: (_) => _EditGoalDialog(initialGoalPaise: currentGoalPaise),
     );
-    ctrl.dispose();
 
     if (newPaise != null && context.mounted) {
       try {
@@ -267,99 +268,190 @@ class HomeScreen extends ConsumerWidget {
     AppConfigOut? config,
   ) async {
     final categories = CategoriesHelper.effectiveCategories(config);
-    final labelCtrl = TextEditingController(text: existing?.label ?? '');
-    final amountCtrl = TextEditingController(
-      text: existing == null ? '' : (existing.amountPaise ~/ 100).toString(),
-    );
-    var selectedCat = existing?.category ?? categories.first.slug;
-
     final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(existing == null ? 'New Quick Add' : 'Edit Quick Add'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: labelCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Label (e.g. Tea)'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: amountCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: categories.map((cat) {
-                    final sel = selectedCat == cat.slug;
-                    return ChoiceChip(
-                      selected: sel,
-                      label: Text(cat.name),
-                      onSelected: (_) => setLocal(() => selectedCat = cat.slug),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(AppStrings.cancel),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final label = labelCtrl.text.trim();
-                final paise = MoneyFormatter.parsePaise(amountCtrl.text);
-                if (label.isEmpty || paise < 100 || paise > 9999900) return;
+      builder: (_) => _QuickAddFormDialog(
+        existing: existing,
+        categories: categories,
+      ),
+    );
+    if (saved == true) {
+      refreshAllLedgerData(ref);
+    }
+  }
+}
 
-                final repo = ref.read(dashboardRepositoryProvider);
-                try {
-                  if (existing == null) {
-                    await repo.createQuickAdd(
-                      QuickAddCreate(
-                        label: label,
-                        amountPaise: paise,
-                        category: selectedCat,
-                      ),
-                    );
-                  } else {
-                    await repo.updateQuickAdd(
-                      existing.id,
-                      QuickAddUpdate(
-                        label: label,
-                        amountPaise: paise,
-                        category: selectedCat,
-                      ),
-                    );
-                  }
-                  if (ctx.mounted) Navigator.of(ctx).pop(true);
-                } on ApiException catch (e) {
-                  if (ctx.mounted) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.detail)));
-                  }
-                }
-              },
-              child: const Text(AppStrings.save),
+class _EditGoalDialog extends StatefulWidget {
+  final int initialGoalPaise;
+
+  const _EditGoalDialog({required this.initialGoalPaise});
+
+  @override
+  State<_EditGoalDialog> createState() => _EditGoalDialogState();
+}
+
+class _EditGoalDialogState extends State<_EditGoalDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: (widget.initialGoalPaise ~/ 100).toString());
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text(AppStrings.editGoal),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: const InputDecoration(
+          labelText: AppStrings.dailyGoal,
+          prefixText: '₹ ',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(AppStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            final paise = MoneyFormatter.parsePaise(_ctrl.text);
+            if (paise > 0 && paise <= 9999900) {
+              Navigator.of(context).pop(paise);
+            }
+          },
+          child: const Text(AppStrings.save),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuickAddFormDialog extends ConsumerStatefulWidget {
+  final QuickAddOut? existing;
+  final List<CategoryOut> categories;
+
+  const _QuickAddFormDialog({
+    required this.existing,
+    required this.categories,
+  });
+
+  @override
+  ConsumerState<_QuickAddFormDialog> createState() => _QuickAddFormDialogState();
+}
+
+class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
+  late final TextEditingController _labelCtrl;
+  late final TextEditingController _amountCtrl;
+  late String _selectedCat;
+
+  @override
+  void initState() {
+    super.initState();
+    _labelCtrl = TextEditingController(text: widget.existing?.label ?? '');
+    _amountCtrl = TextEditingController(
+      text: widget.existing == null ? '' : (widget.existing!.amountPaise ~/ 100).toString(),
+    );
+    _selectedCat = widget.existing?.category ?? widget.categories.first.slug;
+  }
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    _amountCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.existing == null ? 'New Quick Add' : 'Edit Quick Add'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _labelCtrl,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Label (e.g. Tea)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _amountCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: widget.categories.map((cat) {
+                final sel = _selectedCat == cat.slug;
+                return ChoiceChip(
+                  selected: sel,
+                  label: Text(cat.name),
+                  onSelected: (_) => setState(() => _selectedCat = cat.slug),
+                );
+              }).toList(),
             ),
           ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text(AppStrings.cancel),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final label = _labelCtrl.text.trim();
+            final paise = MoneyFormatter.parsePaise(_amountCtrl.text);
+            if (label.isEmpty || paise < 100 || paise > 9999900) return;
+
+            final repo = ref.read(dashboardRepositoryProvider);
+            try {
+              if (widget.existing == null) {
+                await repo.createQuickAdd(
+                  QuickAddCreate(
+                    label: label,
+                    amountPaise: paise,
+                    category: _selectedCat,
+                  ),
+                );
+              } else {
+                await repo.updateQuickAdd(
+                  widget.existing!.id,
+                  QuickAddUpdate(
+                    label: label,
+                    amountPaise: paise,
+                    category: _selectedCat,
+                  ),
+                );
+              }
+              if (context.mounted) Navigator.of(context).pop(true);
+            } on ApiException catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.detail)));
+              }
+            }
+          },
+          child: const Text(AppStrings.save),
+        ),
+      ],
     );
-    labelCtrl.dispose();
-    amountCtrl.dispose();
-    if (saved == true) {
-      refreshAllLedgerData(ref);
-    }
   }
 }
 
@@ -718,14 +810,9 @@ class _Last7DaysCard extends StatelessWidget {
                   color: AppColors.primaryRed,
                 ),
                 _MiniStat(
-                  label: 'Net',
-                  value: MoneyFormatter.formatInr(
-                    summary.incomePaise - summary.spendPaise,
-                    showPlusSign: true,
-                  ),
-                  color: (summary.incomePaise - summary.spendPaise) >= 0
-                      ? AppColors.successGreen
-                      : AppColors.primaryRed,
+                  label: 'Saved',
+                  value: MoneyFormatter.formatInr(summary.savedPaise),
+                  color: AppColors.successGreen,
                 ),
               ],
             ),
@@ -737,7 +824,9 @@ class _Last7DaysCard extends StatelessWidget {
 }
 
 class _TargetsPreviewCard extends StatelessWidget {
-  const _TargetsPreviewCard();
+  final List<DashboardTargetSummary> targets;
+
+  const _TargetsPreviewCard({required this.targets});
 
   @override
   Widget build(BuildContext context) {
@@ -753,8 +842,47 @@ class _TargetsPreviewCard extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
             ),
-            const SizedBox(height: 6),
-            const Text(AppStrings.targetsComingSoon),
+            const SizedBox(height: 10),
+            if (targets.isEmpty)
+              const Text(AppStrings.noTargetsYet)
+            else
+              ...targets.map((t) {
+                final pct = (double.tryParse(t.progressPercent) ?? 0).clamp(0.0, 100.0);
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              t.name,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          Text(
+                            '${MoneyFormatter.formatInr(t.paidPaise)} / ${MoneyFormatter.formatInr(t.totalAmountPaise)}',
+                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: pct / 100.0,
+                          minHeight: 8,
+                          backgroundColor:
+                              Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                          color: AppColors.successGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
           ],
         ),
       ),
@@ -849,6 +977,55 @@ class _MiniStat extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _HomeInsightsCard extends StatelessWidget {
+  final List<SmartInsightOut> insights;
+
+  const _HomeInsightsCard({required this.insights});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Insights',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            ...insights.map((ins) {
+              final accent = switch (ins.tone) {
+                'positive' => AppColors.successGreen,
+                'warning' => AppColors.primaryRed,
+                _ => Colors.blue,
+              };
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Icon(Icons.lightbulb_outline, size: 17, color: accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ins.title,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ),
       ),
     );
   }

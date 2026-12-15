@@ -1,12 +1,16 @@
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/offline/app_database.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 class IncomeScreen extends ConsumerWidget {
@@ -14,8 +18,16 @@ class IncomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final period = ref.watch(reportPeriodProvider);
+    final analysisAsync = ref.watch(incomeAnalysisProvider);
     final range = ref.watch(incomeRangeProvider);
     final listAsync = ref.watch(incomeListProvider);
+    final queueItems =
+        ref.watch(syncQueueItemsProvider).valueOrNull ?? const <SyncQueueItem>[];
+    final pendingIds = queueItems
+        .where((q) => q.entityType == 'income' && q.serverId != null)
+        .map((q) => q.serverId!)
+        .toSet();
 
     return Scaffold(
       appBar: AppBar(
@@ -23,152 +35,175 @@ class IncomeScreen extends ConsumerWidget {
           AppStrings.navIncome,
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'week', label: Text('Week')),
+                ButtonSegment(value: 'month', label: Text('Month')),
+              ],
+              selected: {period},
+              onSelectionChanged: (sel) =>
+                  ref.read(reportPeriodProvider.notifier).state = sel.first,
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                children: DateFilterRange.values.map((r) {
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      selected: range == r,
-                      label: Text(_rangeLabel(r)),
-                      onSelected: (_) =>
-                          ref.read(incomeRangeProvider.notifier).state = r,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  refreshAllLedgerData(ref);
-                  await ref.read(incomeListProvider.future);
-                },
-                child: listAsync.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
-                  error: (err, _) => Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(err.toString(), textAlign: TextAlign.center),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: () => refreshAllLedgerData(ref),
-                            child: const Text(AppStrings.retry),
-                          ),
-                        ],
-                      ),
+        child: RefreshIndicator(
+          onRefresh: () async {
+            refreshAllLedgerData(ref);
+            await ref.read(incomeListProvider.future);
+          },
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            children: [
+              analysisAsync.when(
+                loading: () => const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                ),
+                error: (err, _) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(err.toString())),
+                        TextButton(
+                          onPressed: () => refreshAllLedgerData(ref),
+                          child: const Text(AppStrings.retry),
+                        ),
+                      ],
                     ),
                   ),
-                  data: (data) {
-                    if (data.items.isEmpty) {
-                      return ListView(
+                ),
+                data: (analysis) => _IncomeAnalyticsSection(analysis: analysis),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'History',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: DateFilterRange.values.map((r) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        selected: range == r,
+                        label: Text(_rangeLabel(r)),
+                        onSelected: (_) =>
+                            ref.read(incomeRangeProvider.notifier).state = r,
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              listAsync.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (err, _) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Text(err.toString(), textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        FilledButton(
+                          onPressed: () => refreshAllLedgerData(ref),
+                          child: const Text(AppStrings.retry),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                data: (data) {
+                  final items = applyOfflineIncomeOverlay(data.items, queueItems);
+                  if (items.isEmpty) {
+                    return Card(
+                      child: Padding(
                         padding: const EdgeInsets.all(24),
-                        children: [
-                          const SizedBox(height: 48),
-                          const Icon(
-                            Icons.trending_up_outlined,
-                            size: 56,
-                            color: AppColors.successGreen,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            AppStrings.incomeEmptyTitle,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            AppStrings.incomeEmptyBody,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          Center(
-                            child: FilledButton.icon(
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.trending_up_outlined,
+                              size: 48,
+                              color: AppColors.successGreen,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              AppStrings.incomeEmptyTitle,
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              AppStrings.incomeEmptyBody,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
                               onPressed: () =>
                                   showAddEntrySheet(context, initialTab: 0),
                               icon: const Icon(Icons.add),
                               label: const Text('Add Income'),
                             ),
-                          ),
-                        ],
-                      );
-                    }
-
-                    final totalPaise = data.items.fold<int>(
-                      0,
-                      (sum, item) => sum + item.totalPaise,
-                    );
-                    final grouped = _groupByDate(data.items);
-
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                      children: [
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '${_rangeLabel(range)} (${data.total})',
-                                  style: const TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                                Text(
-                                  MoneyFormatter.formatInr(totalPaise, showPlusSign: true),
-                                  style: AppTheme.tabularAmountStyle.copyWith(
-                                    color: AppColors.successGreen,
-                                    fontSize: 20,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        ...grouped.entries.map((entry) {
-                          final daySum = entry.value.fold<int>(
-                            0,
-                            (s, item) => s + item.totalPaise,
-                          );
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Card(
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
+                    );
+                  }
+
+                  final grouped = _groupByDate(items);
+                  return Column(
+                    children: grouped.entries.map((entry) {
+                      final daySum = entry.value.fold<int>(
+                        0,
+                        (s, item) => s + item.totalPaise,
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    Text(
+                                      entry.key,
+                                      style: const TextStyle(fontWeight: FontWeight.w700),
+                                    ),
+                                    Text(
+                                      MoneyFormatter.formatInr(daySum, showPlusSign: true),
+                                      style: AppTheme.tabularAmountStyle.copyWith(
+                                        color: AppColors.successGreen,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Divider(height: 16),
+                                ...entry.value.map((inc) {
+                                  final isPending = inc.id.startsWith('offline-') ||
+                                      pendingIds.contains(inc.id);
+                                  return ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Row(
                                       children: [
                                         Text(
-                                          entry.key,
-                                          style: const TextStyle(fontWeight: FontWeight.w700),
-                                        ),
-                                        Text(
-                                          MoneyFormatter.formatInr(daySum, showPlusSign: true),
-                                          style: AppTheme.tabularAmountStyle.copyWith(
-                                            color: AppColors.successGreen,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const Divider(height: 16),
-                                    ...entry.value.map(
-                                      (inc) => ListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        title: Text(
                                           MoneyFormatter.formatInr(
                                             inc.totalPaise,
                                             showPlusSign: true,
@@ -178,27 +213,48 @@ class IncomeScreen extends ConsumerWidget {
                                             fontSize: 16,
                                           ),
                                         ),
-                                        subtitle: Text(_incomeSubtitle(inc)),
-                                        trailing: const Icon(Icons.chevron_right),
-                                        onTap: () => showAddEntrySheet(
-                                          context,
-                                          editingIncome: inc,
-                                        ),
-                                      ),
+                                        if (isPending) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.amber.withValues(alpha: 0.18),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              'Pending sync',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: Colors.amber.shade900,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
+                                    subtitle: Text(_incomeSubtitle(inc)),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => showAddEntrySheet(
+                                      context,
+                                      editingIncome: inc,
+                                    ),
+                                  );
+                                }),
+                              ],
                             ),
-                          );
-                        }),
-                      ],
-                    );
-                  },
-                ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -241,5 +297,300 @@ class IncomeScreen extends ConsumerWidget {
       parts.add(inc.note!);
     }
     return parts.join(' • ');
+  }
+}
+
+class _IncomeAnalyticsSection extends StatelessWidget {
+  final IncomeAnalysisOut analysis;
+
+  const _IncomeAnalyticsSection({required this.analysis});
+
+  @override
+  Widget build(BuildContext context) {
+    final changeNum = double.tryParse(analysis.changePercent ?? '');
+    final isUp = (changeNum ?? 0) >= 0;
+
+    final totalOrdersPaise = analysis.dailySeries.fold<int>(
+      0,
+      (s, p) => s + p.orderEarningsPaise,
+    );
+    final totalIncPaise = analysis.dailySeries.fold<int>(
+      0,
+      (s, p) => s + p.incentivePaise,
+    );
+    final totalTipsPaise = analysis.dailySeries.fold<int>(
+      0,
+      (s, p) => s + p.tipsPaise,
+    );
+
+    final maxRupees = analysis.dailySeries.fold<double>(
+      100,
+      (m, p) => (p.totalPaise / 100.0) > m ? (p.totalPaise / 100.0) : m,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          analysis.period == 'week'
+                              ? 'This week (${analysis.fromDate} – ${analysis.toDate})'
+                              : 'This month (${analysis.fromDate} – ${analysis.toDate})',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          MoneyFormatter.formatInr(analysis.totalIncomePaise),
+                          style: AppTheme.tabularAmountStyle.copyWith(
+                            fontSize: 24,
+                            color: AppColors.successGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (changeNum != null)
+                      Row(
+                        children: [
+                          Icon(
+                            isUp ? Icons.arrow_upward : Icons.arrow_downward,
+                            size: 18,
+                            color: isUp ? AppColors.successGreen : AppColors.primaryRed,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            '${changeNum.abs().toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: isUp ? AppColors.successGreen : AppColors.primaryRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 160,
+                  child: BarChart(
+                    BarChartData(
+                      maxY: maxRupees * 1.15,
+                      borderData: FlBorderData(show: false),
+                      gridData: const FlGridData(show: false),
+                      titlesData: FlTitlesData(
+                        leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                        bottomTitles: AxisTitles(
+                          sideTitles: SideTitles(
+                            showTitles: true,
+                            reservedSize: 24,
+                            getTitlesWidget: (val, _) {
+                              final idx = val.toInt();
+                              if (idx < 0 || idx >= analysis.dailySeries.length) {
+                                return const SizedBox.shrink();
+                              }
+                              final d = DateTime.tryParse(analysis.dailySeries[idx].date);
+                              if (d == null) return const SizedBox.shrink();
+                              if (analysis.period == 'week') {
+                                const wd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+                                return Text(
+                                  wd[d.weekday - 1],
+                                  style: const TextStyle(fontSize: 11),
+                                );
+                              }
+                              if (d.day == 1 || d.day % 5 == 0) {
+                                return Text('${d.day}', style: const TextStyle(fontSize: 10));
+                              }
+                              return const SizedBox.shrink();
+                            },
+                          ),
+                        ),
+                      ),
+                      barGroups: List.generate(analysis.dailySeries.length, (i) {
+                        final pt = analysis.dailySeries[i];
+                        return BarChartGroupData(
+                          x: i,
+                          barRods: [
+                            BarChartRodData(
+                              toY: pt.totalPaise / 100.0,
+                              width: analysis.period == 'week' ? 20 : 6,
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                              color: pt.totalPaise > 0
+                                  ? AppColors.successGreen
+                                  : Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                            ),
+                          ],
+                        );
+                      }),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Where it came from',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 10),
+                _SplitBarRow(
+                  label: 'Order earnings',
+                  amountPaise: totalOrdersPaise,
+                  percentStr: analysis.splitPercentages.orderEarnings,
+                  color: AppColors.successGreen,
+                ),
+                const SizedBox(height: 8),
+                _SplitBarRow(
+                  label: 'Incentives',
+                  amountPaise: totalIncPaise,
+                  percentStr: analysis.splitPercentages.incentive,
+                  color: Colors.blue,
+                ),
+                const SizedBox(height: 8),
+                _SplitBarRow(
+                  label: 'Tips',
+                  amountPaise: totalTipsPaise,
+                  percentStr: analysis.splitPercentages.tips,
+                  color: Colors.amber.shade700,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            _EfficiencyTile(
+              label: 'Per order',
+              value: analysis.perOrderPaise == null
+                  ? '—'
+                  : MoneyFormatter.formatInr(analysis.perOrderPaise!),
+            ),
+            const SizedBox(width: 8),
+            _EfficiencyTile(
+              label: 'Per hour',
+              value: analysis.perHourPaise == null
+                  ? '—'
+                  : MoneyFormatter.formatInr(analysis.perHourPaise!),
+            ),
+            const SizedBox(width: 8),
+            _EfficiencyTile(
+              label: 'Best weekday',
+              value: analysis.bestWeekday == null
+                  ? '—'
+                  : analysis.bestWeekday!.weekdayName.substring(0, 3),
+              sub: analysis.bestWeekday == null
+                  ? null
+                  : 'avg ${MoneyFormatter.formatInr(analysis.bestWeekday!.averageIncomePaise)}',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _SplitBarRow extends StatelessWidget {
+  final String label;
+  final int amountPaise;
+  final String percentStr;
+  final Color color;
+
+  const _SplitBarRow({
+    required this.label,
+    required this.amountPaise,
+    required this.percentStr,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = (double.tryParse(percentStr) ?? 0).clamp(0.0, 100.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              '${MoneyFormatter.formatInr(amountPaise)} (${pct.toStringAsFixed(0)}%)',
+              style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: pct / 100.0,
+            minHeight: 7,
+            backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.25),
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EfficiencyTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final String? sub;
+
+  const _EfficiencyTile({
+    required this.label,
+    required this.value,
+    this.sub,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 4),
+              Text(
+                value,
+                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 16),
+              ),
+              if (sub != null)
+                Text(
+                  sub!,
+                  style: Theme.of(context).textTheme.bodySmall,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -94,3 +94,64 @@ docker compose up -d --build
 ```
 
 Caddy automatically provisions HTTPS certificates for `DOMAIN` and forwards traffic to `api:8000`. PostgreSQL is kept internal to the Docker network.
+
+### Neon Managed Postgres Deployment (Recommended)
+
+When hosting Postgres on Neon instead of a container:
+
+```bash
+cd deploy
+cp .env.example .env
+# Set DOMAIN, NEON_DATABASE_URL (or DATABASE_URL), JWT_SECRET, APP_LATEST_VERSION, APK_URL
+# Optionally set SENTRY_DSN and BACKUP_PASSPHRASE
+docker compose -f docker-compose.neon.yml up -d --build
+```
+
+Both Compose files run `alembic upgrade head` once before starting the single Uvicorn worker (`--proxy-headers --forwarded-allow-ips='*'`).
+
+### Encrypted Backups & Restore Drill
+
+```bash
+# Daily GPG-encrypted backup (14-day retention):
+cd deploy
+BACKUP_PASSPHRASE='your-strong-passphrase' DATABASE_URL='postgresql://...' ./backup.sh
+
+# Restore drill into a local scratch database to verify integrity:
+gpg --batch --decrypt backups/rider_khata_YYYYMMDD_HHMMSS.sql.gz.gpg \
+  | gunzip \
+  | psql postgresql://postgres:postgres@localhost:5432/rider_khata_restore_check
+```
+
+## Android Release Signing & Distribution
+
+1. Generate a release keystore (store a backup in **two** separate safe places):
+
+```bash
+keytool -genkey -v -keystore ~/rider-khata-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias riderkhata
+```
+
+2. Create `mobile/android/key.properties` (gitignored):
+
+```properties
+storePassword=YOUR_STORE_PASSWORD
+keyPassword=YOUR_KEY_PASSWORD
+keyAlias=riderkhata
+storeFile=/Users/you/rider-khata-release.jks
+```
+
+3. Build split release APKs pointing at your HTTPS domain:
+
+```bash
+cd mobile
+flutter build apk --release --split-per-abi \
+  --dart-define=API_BASE_URL=https://api.yourdomain.com
+```
+
+> Tip: For &lt;50 friends, **Google Play Internal Testing** avoids Android Play Protect warnings and delivers seamless updates compared to manual APK sideloading.
+
+## VPS Hardening & Monitoring Checklist
+
+- Firewall (`ufw`): allow only ports `22`, `80`, `443`.
+- Disable SSH password auth (SSH keys only) and enable `unattended-upgrades`.
+- Configure UptimeRobot monitoring on `https://api.yourdomain.com/health`.
+- Configure `SENTRY_DSN` in `.env` for backend error tracking.

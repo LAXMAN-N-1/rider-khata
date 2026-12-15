@@ -10,10 +10,12 @@ from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.models.income import IncomeEntry
 from app.models.spend import SpendEntry
+from app.models.target import TargetContribution
 from app.models.user import User
 from app.schemas.common import round_money
 from app.schemas.dashboard import DashboardTodayOut, Last7DaysSummary, TodayIncomeSummary
 from app.schemas.spend import SpendOut
+from app.services.targets import get_top_dashboard_targets
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -95,6 +97,20 @@ def get_dashboard_today(
             SpendEntry.entry_date <= ref_date,
         )
     )
+    rolling_saved_raw = db.scalar(
+        select(func.coalesce(func.sum(TargetContribution.amount), 0)).where(
+            TargetContribution.user_id == current_user.id,
+            TargetContribution.deleted_at.is_(None),
+            TargetContribution.contribution_date >= window_start,
+            TargetContribution.contribution_date <= ref_date,
+        )
+    )
+    top_targets = get_top_dashboard_targets(
+        db,
+        current_user.id,
+        limit=3,
+        ref_date=ref_date,
+    )
 
     recent_spend_rows = db.scalars(
         select(SpendEntry)
@@ -127,8 +143,8 @@ def get_dashboard_today(
             to_date=ref_date,
             income=round_money(Decimal(rolling_income_raw or 0)),
             spend=round_money(Decimal(rolling_spend_raw or 0)),
-            saved=Decimal("0.00"),
+            saved=round_money(Decimal(rolling_saved_raw or 0)),
         ),
-        top_targets=[],
+        top_targets=top_targets,
         recent_spends=[SpendOut.model_validate(row) for row in recent_spend_rows],
     )

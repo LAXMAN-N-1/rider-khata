@@ -2,20 +2,20 @@
 """Admin CLI to reset a rider's password directly in PostgreSQL."""
 
 import argparse
+import sys
 from getpass import getpass
 from pathlib import Path
-import sys
 
 # Ensure backend/ is on sys.path when executed directly
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from sqlalchemy import select
+from sqlalchemy import select  # noqa: E402
 
-from app.core.db import SessionLocal
-from app.core.security import hash_password, normalize_phone
-from app.models.user import User
+from app.core.db import SessionLocal  # noqa: E402
+from app.core.security import hash_password, normalize_phone  # noqa: E402
+from app.models.user import User  # noqa: E402
 
 
 def main() -> int:

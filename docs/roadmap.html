@@ -57,7 +57,7 @@
       background: #EFEFF4; border-radius: 999px;
       height: 9px; overflow: hidden; margin: 5px 0 14px 0;
     }
-    .progress-fill { background: #1F9D55; height: 100%; width: 33%; }
+    .progress-fill { background: #1F9D55; height: 100%; width: 95%; }
     h2 {
       font-size: 12.5pt; margin: 16px 0 7px 0;
       padding-left: 8px; border-left: 4px solid #E23744;
@@ -135,24 +135,24 @@
 
   <div class="summary-grid">
     <div class="stat-box">
-      <div class="stat-label">Completed</div>
-      <div class="stat-val green">3 of 9 Slices</div>
+      <div class="stat-label">Code &amp; Hardening</div>
+      <div class="stat-val green">8 of 9 Complete</div>
     </div>
     <div class="stat-box">
-      <div class="stat-label">Backend Tests</div>
-      <div class="stat-val green">24 / 24 Passing</div>
+      <div class="stat-label">Automated Tests</div>
+      <div class="stat-val green">30 Pytest + 15 Flutter</div>
     </div>
     <div class="stat-box">
       <div class="stat-label">PostgreSQL</div>
-      <div class="stat-val">17 (Dev &amp; Prod)</div>
+      <div class="stat-val green">Neon + PG 17</div>
     </div>
     <div class="stat-box">
       <div class="stat-label">Next Up</div>
-      <div class="stat-val red">Slice A: Flutter Auth</div>
+      <div class="stat-val red">VPS Deploy &amp; APK</div>
     </div>
   </div>
 
-  <div class="stat-label">Overall Build Progress (33% — Backend Core, Dynamic Config &amp; Security Hardening Done)</div>
+  <div class="stat-label">Overall Build Progress (95% — Codebase, Neon DB, Offline Drift Queue, Notifications, CI &amp; Docs Ready)</div>
   <div class="progress-wrap"><div class="progress-fill"></div></div>
 
   <div class="callout">
@@ -172,37 +172,37 @@
       <tr>
         <td><strong>Foundation + Patch</strong></td>
         <td>Auth, Income, Spends, Quick Adds, Dashboard, Hardening &amp; Dynamic Config</td>
-        <td><strong>Done (24/24 tests passing)</strong></td>
+        <td><strong>Done (30/30 backend tests passing)</strong></td>
       </tr>
       <tr>
-        <td><strong>Slice A (Next)</strong></td>
+        <td><strong>Slice A</strong></td>
         <td>Flutter bootstrap, Material 3 theme, paise math, OpenAPI client, Auth screens</td>
-        <td>Login &amp; Register work on Android</td>
+        <td><strong>Done</strong> &mdash; Login &amp; Register work on Android</td>
       </tr>
       <tr>
         <td><strong>Slice B</strong></td>
         <td>5-tab shell, Home (<code>Last 7 days</code>), 20s Add sheet, Quick Adds, CRUD + Undo</td>
-        <td>Core daily logging works end-to-end</td>
-      </tr>
-      <tr>
-        <td><strong>Early Deploy</strong></td>
-        <td>VPS, Caddy HTTPS, encrypted backups + restore drill, UptimeRobot/Sentry, Beta APK</td>
-        <td>2–3 friends use it daily on phones</td>
+        <td><strong>Done</strong> &mdash; Core daily logging works end-to-end</td>
       </tr>
       <tr>
         <td><strong>Slice C</strong></td>
-        <td>Targets backend (₹50L cap) + Targets UI + Set-Aside flow</td>
-        <td>Loan/EMI/Savings tracking live</td>
+        <td>Targets backend (₹50L cap, Neon <code>0004</code>) + Targets UI + Set-Aside flow</td>
+        <td><strong>Done</strong> &mdash; Loan/EMI/Savings tracking live</td>
       </tr>
       <tr>
         <td><strong>Slice D</strong></td>
         <td>Reports backend (Mon–Sun week / Month) + <code>fl_chart</code> + Smart Insights</td>
-        <td>Charts &amp; insights tuned by feedback</td>
+        <td><strong>Done</strong> &mdash; Bar/Pie charts &amp; insights live</td>
       </tr>
       <tr>
         <td><strong>Final Hardening</strong></td>
-        <td>SQLite (<code>drift</code>) offline queue, OEM battery guide, reminders, Flutter tests, CI</td>
-        <td>Production-grade v1 for all friends</td>
+        <td>SQLite (<code>drift</code>) offline queue, OEM battery guide, 10 PM reminders, CI, Sentry, Signing</td>
+        <td><strong>Done</strong> &mdash; 15/15 Flutter tests &amp; ruff clean</td>
+      </tr>
+      <tr>
+        <td><strong>VPS &amp; Beta Rollout</strong></td>
+        <td>VPS + Caddy HTTPS (<code>docker-compose.neon.yml</code>), restore drill, signed split APK / Play Internal</td>
+        <td><strong>Next</strong> &mdash; Ship to 2–3 friends for daily use</td>
       </tr>
     </tbody>
   </table>
@@ -238,94 +238,61 @@
     <div class="done-when"><strong>Verified:</strong> <strong>24 / 24</strong> pytest tests passing against PostgreSQL 17.</div>
   </div>
 
-  <h2>Part B — Active Vertical Slices (Phone First, Deploy Early)</h2>
+  <h2>Part B — Completed App Slices &amp; Next Production Rollout</h2>
+
+  <div class="stage-card done">
+    <div class="stage-head">
+      <div class="stage-title">Slice A &amp; B: Flutter Core, Paise Math, OpenAPI Client, Auth &amp; 5-Tab Logging</div>
+      <span class="pill pill-done">Done &amp; Tested</span>
+    </div>
+    <ul class="tasks">
+      <li>Light/Dark Material 3 theme (<code>#E23744</code>, <code>#1F9D55</code>), <code>strings.dart</code>, integer-paise INR formatter (<code>1,23,456</code>), and 50 OpenAPI-generated Dart models.</li>
+      <li>Splash, Login, Register, 5-tab Shell, Home cards (Goal ring, Net Profit, Quick Adds with Undo + Edit, Last 7 days, Top Targets, Recent Spends), and 20s Add/Edit sheet.</li>
+    </ul>
+    <div class="done-when"><strong>Verified:</strong> Unit &amp; widget tests cover auth persistence, Quick Add Undo, and Add Sheet saves.</div>
+  </div>
+
+  <div class="stage-card done">
+    <div class="stage-head">
+      <div class="stage-title">Slice C &amp; D: Targets, Reports, fl_chart Analytics, Smart Insights &amp; Neon DB</div>
+      <span class="pill pill-done">Done &amp; Tested</span>
+    </div>
+    <ul class="tasks">
+      <li>Neon PostgreSQL configured (<code>prepare_threshold=None</code> for pooler) and migrations <code>0001</code>–<code>0004</code> applied to <code>head</code>.</li>
+      <li>Targets CRUD, post-income Set-Aside linking, <code>/reports/*</code> Mon–Sun/Month endpoints, Income <code>BarChart</code>, Spends <code>PieChart</code>, Profile settings, and Smart Insights on Home &amp; Profile.</li>
+    </ul>
+    <div class="done-when"><strong>Verified:</strong> <strong>30 / 30</strong> pytest tests (incl. Neon compat &amp; hand-calculated reports) + widget tests passing.</div>
+  </div>
+
+  <div class="stage-card done">
+    <div class="stage-head">
+      <div class="stage-title">Final Hardening: Drift SQLite Queue, OEM Reminders, CI, Sentry &amp; Release Signing</div>
+      <span class="pill pill-done">Done &amp; Tested</span>
+    </div>
+    <ul class="tasks">
+      <li>SQLite (<code>drift</code>) read snapshot cache &amp; write queue (merges offline create+edit, cancels create+delete, shows <em>Pending sync</em> badge, surfaces 422 errors).</li>
+      <li>10 PM IST daily reminders via <code>flutter_local_notifications</code> (skips today once income is logged, boot receiver) + dedicated <strong>OEM Battery &amp; Autostart Guide</strong>.</li>
+      <li>GitHub Actions CI (<code>ruff</code>, Postgres 17 <code>pytest</code>, <code>flutter analyze</code>, <code>flutter test</code>), optional Sentry SDK hook, GPG-encrypted <code>backup.sh</code>, <code>deploy/docker-compose.neon.yml</code>, Android <code>key.properties</code> signing, and <code>integration_test/app_test.dart</code>.</li>
+    </ul>
+    <div class="done-when"><strong>Verified:</strong> <code>ruff check</code> clean, <code>flutter analyze</code> clean, <strong>15 / 15</strong> unit/widget/Drift tests passing.</div>
+  </div>
 
   <div class="stage-card next">
     <div class="stage-head">
-      <div class="stage-title">Slice A: Flutter Bootstrap, Theme, Paise Math, OpenAPI Client &amp; Auth</div>
-      <span class="pill pill-next">Next Slice</span>
+      <div class="stage-title">Remaining Operations: VPS HTTPS Rollout, Restore Drill &amp; Friend Beta APK</div>
+      <span class="pill pill-next">Next Step</span>
     </div>
-    <div class="stage-goal">Create the Android app skeleton, connect to FastAPI via typed OpenAPI models, and ship working persistent login.</div>
+    <div class="stage-goal">Deploy to your VPS and put the signed release build on 2–3 friends' Android phones.</div>
     <ul class="tasks">
-      <li>Bootstrap <code>mobile/</code> (<code>com.riderkhata.app</code>, <code>minSdk 24</code>, permissions: <code>INTERNET</code>, <code>POST_NOTIFICATIONS</code>, <code>RECEIVE_BOOT_COMPLETED</code>).</li>
-      <li>Build Light/Dark Material 3 theme (<code>#E23744</code>, <code>#1F9D55</code>, icon/label cues not color-only, scalable at large system font sizes), <code>strings.dart</code>, and integer-paise INR formatter (<code>1,23,456</code>).</li>
-      <li>Generate/wire typed Dart API client from FastAPI OpenAPI schema + <code>dio</code> auth/<code>401</code> interceptor + <code>flutter_secure_storage</code>.</li>
-      <li>Load <code>GET /api/v1/app/config</code> on startup and build <strong>Splash</strong>, <strong>Login</strong>, and <strong>Register</strong> screens with <code>go_router</code>.</li>
+      <li>Provision VPS (UFW ports 22/80/443, SSH keys only, <code>unattended-upgrades</code>) and launch <code>deploy/docker-compose.neon.yml</code> with Caddy HTTPS + UptimeRobot on <code>/health</code>.</li>
+      <li>Run <code>deploy/backup.sh</code> with <code>BACKUP_PASSPHRASE</code> and complete one GPG decrypt + PostgreSQL restore drill.</li>
+      <li>Generate release keystore, configure <code>mobile/android/key.properties</code>, build split APKs (or Play Store Internal Testing), and test airplane-mode sync &amp; reminders on a real Xiaomi/Realme/Vivo phone.</li>
     </ul>
-    <div class="done-when"><strong>Done when:</strong> You can register on Android, kill the app, reopen, and stay logged in via <code>GET /me</code>.</div>
-  </div>
-
-  <div class="stage-card">
-    <div class="stage-head">
-      <div class="stage-title">Slice B: 5-Tab Shell, Live Home (Last 7 Days), 20s Add Sheet &amp; Quick Adds</div>
-      <span class="pill pill-pending">Pending</span>
-    </div>
-    <div class="stage-goal">Deliver the complete daily logging loop for riders on the road.</div>
-    <ul class="tasks">
-      <li>Build 5-tab navigation (Home, Income, Spends, Targets, Profile) + global floating <code>+</code> button.</li>
-      <li>Build Home cards bound to <code>GET /dashboard/today</code> &amp; <code>GET /quick-adds</code>: Greeting, Daily Goal ring + inline Goal editor, green Net Profit card, Quick Add chips (1-tap log + Undo/Edit snackbar, long-press edit/delete, <code>+ New</code>), Today card, <strong>Last 7 days</strong> card, and Last 5 Spends.</li>
-      <li>Build 2-segment Add Sheet (dynamic categories from <code>/app/config</code>, numeric keypad, &ge;48dp targets, <code>client_id</code> UUIDs) + Income/Spend list screens with edit and Undo delete (backed by <code>204</code> + <code>/restore</code>).</li>
-    </ul>
-    <div class="done-when"><strong>Done when:</strong> Logging a spend via Quick Add or Add Sheet takes under 10 seconds and Home updates live from Postgres.</div>
-  </div>
-
-  <div class="stage-card">
-    <div class="stage-head">
-      <div class="stage-title">Early Deploy: VPS, Caddy HTTPS, Encrypted Backups, CI &amp; Friend Beta</div>
-      <span class="pill pill-pending">Pending</span>
-    </div>
-    <div class="stage-goal">Put the live HTTPS server in front of 2–3 friends right after Slice B so real daily usage guides Targets &amp; Reports.</div>
-    <ul class="tasks">
-      <li>Harden VPS (UFW firewall ports 22/80/443 only, SSH keys only, unattended security upgrades) and launch <code>deploy/docker-compose.yml</code> (FastAPI + Postgres 17 + Caddy auto-HTTPS).</li>
-      <li>Add encrypted daily <code>pg_dump</code> backup (age/GPG encrypted before upload to S3/Google Drive, 14-day retention) and perform <strong>one full restore drill</strong> to verify backups work.</li>
-      <li>Add GitHub Actions CI (<code>pytest</code> with Postgres 17 service, <code>ruff</code>, <code>flutter analyze</code>) + UptimeRobot on <code>/health</code> + Sentry crash reporting.</li>
-      <li>Distribute signed split-ABI APK (or Play Store Internal Testing track to avoid Play Protect friction; back up keystore in 2 safe places) to 2–3 friends for daily use.</li>
-    </ul>
-    <div class="done-when"><strong>Done when:</strong> Friends log real shifts over HTTPS, monitoring &amp; CI are green, and a backup restore drill has succeeded.</div>
-  </div>
-
-  <div class="stage-card">
-    <div class="stage-head">
-      <div class="stage-title">Slice C: Targets API &amp; UI + Set-Aside Flow</div>
-      <span class="pill pill-pending">Pending</span>
-    </div>
-    <div class="stage-goal">Ship loan, EMI, and savings targets end-to-end (backend + Flutter UI together).</div>
-    <ul class="tasks">
-      <li>Backend: <code>targets</code> &amp; <code>target_contributions</code> migration (<code>₹50,00,000</code> cap, <code>deleted_at</code>, <code>204</code> delete), <code>paid</code>/<code>remaining</code>/<code>daily_needed</code>/<code>estimated_finish_date</code>, auto-complete flip, live <code>top_targets</code> &amp; <code>last_7_days.saved</code> on <code>/dashboard/today</code>, pytest suite.</li>
-      <li>Mobile: Targets tab (Active/Completed sections, Add/Edit/Delete target, Set Aside modal) + post-income Set-Aside row with net-profit warning.</li>
-    </ul>
-    <div class="done-when"><strong>Done when:</strong> Target progress bars, daily_needed math, status flips, and Home top-3 targets match hand calculations.</div>
-  </div>
-
-  <div class="stage-card">
-    <div class="stage-head">
-      <div class="stage-title">Slice D: Reports API, Charts &amp; Smart Insights</div>
-      <span class="pill pill-pending">Pending</span>
-    </div>
-    <div class="stage-goal">Build the exact charts and insights riders asked for during Early Deploy feedback.</div>
-    <ul class="tasks">
-      <li>Backend: <code>/reports/summary</code>, <code>/reports/income-analysis</code>, <code>/reports/spend-analysis</code> (calendar Mon–Sun week &amp; calendar month, best weekday over 8 weeks, zero-divisor null guards, smart insights payload).</li>
-      <li>Mobile: Income tab <code>fl_chart</code> 7-day bar chart + split bars + stat tiles; Spends tab category breakdown + filters; Profile tab Weekly/Monthly report, settings, password change, logout-all, delete account; Smart insight cards (e.g., <em>"Petrol is up 18% vs last week"</em>, <em>"Fridays are your best day"</em>, <em>"At this pace you'll hit ₹X this month"</em>, <em>"You're ₹300 short of today's goal"</em>).</li>
-    </ul>
-    <div class="done-when"><strong>Done when:</strong> Report endpoints pass spreadsheet-verified pytests and all Flutter charts/insights render real server numbers.</div>
-  </div>
-
-  <div class="stage-card">
-    <div class="stage-head">
-      <div class="stage-title">Final Hardening: Offline SQLite (Drift) Queue, OEM Reminders &amp; Tests</div>
-      <span class="pill pill-pending">Pending</span>
-    </div>
-    <div class="stage-goal">Make road-mode offline logging, OEM reminders, and automated tests airtight for all &lt;50 riders.</div>
-    <ul class="tasks">
-      <li>Replace simple retry idea with <strong>SQLite (<code>drift</code>)</strong> queue + read cache: merge create+edit locally and cancel create+delete locally by <code>client_id</code> before sync; show <em>Pending sync</em> badge &amp; <em>Offline</em> banner; surface 422 errors for fixing.</li>
-      <li>Add <code>flutter_local_notifications</code> daily 10 PM reminder (skip today if income logged, tap opens Add Income, reschedule on boot) + dedicated <strong>OEM Battery &amp; Autostart Setup Guide</strong> for Xiaomi/Oppo/Vivo/Realme phones.</li>
-      <li>Add Flutter unit tests (paise math, Indian grouping, queue merge), widget tests (Add sheet, Home cards), and 1 integration test (register &rarr; income &rarr; spend &rarr; Home updates); verify on a real low-end Xiaomi/Realme/Vivo phone.</li>
-    </ul>
-    <div class="done-when"><strong>Done when:</strong> Airplane-mode create+edit+delete syncs cleanly with zero duplicates, reminders fire on an aggressive OEM phone, and all CI + device checks pass.</div>
+    <div class="done-when"><strong>Done when:</strong> Friends log shifts daily over HTTPS, backups restore cleanly, and OEM notifications fire reliably.</div>
   </div>
 
   <div class="footer-note">
-    Rider Khata Vertical-Slice Roadmap (v2) &bull; Updated after architecture &amp; production review
+    Rider Khata Production Roadmap (v3) &bull; Updated after Final Hardening &amp; Neon Setup
   </div>
 
 </body>

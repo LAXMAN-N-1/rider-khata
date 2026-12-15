@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/offline/app_database.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
 
@@ -93,7 +95,10 @@ final apiClientProvider = Provider<ApiClient>((ref) {
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepository(ref.read(apiClientProvider));
+  return AuthRepository(
+    ref.read(apiClientProvider),
+    db: ref.read(appDatabaseProvider),
+  );
 });
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
@@ -101,20 +106,24 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
     repo: ref.read(authRepositoryProvider),
     tokenStore: ref.read(tokenStoreProvider),
     unauthorizedStream: ref.read(unauthorizedEventsProvider).stream,
+    db: ref.read(appDatabaseProvider),
   );
 });
 
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _repo;
   final TokenStore _tokenStore;
+  final AppDatabase? _db;
   late final StreamSubscription<void> _unauthSub;
 
   AuthNotifier({
     required AuthRepository repo,
     required TokenStore tokenStore,
     required Stream<void> unauthorizedStream,
+    AppDatabase? db,
   })  : _repo = repo,
         _tokenStore = tokenStore,
+        _db = db,
         super(const AuthState.loading()) {
     _unauthSub = unauthorizedStream.listen((_) => markUnauthenticated());
   }
@@ -213,9 +222,44 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
   }
 
+  Future<void> refreshAppConfig() async {
+    try {
+      final config = await _repo.fetchAppConfig();
+      state = state.copyWith(config: config);
+    } catch (_) {}
+  }
+
   Future<void> updateMe(UpdateMeRequest payload) async {
     final updated = await _repo.updateMe(payload);
     state = state.copyWith(user: updated);
+  }
+
+  Future<void> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    await _repo.changePassword(
+      ChangePasswordRequest(oldPassword: oldPassword, newPassword: newPassword),
+    );
+    // Backend revokes all tokens by incrementing token_version; require fresh sign-in.
+    await _tokenStore.clearToken();
+    await _db?.clearUserOfflineData();
+    state = state.copyWith(
+      status: AuthStatus.unauthenticated,
+      clearUser: true,
+      clearError: true,
+    );
+  }
+
+  Future<void> deleteAccount(String password) async {
+    await _repo.deleteAccount(DeleteMeRequest(password: password));
+    await _tokenStore.clearToken();
+    await _db?.clearUserOfflineData();
+    state = state.copyWith(
+      status: AuthStatus.unauthenticated,
+      clearUser: true,
+      clearError: true,
+    );
   }
 
   Future<void> logout({bool allDevices = false}) async {
@@ -225,6 +269,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } catch (_) {}
     }
     await _tokenStore.clearToken();
+    await _db?.clearUserOfflineData();
     state = state.copyWith(
       status: AuthStatus.unauthenticated,
       clearUser: true,

@@ -1,11 +1,11 @@
-from datetime import UTC, datetime, timedelta
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
-import jwt
 from jwt.exceptions import InvalidTokenError
 
 from app.core.config import get_settings

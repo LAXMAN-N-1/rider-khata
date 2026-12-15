@@ -2,13 +2,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
+import 'package:rider_khata/features/targets/providers/targets_provider.dart';
 
 final spendsRepositoryProvider = Provider<SpendsRepository>((ref) {
-  return SpendsRepository(ref.read(apiClientProvider));
+  return SpendsRepository(
+    ref.read(apiClientProvider),
+    db: ref.read(appDatabaseProvider),
+    setOffline: (val) => ref.read(isOfflineProvider.notifier).state = val,
+  );
 });
 
 final spendRangeProvider = StateProvider<DateFilterRange>((ref) => DateFilterRange.last7Days);
@@ -52,4 +59,8 @@ void refreshAllLedgerData(WidgetRef ref) {
   ref.invalidate(quickAddsProvider);
   ref.invalidate(incomeListProvider);
   ref.invalidate(spendsListProvider);
+  ref.invalidate(targetsListProvider);
+  ref.invalidate(reportSummaryProvider);
+  ref.invalidate(incomeAnalysisProvider);
+  ref.invalidate(spendAnalysisProvider);
 }

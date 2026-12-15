@@ -58,13 +58,13 @@ def register(
                 )
             )
         db.commit()
-    except IntegrityError:
+    except IntegrityError as err:
         db.rollback()
         raise AppError(
             status_code=status.HTTP_409_CONFLICT,
             detail="This phone number is already registered",
             code="phone_already_registered",
-        )
+        ) from err
     db.refresh(user)
 
     token = create_access_token(user.id, user.token_version)

@@ -2,11 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 
 final dashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
-  return DashboardRepository(ref.read(apiClientProvider));
+  return DashboardRepository(
+    ref.read(apiClientProvider),
+    db: ref.read(appDatabaseProvider),
+    setOffline: (val) => ref.read(isOfflineProvider.notifier).state = val,
+  );
 });
 
 final dashboardTodayProvider = FutureProvider<DashboardTodayOut>((ref) async {

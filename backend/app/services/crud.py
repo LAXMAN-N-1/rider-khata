@@ -1,5 +1,4 @@
 from datetime import UTC, datetime
-from typing import TypeVar
 from uuid import UUID
 
 from sqlalchemy import select
@@ -7,10 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 
-ModelT = TypeVar("ModelT")
 
-
-def get_owned_or_404(
+def get_owned_or_404[ModelT](
     db: Session,
     model: type[ModelT],
     row_id: UUID,
@@ -33,7 +30,7 @@ def get_owned_or_404(
     return row
 
 
-def soft_delete_owned(
+def soft_delete_owned[ModelT](
     db: Session,
     model: type[ModelT],
     row_id: UUID,
@@ -50,6 +47,6 @@ def soft_delete_owned(
         include_deleted=True,
     )
     if getattr(row, "deleted_at", None) is None:
-        setattr(row, "deleted_at", datetime.now(UTC))
+        row.deleted_at = datetime.now(UTC)
         db.add(row)
         db.commit()

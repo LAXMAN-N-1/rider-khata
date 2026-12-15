@@ -1,9 +1,13 @@
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/core/offline/app_database.dart';
+import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
@@ -12,8 +16,12 @@ import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/reports/data/reports_repository.dart';
+import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
+import 'package:rider_khata/features/targets/data/targets_repository.dart';
+import 'package:rider_khata/features/targets/providers/targets_provider.dart';
 import 'package:rider_khata/main.dart';
 
 class _InMemoryTokenStore implements TokenStore {
@@ -150,6 +158,68 @@ class _FakeSpendsRepository extends SpendsRepository {
   }
 }
 
+class _FakeTargetsRepository extends TargetsRepository {
+  _FakeTargetsRepository() : super(_dummyClient());
+
+  @override
+  Future<List<TargetOut>> listTargets() async => const [];
+}
+
+class _FakeReportsRepository extends ReportsRepository {
+  _FakeReportsRepository() : super(_dummyClient());
+
+  @override
+  Future<ReportSummaryOut> getSummary({required String period, String? date}) async =>
+      const ReportSummaryOut(
+        period: 'week',
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        prevFromDate: '2026-12-07',
+        prevToDate: '2026-12-13',
+        income: IncomeSplitTotals(
+          orderEarningsPaise: 0,
+          incentivePaise: 0,
+          tipsPaise: 0,
+          totalPaise: 0,
+        ),
+        spendTotalPaise: 0,
+        netProfitPaise: 0,
+        contributionsTotalPaise: 0,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+        changeVsPrevious: PeriodChangeOut(),
+        insights: [],
+      );
+
+  @override
+  Future<IncomeAnalysisOut> getIncomeAnalysis({required String period, String? date}) async =>
+      const IncomeAnalysisOut(
+        period: 'week',
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        totalIncomePaise: 0,
+        dailySeries: [],
+        splitPercentages: IncomeSplitPercentages(
+          orderEarnings: '0.00',
+          incentive: '0.00',
+          tips: '0.00',
+        ),
+        previousIncomeTotalPaise: 0,
+      );
+
+  @override
+  Future<SpendAnalysisOut> getSpendAnalysis({required String period, String? date}) async =>
+      const SpendAnalysisOut(
+        period: 'week',
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        totalPaise: 0,
+        categories: [],
+        dailySeries: [],
+        previousSpendTotalPaise: 0,
+      );
+}
+
 UserOut _sampleUser() => const UserOut(
       id: '00000000-0000-0000-0000-000000000001',
       name: 'Ramesh',
@@ -163,6 +233,10 @@ UserOut _sampleUser() => const UserOut(
     );
 
 void main() {
+  setUpAll(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  });
+
   testWidgets('unauthenticated user lands on Login and validates phone', (tester) async {
     final store = _InMemoryTokenStore();
     final repo = _FakeAuthRepository(userToReturn: _sampleUser());
@@ -197,9 +271,16 @@ void main() {
         overrides: [
           tokenStoreProvider.overrideWithValue(store),
           authRepositoryProvider.overrideWithValue(repo),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
           incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
           spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
+          targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
+          reportsRepositoryProvider.overrideWithValue(_FakeReportsRepository()),
         ],
         child: const RiderKhataApp(),
       ),
@@ -215,6 +296,10 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text(AppStrings.last7Days), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('wrong credentials displays server error banner on Login', (tester) async {
