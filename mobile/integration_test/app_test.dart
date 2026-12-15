@@ -334,9 +334,14 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, '250');
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Petrol'));
+    final petrolChip = find.widgetWithText(ChoiceChip, 'Petrol');
+    await tester.ensureVisible(petrolChip);
+    await tester.tap(petrolChip);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, AppStrings.save));
+    final saveSpendBtn = find.widgetWithText(FilledButton, AppStrings.save);
+    await tester.ensureVisible(saveSpendBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(saveSpendBtn);
     await tester.pumpAndSettle();
 
     // Net profit = ₹1,000 earned - ₹250 spent = +₹750
