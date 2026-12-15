@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/backend"
+echo "Starting Rider Khata API (Neon PostgreSQL) on http://0.0.0.0:8000 ..."
+exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000

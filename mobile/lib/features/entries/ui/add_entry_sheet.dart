@@ -278,7 +278,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     final maxPaise = limits?.spendMaxPaise ?? 9999900;
 
     if (amountPaise < minPaise || amountPaise > maxPaise) {
-      setState(() => _errorText = AppStrings.errSpendAmount);
+      setState(
+        () => _errorText =
+            'Enter ${MoneyFormatter.formatInr(minPaise)} to ${MoneyFormatter.formatInr(maxPaise)}',
+      );
       return;
     }
     if (_selectedCategory == null || _selectedCategory!.isEmpty) {
@@ -742,7 +745,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           const SizedBox(height: 10),
           _MoneyField(
             controller: _setAsideAmountCtrl,
-            label: 'Set aside amount (₹)',
+            label: 'Set aside amount (${MoneyFormatter.currencySymbol})',
             formatter: _moneyInputFormatter,
           ),
         ],

@@ -107,7 +107,7 @@ class _ServerUrlDialogState extends ConsumerState<_ServerUrlDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Use http://127.0.0.1:8000 (USB adb reverse), http://10.0.2.2:8000 (Emulator), LAN IP, or your HTTPS domain.',
+              'Use Wi-Fi LAN IP (no cable), USB 127.0.0.1 (adb reverse), Emulator 10.0.2.2, or your HTTPS domain.',
               style: TextStyle(fontSize: 12.5),
             ),
             const SizedBox(height: 12),
@@ -123,6 +123,12 @@ class _ServerUrlDialogState extends ConsumerState<_ServerUrlDialog> {
             Wrap(
               spacing: 6,
               children: [
+                ActionChip(
+                  label: const Text('Wi-Fi LAN'),
+                  onPressed: _testing
+                      ? null
+                      : () => _ctrl.text = 'http://192.168.1.38:8000',
+                ),
                 ActionChip(
                   label: const Text('USB (127.0.0.1)'),
                   onPressed: _testing

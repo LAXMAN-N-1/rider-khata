@@ -6,6 +6,7 @@ import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/brand_logo.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
@@ -68,23 +69,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryRed,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'RK',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
+                    const RiderKhataLogo(size: 52, radius: 14),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(

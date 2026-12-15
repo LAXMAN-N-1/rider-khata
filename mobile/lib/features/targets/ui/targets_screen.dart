@@ -623,8 +623,9 @@ class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
 
   Future<void> _submit() async {
     final paise = MoneyFormatter.parsePaise(_ctrl.text);
-    if (paise < 100) {
-      setState(() => _error = 'Enter at least ₹1');
+    final minPaise = ref.read(authProvider).config?.limits.targetMinPaise ?? 100;
+    if (paise < minPaise) {
+      setState(() => _error = 'Enter at least ${MoneyFormatter.formatInr(minPaise)}');
       return;
     }
     if (paise > widget.target.remainingPaise) {
