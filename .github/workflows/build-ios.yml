@@ -11,7 +11,9 @@ on:
     branches: [main]
     paths:
       - "mobile/ios/**"
+      - "mobile/lib/**"
       - "mobile/pubspec.*"
+      - ".github/workflows/build-ios.yml"
 
 jobs:
   build-ios:
@@ -41,3 +43,18 @@ jobs:
             --build-number="${{ github.run_number }}" \
             --dart-define=API_BASE_URL="$API_URL" \
             --dart-define=APP_VERSION="${{ github.event.inputs.version || '1.0.1' }}"
+
+      - name: Package unsigned IPA for Sideloadly / AltStore
+        run: |
+          rm -rf build/ios/ipa-stage
+          mkdir -p build/ios/ipa-stage/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-stage/Payload/Runner.app
+          cd build/ios/ipa-stage
+          zip -qry ../RiderKhata-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RiderKhata-ios-ipa
+          path: mobile/build/ios/RiderKhata-unsigned.ipa
+          retention-days: 30
