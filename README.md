@@ -102,6 +102,12 @@ You can run the full backend, Postgres DB, and OTA app updates for **$0/month**:
    - Tag `v1.0.1` -> GitHub publishes the new signed APK -> bump `APP_LATEST_VERSION=1.0.1` on Render.
    - Friends see **"Update available: v1.0.1"** inside Rider Khata and tap **Download Update**.
 
+## iOS Support (`mobile/ios/`)
+
+- **Project configured:** Bundle ID `com.riderkhata.app`, opaque AppIcon set, `ITSAppUsesNonExemptEncryption=false`, `UNUserNotificationCenter` delegate in `AppDelegate.swift`, custom soft chime `mobile/ios/Runner/duty_chime.caf`, and Darwin notification support in `NotificationService`.
+- **Update URL:** Set `IOS_URL` in Render env vars to your Apple **TestFlight** invite URL once enrolled in the Apple Developer Program (\$99/yr); iOS never prompts users to download `.apk` files.
+- **Local macOS test (USB cable, free Apple ID, 7-day expiry):** Install Xcode from the Mac App Store (`sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`), run `cd mobile/ios && pod install`, then `flutter run --release --dart-define=API_BASE_URL=https://rider-khata-api.onrender.com`.
+
 ## Production Deployment (Docker Compose + Caddy)
 
 ```bash

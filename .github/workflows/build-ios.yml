@@ -1,0 +1,43 @@
+name: Build iOS (No Codesign / TestFlight Prep)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version (e.g. 1.0.1)"
+        required: true
+        default: "1.0.1"
+  push:
+    branches: [main]
+    paths:
+      - "mobile/ios/**"
+      - "mobile/pubspec.*"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.4"
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Verify iOS release build compiles cleanly
+        env:
+          API_URL: ${{ vars.API_BASE_URL || 'https://rider-khata-api.onrender.com' }}
+        run: |
+          flutter build ios --release --no-codesign \
+            --build-name="${{ github.event.inputs.version || '1.0.1' }}" \
+            --build-number="${{ github.run_number }}" \
+            --dart-define=API_BASE_URL="$API_URL" \
+            --dart-define=APP_VERSION="${{ github.event.inputs.version || '1.0.1' }}"

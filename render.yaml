@@ -29,5 +29,7 @@ services:
         value: "1.0.0"
       - key: APK_URL
         value: https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk
+      - key: IOS_URL
+        value: ""
       - key: SENTRY_DSN
         value: ""

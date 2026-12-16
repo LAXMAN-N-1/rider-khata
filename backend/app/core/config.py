@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     app_latest_version: str = "1.0.0"
     app_min_version: str = "1.0.0"
     apk_url: str = ""
+    ios_url: str = ""
 
     cors_origins: str = "*"
     rate_limit_enabled: bool = True

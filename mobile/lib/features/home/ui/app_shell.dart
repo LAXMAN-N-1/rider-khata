@@ -154,6 +154,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
 
     final version = ref.watch(authProvider).config?.version;
+    final updateUrl = version == null
+        ? ''
+        : (defaultTargetPlatform == TargetPlatform.iOS
+            ? (version.iosUrl ?? '')
+            : version.apkUrl);
     if (version != null && compareSemver(AppEnv.appVersion, version.minVersion) < 0) {
       return Scaffold(
         body: SafeArea(
@@ -180,16 +185,16 @@ class _AppShellState extends ConsumerState<AppShell> {
                     AppStrings.updateRequiredBody,
                     textAlign: TextAlign.center,
                   ),
-                  if (version.apkUrl.isNotEmpty) ...[
+                  if (updateUrl.isNotEmpty) ...[
                     const SizedBox(height: 20),
                     FilledButton.icon(
-                      onPressed: () => _openApkUrl(version.apkUrl),
+                      onPressed: () => _openApkUrl(updateUrl),
                       icon: const Icon(Icons.download_outlined),
                       label: const Text(AppStrings.downloadUpdate),
                     ),
                     const SizedBox(height: 12),
                     SelectableText(
-                      version.apkUrl,
+                      updateUrl,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: AppColors.primaryRed,
@@ -225,9 +230,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
                 leading: const Icon(Icons.new_releases_outlined, color: AppColors.primaryRed),
                 actions: [
-                  if (version.apkUrl.isNotEmpty)
+                  if (updateUrl.isNotEmpty)
                     TextButton(
-                      onPressed: () => _openApkUrl(version.apkUrl),
+                      onPressed: () => _openApkUrl(updateUrl),
                       child: const Text(AppStrings.downloadUpdate),
                     ),
                   TextButton(

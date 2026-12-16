@@ -122,11 +122,13 @@ class AppVersionOut {
   final String latestVersion;
   final String minVersion;
   final String apkUrl;
+  final String? iosUrl;
 
   const AppVersionOut({
     required this.latestVersion,
     required this.minVersion,
     required this.apkUrl,
+    this.iosUrl,
   });
 
   factory AppVersionOut.fromJson(Map<String, dynamic> json) {
@@ -134,6 +136,7 @@ class AppVersionOut {
       latestVersion: (json['latest_version'] ?? '').toString(),
       minVersion: (json['min_version'] ?? '').toString(),
       apkUrl: (json['apk_url'] ?? '').toString(),
+      iosUrl: json['ios_url']?.toString(),
     );
   }
 
@@ -142,6 +145,7 @@ class AppVersionOut {
       'latest_version': latestVersion,
       'min_version': minVersion,
       'apk_url': apkUrl,
+      if (iosUrl != null) 'ios_url': iosUrl,
     };
   }
 }

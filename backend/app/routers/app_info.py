@@ -27,6 +27,7 @@ class AppVersionOut(BaseModel):
     latest_version: str
     min_version: str
     apk_url: str
+    ios_url: str = ""
 
 
 class TargetTypeOut(BaseModel):
@@ -69,6 +70,7 @@ def get_app_version() -> AppVersionOut:
         latest_version=settings.app_latest_version,
         min_version=settings.app_min_version,
         apk_url=settings.apk_url,
+        ios_url=settings.ios_url,
     )
 
 
@@ -97,6 +99,7 @@ def get_app_config(
             latest_version=settings.app_latest_version,
             min_version=settings.app_min_version,
             apk_url=settings.apk_url,
+            ios_url=settings.ios_url,
         ),
         categories=active,
         archived_categories=archived,

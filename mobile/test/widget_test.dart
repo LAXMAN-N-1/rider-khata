@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -458,5 +459,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fix Missing Reminders'), findsOneWidget);
     expect(find.text('Test 5s Duty Chime'), findsOneWidget);
+  });
+
+  testWidgets('on iOS, update banner ignores apkUrl when iosUrl is empty', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final store = _InMemoryTokenStore('saved-jwt');
+      final repo = _FakeAuthRepository(
+        userToReturn: _sampleUser(),
+        latestVersion: '1.2.0',
+        minVersion: '1.0.0',
+        apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            authRepositoryProvider.overrideWithValue(repo),
+            appDatabaseProvider.overrideWith((ref) {
+              final db = AppDatabase(NativeDatabase.memory());
+              ref.onDispose(db.close);
+              return db;
+            }),
+            dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+            incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
+            spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
+            targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
+            reportsRepositoryProvider.overrideWithValue(_FakeReportsRepository()),
+          ],
+          child: const RiderKhataApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Update available: v1.2.0'), findsOneWidget);
+      expect(find.text(AppStrings.downloadUpdate), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }

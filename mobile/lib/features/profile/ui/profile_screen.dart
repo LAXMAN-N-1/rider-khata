@@ -217,14 +217,16 @@ class ProfileScreen extends ConsumerWidget {
                         );
                       },
                     ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.battery_saver_outlined),
-                      title: const Text('Reminders not ringing?'),
-                      subtitle: const Text('Exact alarms, battery & autostart guide'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push('/battery-guide'),
-                    ),
+                    if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.battery_saver_outlined),
+                        title: const Text('Reminders not ringing?'),
+                        subtitle: const Text('Exact alarms, battery & autostart guide'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.push('/battery-guide'),
+                      ),
+                    ],
                   ],
                 ),
               ),

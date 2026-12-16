@@ -69,6 +69,14 @@ class NotificationService {
               )
             : null,
       ),
+      iOS: const DarwinNotificationDetails(
+        sound: 'duty_chime.caf',
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+        presentBanner: true,
+        presentList: true,
+      ),
     );
   }
 
@@ -78,7 +86,15 @@ class NotificationService {
     tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
 
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const initSettings = InitializationSettings(android: androidSettings);
+    const darwinSettings = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestSoundPermission: false,
+      requestBadgePermission: false,
+    );
+    const initSettings = InitializationSettings(
+      android: androidSettings,
+      iOS: darwinSettings,
+    );
 
     await _plugin.initialize(
       initSettings,
@@ -96,18 +112,29 @@ class NotificationService {
     await init();
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
-    if (androidPlugin == null) {
-      return const ReminderStatus(
-        notificationsEnabled: true,
+    if (androidPlugin != null) {
+      final notifEnabled = await androidPlugin.areNotificationsEnabled() ?? true;
+      final exactEnabled =
+          await androidPlugin.canScheduleExactNotifications() ?? true;
+      return ReminderStatus(
+        notificationsEnabled: notifEnabled,
+        exactAlarmsEnabled: exactEnabled,
+      );
+    }
+
+    final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (iosPlugin != null) {
+      final perms = await iosPlugin.checkPermissions();
+      return ReminderStatus(
+        notificationsEnabled: perms?.isEnabled ?? false,
         exactAlarmsEnabled: true,
       );
     }
-    final notifEnabled = await androidPlugin.areNotificationsEnabled() ?? true;
-    final exactEnabled =
-        await androidPlugin.canScheduleExactNotifications() ?? true;
-    return ReminderStatus(
-      notificationsEnabled: notifEnabled,
-      exactAlarmsEnabled: exactEnabled,
+
+    return const ReminderStatus(
+      notificationsEnabled: true,
+      exactAlarmsEnabled: true,
     );
   }
 
@@ -125,9 +152,43 @@ class NotificationService {
     await init();
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
-    if (androidPlugin == null) return true;
+    final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (androidPlugin == null && iosPlugin == null) return true;
 
-    var notifEnabled = await androidPlugin.areNotificationsEnabled() ?? true;
+    if (iosPlugin != null) {
+      final current = await iosPlugin.checkPermissions();
+      if (current?.isEnabled == true) return true;
+      if (!context.mounted) return false;
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Allow Soft Duty Reminders?'),
+          content: const Text(
+            'Rider Khata sends one soft chime at your chosen time for duty & earnings.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Allow'),
+            ),
+          ],
+        ),
+      );
+      if (proceed != true) return false;
+      return await iosPlugin.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          ) ??
+          false;
+    }
+
+    var notifEnabled = await androidPlugin!.areNotificationsEnabled() ?? true;
     var exactEnabled =
         await androidPlugin.canScheduleExactNotifications() ?? true;
 

@@ -2431,6 +2431,11 @@
           "apk_url": {
             "type": "string",
             "title": "Apk Url"
+          },
+          "ios_url": {
+            "type": "string",
+            "title": "Ios Url",
+            "default": ""
           }
         },
         "type": "object",
