@@ -21,15 +21,39 @@ const List<TargetTypeOut> _fallbackTargetTypes = [
   TargetTypeOut(slug: 'other', name: 'Other'),
 ];
 
+/// Open Target create/edit modal from Targets tab or AppShell extended FAB.
+Future<void> showTargetFormSheet(
+  BuildContext context,
+  WidgetRef ref,
+  TargetOut? existing,
+) async {
+  final config = ref.read(authProvider).config;
+  final targetTypes = (config != null && config.targetTypes.isNotEmpty)
+      ? config.targetTypes
+      : _fallbackTargetTypes;
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (ctx) => _TargetFormSheet(
+      existing: existing,
+      targetTypes: targetTypes,
+    ),
+  );
+}
+
 class TargetsScreen extends ConsumerWidget {
   const TargetsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final targetsAsync = ref.watch(targetsListProvider);
-    final config = ref.watch(authProvider).config;
+    final auth = ref.watch(authProvider);
+    final config = auth.config;
     final targetTypes =
         (config != null && config.targetTypes.isNotEmpty) ? config.targetTypes : _fallbackTargetTypes;
+    final dailyGoalPaise = auth.user?.dailyGoalPaise ?? 100000;
 
     return Scaffold(
       appBar: AppBar(
@@ -37,13 +61,6 @@ class TargetsScreen extends ConsumerWidget {
           AppStrings.navTargets,
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => _showTargetFormSheet(context, ref, null, targetTypes),
-            icon: const Icon(Icons.add),
-            label: const Text(AppStrings.addTarget),
-          ),
-        ],
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -101,12 +118,45 @@ class TargetsScreen extends ConsumerWidget {
                 );
               }
 
-              final active = targets.where((t) => t.status == 'active').toList();
+              final active = targets.where((t) => t.status == 'active').toList()
+                ..sort((a, b) {
+                  if (a.deadline == null && b.deadline == null) return 0;
+                  if (a.deadline == null) return 1;
+                  if (b.deadline == null) return -1;
+                  return a.deadline!.compareTo(b.deadline!);
+                });
               final completed = targets.where((t) => t.status == 'completed').toList();
+              final totalDailyNeeded = active.fold<int>(
+                0,
+                (s, t) => s + (t.dailyNeededPaise ?? 0),
+              );
+              final showGoalWarning =
+                  dailyGoalPaise > 0 && totalDailyNeeded > (dailyGoalPaise * 0.75);
 
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                 children: [
+                  if (showGoalWarning) ...[
+                    Card(
+                      color: Colors.amber.withValues(alpha: 0.12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Targets need ${MoneyFormatter.formatInr(totalDailyNeeded)}/day (${((totalDailyNeeded * 100) / dailyGoalPaise).round()}% of your ${MoneyFormatter.formatInr(dailyGoalPaise)} goal)',
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   if (active.isNotEmpty) ...[
                     ...active.map(
                       (t) => Padding(
@@ -247,6 +297,9 @@ class _TargetCard extends StatelessWidget {
                         ),
                   ),
                 ),
+                if (!isCompleted && target.deadline != null)
+                  _DeadlineBadge(deadline: target.deadline!),
+                const SizedBox(width: 6),
                 Chip(
                   label: Text(typeLabel),
                   visualDensity: VisualDensity.compact,
@@ -291,9 +344,10 @@ class _TargetCard extends StatelessWidget {
                 spacing: 12,
                 runSpacing: 4,
                 children: [
-                  if (target.deadline != null) Text('Deadline: ${target.deadline}'),
+                  if (target.deadline != null)
+                    Text('Deadline: ${IstDateHelper.formatFriendlyDate(target.deadline!)}'),
                   if (target.estimatedFinishDate != null)
-                    Text('Est. finish: ${target.estimatedFinishDate}'),
+                    Text('Est. finish: ${IstDateHelper.formatFriendlyDate(target.estimatedFinishDate!)}'),
                 ],
               ),
             ],
@@ -571,7 +625,7 @@ class _TargetFormSheetState extends ConsumerState<_TargetFormSheet> {
                     MoneyFormatter.formatInr(c.amountPaise),
                     style: AppTheme.tabularAmountStyle,
                   ),
-                  subtitle: Text(c.contributionDate),
+                  subtitle: Text(IstDateHelper.formatFriendlyDate(c.contributionDate)),
                   trailing: IconButton(
                     tooltip: 'Delete contribution',
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -702,7 +756,7 @@ class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
                     if (picked != null) setState(() => _selectedDate = picked);
                   },
             icon: const Icon(Icons.calendar_today_outlined, size: 16),
-            label: Text(IstDateHelper.formatYyyyMmDd(_selectedDate)),
+            label: Text(IstDateHelper.formatFriendlyDate(IstDateHelper.formatYyyyMmDd(_selectedDate))),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -711,15 +765,58 @@ class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text(AppStrings.cancel),
-        ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: const Text(AppStrings.save),
-        ),
-      ],
+          TextButton(
+            onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            onPressed: _submitting ? null : _submit,
+            child: const Text(AppStrings.save),
+          ),
+        ],
+      );
+  }
+}
+
+class _DeadlineBadge extends StatelessWidget {
+  final String deadline;
+
+  const _DeadlineBadge({required this.deadline});
+
+  @override
+  Widget build(BuildContext context) {
+    final parsed = DateTime.tryParse(deadline);
+    if (parsed == null) return const SizedBox.shrink();
+    final now = IstDateHelper.nowIst();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = DateTime(parsed.year, parsed.month, parsed.day).difference(today).inDays;
+
+    late final String label;
+    late final Color color;
+    if (diff < 0) {
+      label = 'Overdue';
+      color = AppColors.negativeRed;
+    } else if (diff == 0) {
+      label = 'Due today';
+      color = Colors.amber.shade800;
+    } else if (diff <= 7) {
+      label = 'Due in $diff ${diff == 1 ? 'day' : 'days'}';
+      color = Colors.amber.shade800;
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+      ),
     );
   }
 }

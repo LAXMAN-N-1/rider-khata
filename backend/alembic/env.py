@@ -16,7 +16,8 @@ target_metadata = Base.metadata
 
 
 def _get_database_url() -> str:
-    return get_settings().database_url
+    settings = get_settings()
+    return settings.direct_database_url or settings.database_url
 
 
 def run_migrations_offline() -> None:

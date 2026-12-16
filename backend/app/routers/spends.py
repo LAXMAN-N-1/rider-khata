@@ -11,7 +11,11 @@ from app.core.deps import get_current_user
 from app.models.spend import SpendEntry
 from app.models.user import User
 from app.schemas.spend import SpendCreate, SpendListOut, SpendOut, SpendUpdate
-from app.services.categories import validate_spend_category
+from app.services.categories import (
+    build_category_lookup,
+    resolve_spend_category,
+    spend_to_out,
+)
 from app.services.crud import get_owned_or_404, soft_delete_owned
 
 router = APIRouter(prefix="/spends", tags=["spends"])
@@ -22,6 +26,7 @@ def list_spends(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     category: str | None = Query(default=None),
+    category_id: UUID | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_user),
@@ -36,7 +41,9 @@ def list_spends(
         filters.append(SpendEntry.entry_date >= from_date)
     if to_date is not None:
         filters.append(SpendEntry.entry_date <= to_date)
-    if category is not None:
+    if category_id is not None:
+        filters.append(SpendEntry.category_id == category_id)
+    elif category is not None:
         filters.append(SpendEntry.category == category.strip().lower())
 
     total = db.scalar(select(func.count()).select_from(SpendEntry).where(*filters)) or 0
@@ -48,8 +55,9 @@ def list_spends(
         .offset(offset)
     ).all()
 
+    by_id, by_slug = build_category_lookup(db, current_user.id)
     return SpendListOut(
-        items=[SpendOut.model_validate(row) for row in rows],
+        items=[spend_to_out(row, by_id, by_slug) for row in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -64,6 +72,7 @@ def create_spend(
     db: Session = Depends(get_db),
 ) -> SpendOut:
     """Create a spend entry, returning 200 with existing row if client_id already exists."""
+    by_id, by_slug = build_category_lookup(db, current_user.id)
     if payload.client_id is not None:
         existing = db.scalar(
             select(SpendEntry).where(
@@ -73,15 +82,21 @@ def create_spend(
         )
         if existing is not None:
             response.status_code = status.HTTP_200_OK
-            return SpendOut.model_validate(existing)
+            return spend_to_out(existing, by_id, by_slug)
 
-    category_slug = validate_spend_category(db, payload.category, current_user.id)
+    cat = resolve_spend_category(
+        db,
+        current_user.id,
+        slug=payload.category,
+        category_id=payload.category_id,
+    )
 
     entry = SpendEntry(
         user_id=current_user.id,
         entry_date=payload.entry_date,
         amount=payload.amount,
-        category=category_slug,
+        category=cat.slug,
+        category_id=cat.id if cat.user_id is not None else None,
         note=payload.note,
         client_id=payload.client_id,
     )
@@ -99,10 +114,10 @@ def create_spend(
             )
             if existing is not None:
                 response.status_code = status.HTTP_200_OK
-                return SpendOut.model_validate(existing)
+                return spend_to_out(existing, by_id, by_slug)
         raise
     db.refresh(entry)
-    return SpendOut.model_validate(entry)
+    return spend_to_out(entry, by_id, by_slug)
 
 
 @router.get("/{spend_id}", response_model=SpendOut)
@@ -113,7 +128,8 @@ def get_spend(
 ) -> SpendOut:
     """Fetch a single active spend entry owned by the authenticated user."""
     entry = get_owned_or_404(db, SpendEntry, spend_id, current_user.id, "Spend entry")
-    return SpendOut.model_validate(entry)
+    by_id, by_slug = build_category_lookup(db, current_user.id)
+    return spend_to_out(entry, by_id, by_slug)
 
 
 @router.put("/{spend_id}", response_model=SpendOut)
@@ -127,8 +143,17 @@ def update_spend(
     entry = get_owned_or_404(db, SpendEntry, spend_id, current_user.id, "Spend entry")
 
     updates = payload.model_dump(exclude_unset=True)
-    if "category" in updates and updates["category"] is not None:
-        updates["category"] = validate_spend_category(db, updates["category"], current_user.id)
+    if ("category" in updates and updates["category"] is not None) or (
+        "category_id" in updates and updates["category_id"] is not None
+    ):
+        cat = resolve_spend_category(
+            db,
+            current_user.id,
+            slug=updates.get("category"),
+            category_id=updates.get("category_id"),
+        )
+        updates["category"] = cat.slug
+        updates["category_id"] = cat.id if cat.user_id is not None else None
 
     for field, value in updates.items():
         setattr(entry, field, value)
@@ -136,7 +161,8 @@ def update_spend(
     db.add(entry)
     db.commit()
     db.refresh(entry)
-    return SpendOut.model_validate(entry)
+    by_id, by_slug = build_category_lookup(db, current_user.id)
+    return spend_to_out(entry, by_id, by_slug)
 
 
 @router.delete("/{spend_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -170,4 +196,5 @@ def restore_spend(
         db.add(entry)
         db.commit()
         db.refresh(entry)
-    return SpendOut.model_validate(entry)
+    by_id, by_slug = build_category_lookup(db, current_user.id)
+    return spend_to_out(entry, by_id, by_slug)

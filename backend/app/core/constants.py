@@ -7,10 +7,60 @@ IST_TZ = ZoneInfo("Asia/Kolkata")
 MAX_MONEY = Decimal("99999.00")
 MIN_SPEND_AMOUNT = Decimal("1.00")
 MAX_TARGET_AMOUNT = Decimal("5000000.00")
+MIN_DAYS_FOR_BEST_WEEKDAY_INSIGHT = 21
+
+CATEGORY_COLOR_PALETTE: tuple[str, ...] = (
+    "#E23744",
+    "#F59E0B",
+    "#3B82F6",
+    "#8B5CF6",
+    "#14B8A6",
+    "#EC4899",
+    "#6B7280",
+    "#0EA5E9",
+    "#1F9D55",
+    "#F97316",
+    "#6366F1",
+    "#EF4444",
+)
+
+CATEGORY_ICON_KEYS: tuple[str, ...] = (
+    "local_gas_station",
+    "restaurant",
+    "build",
+    "phone_android",
+    "home",
+    "account_balance",
+    "category",
+    "local_parking",
+    "two_wheeler",
+    "local_cafe",
+    "fastfood",
+    "shopping_bag",
+    "medical_services",
+    "flash_on",
+    "wifi",
+    "directions_car",
+    "tire_repair",
+    "water_drop",
+    "cleaning_services",
+    "receipt_long",
+    "credit_card",
+    "savings",
+    "payments",
+    "storefront",
+    "work",
+    "fitness_center",
+    "smoking_rooms",
+    "sports_motorsports",
+    "umbrella",
+    "volunteer_activism",
+)
 
 DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     {
         "slug": "petrol",
+        "system_key": "petrol",
         "name": "Petrol",
         "icon": "local_gas_station",
         "color": "#E23744",
@@ -18,6 +68,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     },
     {
         "slug": "food",
+        "system_key": "food",
         "name": "Food",
         "icon": "restaurant",
         "color": "#F59E0B",
@@ -25,6 +76,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     },
     {
         "slug": "bike_repair",
+        "system_key": "bike_repair",
         "name": "Bike Repair",
         "icon": "build",
         "color": "#3B82F6",
@@ -32,6 +84,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     },
     {
         "slug": "recharge",
+        "system_key": "recharge",
         "name": "Recharge",
         "icon": "phone_android",
         "color": "#8B5CF6",
@@ -39,6 +92,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     },
     {
         "slug": "rent",
+        "system_key": "rent",
         "name": "Rent",
         "icon": "home",
         "color": "#14B8A6",
@@ -46,6 +100,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     },
     {
         "slug": "emi",
+        "system_key": "emi",
         "name": "EMI",
         "icon": "account_balance",
         "color": "#EC4899",
@@ -53,6 +108,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
     },
     {
         "slug": "other",
+        "system_key": "other",
         "name": "Other",
         "icon": "category",
         "color": "#6B7280",

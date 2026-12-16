@@ -44,6 +44,7 @@ class AppStrings {
   static const String errPasswordShort = 'Password must be at least 6 characters';
   static const String errPasswordMismatch = 'Passwords do not match';
   static const String errNetwork = 'Cannot reach server. Check your internet and try again.';
+  static const String errSessionEnded = 'Session ended, please log in again';
 
   // Navigation
   static const String navHome = 'Home';
@@ -114,5 +115,8 @@ class AppStrings {
   static const String spendsEmptyBody = 'Tap + or use Quick Add on Home to log an expense.';
   static const String logout = 'Logout';
   static const String logoutAll = 'Logout from all devices';
+  static const String forgotPasswordNote = 'Forgot password? Contact admin to reset it.';
+  static const String exportReport = 'Export report';
   static const String themeLabel = 'App theme';
+  static const String appVersionLabel = 'App v1.0.0';
 }

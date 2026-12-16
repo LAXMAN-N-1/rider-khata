@@ -56,6 +56,9 @@ class _FakeAuthRepository extends AuthRepository {
     return const AppConfigOut(
       version: AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
       categories: [],
+      archivedCategories: [],
+      categoryPalette: ['#E23744'],
+      categoryIcons: ['local_gas_station'],
       targetTypes: [TargetTypeOut(slug: 'loan', name: 'Loan')],
       limits: AppLimitsOut(
         incomeMaxPaise: 9999900,
@@ -170,7 +173,12 @@ class _FakeReportsRepository extends ReportsRepository {
   _FakeReportsRepository() : super(_dummyClient());
 
   @override
-  Future<ReportSummaryOut> getSummary({required String period, String? date}) async =>
+  Future<ReportSummaryOut> getSummary({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const ReportSummaryOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -193,7 +201,12 @@ class _FakeReportsRepository extends ReportsRepository {
       );
 
   @override
-  Future<IncomeAnalysisOut> getIncomeAnalysis({required String period, String? date}) async =>
+  Future<IncomeAnalysisOut> getIncomeAnalysis({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const IncomeAnalysisOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -209,7 +222,12 @@ class _FakeReportsRepository extends ReportsRepository {
       );
 
   @override
-  Future<SpendAnalysisOut> getSpendAnalysis({required String period, String? date}) async =>
+  Future<SpendAnalysisOut> getSpendAnalysis({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const SpendAnalysisOut(
         period: 'week',
         fromDate: '2026-12-14',

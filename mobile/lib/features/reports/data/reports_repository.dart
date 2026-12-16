@@ -11,6 +11,8 @@ class ReportsRepository {
   Future<ReportSummaryOut> getSummary({
     required String period,
     String? date,
+    String? from,
+    String? to,
   }) async {
     try {
       final res = await _client.dio.get<Map<String, dynamic>>(
@@ -18,6 +20,8 @@ class ReportsRepository {
         queryParameters: {
           'period': period,
           'date': ?date,
+          'from': ?from,
+          'to': ?to,
         },
       );
       return ReportSummaryOut.fromJson(res.data!);
@@ -29,6 +33,8 @@ class ReportsRepository {
   Future<IncomeAnalysisOut> getIncomeAnalysis({
     required String period,
     String? date,
+    String? from,
+    String? to,
   }) async {
     try {
       final res = await _client.dio.get<Map<String, dynamic>>(
@@ -36,6 +42,8 @@ class ReportsRepository {
         queryParameters: {
           'period': period,
           'date': ?date,
+          'from': ?from,
+          'to': ?to,
         },
       );
       return IncomeAnalysisOut.fromJson(res.data!);
@@ -47,6 +55,8 @@ class ReportsRepository {
   Future<SpendAnalysisOut> getSpendAnalysis({
     required String period,
     String? date,
+    String? from,
+    String? to,
   }) async {
     try {
       final res = await _client.dio.get<Map<String, dynamic>>(
@@ -54,6 +64,8 @@ class ReportsRepository {
         queryParameters: {
           'period': period,
           'date': ?date,
+          'from': ?from,
+          'to': ?to,
         },
       );
       return SpendAnalysisOut.fromJson(res.data!);

@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.constants import (
+    CATEGORY_COLOR_PALETTE,
+    CATEGORY_ICON_KEYS,
     MAX_MONEY,
     MAX_QUICK_ADDS_PER_USER,
     MAX_TARGET_AMOUNT,
@@ -16,7 +18,7 @@ from app.core.db import get_db
 from app.core.deps import get_optional_user
 from app.models.user import User
 from app.schemas.category import CategoryOut
-from app.services.categories import list_active_categories
+from app.services.categories import list_user_categories, to_category_out
 
 router = APIRouter(prefix="/app", tags=["app"])
 
@@ -50,6 +52,9 @@ class CurrencyConfigOut(BaseModel):
 class AppConfigOut(BaseModel):
     version: AppVersionOut
     categories: list[CategoryOut]
+    archived_categories: list[CategoryOut]
+    category_palette: list[str]
+    category_icons: list[str]
     target_types: list[TargetTypeOut]
     limits: AppLimitsOut
     timezone: str
@@ -72,21 +77,19 @@ def get_app_config(
     current_user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ) -> AppConfigOut:
-    """Return dynamic categories, target types, validation limits, and version gate."""
+    """Return dynamic categories, palette/icons, target types, validation limits, and version gate."""
     settings = get_settings()
-    rows = list_active_categories(db, current_user.id if current_user else None)
-    categories = [
-        CategoryOut(
-            id=row.id,
-            slug=row.slug,
-            name=row.name,
-            icon=row.icon,
-            color=row.color,
-            sort_order=row.sort_order,
-            is_default=row.user_id is None,
-            created_at=row.created_at,
-        )
-        for row in rows
+    uid = current_user.id if current_user else None
+    all_rows = list_user_categories(db, uid, include_archived=True)
+    active = [
+        to_category_out(row)
+        for row in all_rows
+        if row.is_active and row.archived_at is None
+    ]
+    archived = [
+        to_category_out(row)
+        for row in all_rows
+        if not row.is_active or row.archived_at is not None
     ]
 
     return AppConfigOut(
@@ -95,7 +98,10 @@ def get_app_config(
             min_version=settings.app_min_version,
             apk_url=settings.apk_url,
         ),
-        categories=categories,
+        categories=active,
+        archived_categories=archived,
+        category_palette=list(CATEGORY_COLOR_PALETTE),
+        category_icons=list(CATEGORY_ICON_KEYS),
         target_types=[TargetTypeOut(**t) for t in TARGET_TYPES],
         limits=AppLimitsOut(
             income_max=MAX_MONEY,

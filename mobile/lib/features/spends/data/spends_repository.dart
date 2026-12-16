@@ -191,11 +191,73 @@ class SpendsRepository {
     }
   }
 
+  Future<List<CategoryOut>> listCategories({bool includeArchived = false}) async {
+    try {
+      final res = await _client.dio.get<List<dynamic>>(
+        ApiPaths.categories,
+        queryParameters: includeArchived ? {'include_archived': true} : null,
+      );
+      return (res.data ?? const [])
+          .map((e) => CategoryOut.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<CategoryOut> createCustomCategory(CategoryCreate payload) async {
     try {
       final res = await _client.dio.post<Map<String, dynamic>>(
         ApiPaths.categories,
         data: payload.toJson(),
+      );
+      return CategoryOut.fromJson(res.data!);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<CategoryOut> updateCategory(String id, CategoryUpdate payload) async {
+    try {
+      final res = await _client.dio.patch<Map<String, dynamic>>(
+        '${ApiPaths.categories}/$id',
+        data: payload.toJson(),
+      );
+      return CategoryOut.fromJson(res.data!);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<List<CategoryOut>> reorderCategories(List<String> orderedIds) async {
+    try {
+      final res = await _client.dio.put<List<dynamic>>(
+        '${ApiPaths.categories}/order',
+        data: CategoryOrderUpdate(orderedIds: orderedIds).toJson(),
+      );
+      return (res.data ?? const [])
+          .map((e) => CategoryOut.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<CategoryOut> archiveCategory(String id) async {
+    try {
+      final res = await _client.dio.post<Map<String, dynamic>>(
+        '${ApiPaths.categories}/$id/archive',
+      );
+      return CategoryOut.fromJson(res.data!);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<CategoryOut> restoreCategory(String id) async {
+    try {
+      final res = await _client.dio.post<Map<String, dynamic>>(
+        '${ApiPaths.categories}/$id/restore',
       );
       return CategoryOut.fromJson(res.data!);
     } on DioException catch (e) {

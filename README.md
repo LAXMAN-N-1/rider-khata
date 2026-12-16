@@ -102,12 +102,13 @@ When hosting Postgres on Neon instead of a container:
 ```bash
 cd deploy
 cp .env.example .env
-# Set DOMAIN, NEON_DATABASE_URL (or DATABASE_URL), JWT_SECRET, APP_LATEST_VERSION, APK_URL
+# Set DOMAIN, DATABASE_URL (Neon -pooler URL), DIRECT_DATABASE_URL (Neon direct URL for Alembic/pg_dump),
+# JWT_SECRET, APP_LATEST_VERSION, and APK_URL
 # Optionally set SENTRY_DSN and BACKUP_PASSPHRASE
 docker compose -f docker-compose.neon.yml up -d --build
 ```
 
-Both Compose files run `alembic upgrade head` once before starting the single Uvicorn worker (`--proxy-headers --forwarded-allow-ips='*'`).
+Both Compose files run `alembic upgrade head` once (using `DIRECT_DATABASE_URL` when set) before starting the single Uvicorn worker (`--proxy-headers --forwarded-allow-ips='*'`). Note that `/health` returns `{"status":"ok"}` without querying Postgres (so UptimeRobot won't keep Neon compute awake); use `/health/db` when testing DB connectivity, and run `python scripts/purge_deleted.py --days 30` monthly via cron to clean old soft-deleted rows.
 
 ### Encrypted Backups & Restore Drill
 
@@ -153,5 +154,6 @@ flutter build apk --release --split-per-abi \
 
 - Firewall (`ufw`): allow only ports `22`, `80`, `443`.
 - Disable SSH password auth (SSH keys only) and enable `unattended-upgrades`.
-- Configure UptimeRobot monitoring on `https://api.yourdomain.com/health`.
+- Configure UptimeRobot monitoring on `https://api.yourdomain.com/health` (does not wake Neon compute).
+- Expect a ~15s cold-start on the first API call after 5 minutes of Neon idle (mobile `ApiClient` uses 15s timeouts).
 - Configure `SENTRY_DSN` in `.env` for backend error tracking.

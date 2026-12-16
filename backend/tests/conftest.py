@@ -51,6 +51,7 @@ def prepare_test_database() -> Generator[None, None, None]:
                 SpendCategoryModel(
                     user_id=None,
                     slug=str(cat["slug"]),
+                    system_key=str(cat["system_key"]),
                     name=str(cat["name"]),
                     icon=str(cat["icon"]),
                     color=str(cat["color"]),

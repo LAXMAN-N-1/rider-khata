@@ -4,6 +4,7 @@ class AppColors {
   AppColors._();
 
   static const Color primaryRed = Color(0xFFE23744);
+  static const Color negativeRed = Color(0xFFD64545);
   static const Color successGreen = Color(0xFF1F9D55);
 
   static const Color lightBackground = Color(0xFFF4F4F6);

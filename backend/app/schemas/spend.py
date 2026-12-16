@@ -21,6 +21,7 @@ class SpendCreate(BaseModel):
     entry_date: date = Field(default_factory=today_ist)
     amount: Decimal = Field(..., ge=MIN_SPEND_AMOUNT, le=MAX_MONEY)
     category: str = Field(..., min_length=1, max_length=50)
+    category_id: UUID | None = None
     note: str | None = None
     client_id: UUID | None = None
 
@@ -49,6 +50,7 @@ class SpendUpdate(BaseModel):
     entry_date: date | None = None
     amount: Decimal | None = Field(default=None, ge=MIN_SPEND_AMOUNT, le=MAX_MONEY)
     category: str | None = Field(default=None, min_length=1, max_length=50)
+    category_id: UUID | None = None
     note: str | None = None
 
     @field_validator("entry_date")
@@ -79,6 +81,10 @@ class SpendOut(BaseModel):
     entry_date: date
     amount: Decimal
     category: str
+    category_id: UUID | None = None
+    category_name: str | None = None
+    category_color: str | None = None
+    category_icon: str | None = None
     note: str | None
     client_id: UUID | None
     created_at: datetime

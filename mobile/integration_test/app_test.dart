@@ -62,9 +62,28 @@ class _InMemoryBackendAdapter implements HttpClientAdapter {
       return _json({
         'version': {'latest_version': '1.0.0', 'min_version': '1.0.0', 'apk_url': ''},
         'categories': [
-          {'slug': 'petrol', 'name': 'Petrol', 'icon': 'local_gas_station', 'color': '#E23744', 'is_default': true},
-          {'slug': 'food', 'name': 'Food', 'icon': 'restaurant', 'color': '#F59E0B', 'is_default': true},
+          {
+            'id': 'c1',
+            'slug': 'petrol',
+            'name': 'Petrol',
+            'icon': 'local_gas_station',
+            'color': '#E23744',
+            'sort_order': 0,
+            'is_default': true,
+          },
+          {
+            'id': 'c2',
+            'slug': 'food',
+            'name': 'Food',
+            'icon': 'restaurant',
+            'color': '#F59E0B',
+            'sort_order': 1,
+            'is_default': true,
+          },
         ],
+        'archived_categories': [],
+        'category_palette': ['#E23744', '#F59E0B'],
+        'category_icons': ['local_gas_station', 'restaurant'],
         'target_types': [
           {'slug': 'loan', 'name': 'Loan'},
           {'slug': 'savings', 'name': 'Savings'},
@@ -312,7 +331,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, AppStrings.registerButton));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hi, Arjun Rao'), findsOneWidget);
+    expect(find.text('Hi, Arjun'), findsOneWidget);
     expect(find.text('₹0 of ₹1,000'), findsOneWidget);
 
     // Step 2: Add ₹1,000 income via FAB Add Sheet

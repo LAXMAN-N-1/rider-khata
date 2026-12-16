@@ -52,7 +52,13 @@ def create_app() -> FastAPI:
     register_exception_handlers(application)
 
     @application.get("/health", tags=["health"])
-    def health_check(db: Session = Depends(get_db)) -> dict[str, str]:
+    def health_check() -> dict[str, str]:
+        """Lightweight liveness check that does not wake serverless Postgres."""
+        return {"status": "ok"}
+
+    @application.get("/health/db", tags=["health"])
+    def health_db_check(db: Session = Depends(get_db)) -> dict[str, str]:
+        """Verify PostgreSQL connectivity explicitly when needed."""
         try:
             db.execute(text("SELECT 1"))
         except Exception as exc:

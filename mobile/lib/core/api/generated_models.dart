@@ -7,6 +7,7 @@ class ApiPaths {
   ApiPaths._();
 
   static const String health = '/health';
+  static const String healthDb = '/health/db';
   static const String authRegister = '/api/v1/auth/register';
   static const String authLogin = '/api/v1/auth/login';
   static const String authLogoutAll = '/api/v1/auth/logout-all';
@@ -28,6 +29,9 @@ class ApiPaths {
 class AppConfigOut {
   final AppVersionOut version;
   final List<CategoryOut> categories;
+  final List<CategoryOut> archivedCategories;
+  final List<String> categoryPalette;
+  final List<String> categoryIcons;
   final List<TargetTypeOut> targetTypes;
   final AppLimitsOut limits;
   final String timezone;
@@ -36,6 +40,9 @@ class AppConfigOut {
   const AppConfigOut({
     required this.version,
     required this.categories,
+    required this.archivedCategories,
+    required this.categoryPalette,
+    required this.categoryIcons,
     required this.targetTypes,
     required this.limits,
     required this.timezone,
@@ -46,6 +53,9 @@ class AppConfigOut {
     return AppConfigOut(
       version: AppVersionOut.fromJson(json['version'] as Map<String, dynamic>),
       categories: json['categories'] == null ? const [] : (json['categories'] as List<dynamic>).map((e) => CategoryOut.fromJson(e as Map<String, dynamic>)).toList(),
+      archivedCategories: json['archived_categories'] == null ? const [] : (json['archived_categories'] as List<dynamic>).map((e) => CategoryOut.fromJson(e as Map<String, dynamic>)).toList(),
+      categoryPalette: json['category_palette'] == null ? const [] : (json['category_palette'] as List<dynamic>).map((e) => e.toString()).toList(),
+      categoryIcons: json['category_icons'] == null ? const [] : (json['category_icons'] as List<dynamic>).map((e) => e.toString()).toList(),
       targetTypes: json['target_types'] == null ? const [] : (json['target_types'] as List<dynamic>).map((e) => TargetTypeOut.fromJson(e as Map<String, dynamic>)).toList(),
       limits: AppLimitsOut.fromJson(json['limits'] as Map<String, dynamic>),
       timezone: (json['timezone'] ?? '').toString(),
@@ -57,6 +67,9 @@ class AppConfigOut {
     return <String, dynamic>{
       'version': version.toJson(),
       'categories': categories.map((e) => e.toJson()).toList(),
+      'archived_categories': archivedCategories.map((e) => e.toJson()).toList(),
+      'category_palette': categoryPalette,
+      'category_icons': categoryIcons,
       'target_types': targetTypes.map((e) => e.toJson()).toList(),
       'limits': limits.toJson(),
       'timezone': timezone,
@@ -253,24 +266,50 @@ class CategoryCreate {
   }
 }
 
+class CategoryOrderUpdate {
+  final List<String> orderedIds;
+
+  const CategoryOrderUpdate({
+    required this.orderedIds,
+  });
+
+  factory CategoryOrderUpdate.fromJson(Map<String, dynamic> json) {
+    return CategoryOrderUpdate(
+      orderedIds: json['ordered_ids'] == null ? const [] : (json['ordered_ids'] as List<dynamic>).map((e) => e.toString()).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'ordered_ids': orderedIds,
+    };
+  }
+}
+
 class CategoryOut {
   final String id;
   final String slug;
+  final String? systemKey;
   final String name;
   final String icon;
+  final String? iconKey;
   final String color;
   final int sortOrder;
   final bool isDefault;
+  final String? archivedAt;
   final String createdAt;
 
   const CategoryOut({
     required this.id,
     required this.slug,
+    this.systemKey,
     required this.name,
     required this.icon,
+    this.iconKey,
     required this.color,
     required this.sortOrder,
     required this.isDefault,
+    this.archivedAt,
     required this.createdAt,
   });
 
@@ -278,11 +317,14 @@ class CategoryOut {
     return CategoryOut(
       id: (json['id'] ?? '').toString(),
       slug: (json['slug'] ?? '').toString(),
+      systemKey: json['system_key']?.toString(),
       name: (json['name'] ?? '').toString(),
       icon: (json['icon'] ?? '').toString(),
+      iconKey: json['icon_key']?.toString(),
       color: (json['color'] ?? '').toString(),
       sortOrder: (json['sort_order'] as num).toInt(),
       isDefault: json['is_default'] as bool,
+      archivedAt: json['archived_at']?.toString(),
       createdAt: (json['created_at'] ?? '').toString(),
     );
   }
@@ -291,12 +333,47 @@ class CategoryOut {
     return <String, dynamic>{
       'id': id,
       'slug': slug,
+      if (systemKey != null) 'system_key': systemKey,
       'name': name,
       'icon': icon,
+      if (iconKey != null) 'icon_key': iconKey,
       'color': color,
       'sort_order': sortOrder,
       'is_default': isDefault,
+      if (archivedAt != null) 'archived_at': archivedAt,
       'created_at': createdAt,
+    };
+  }
+}
+
+class CategoryUpdate {
+  final String? name;
+  final String? icon;
+  final String? color;
+  final int? sortOrder;
+
+  const CategoryUpdate({
+    this.name,
+    this.icon,
+    this.color,
+    this.sortOrder,
+  });
+
+  factory CategoryUpdate.fromJson(Map<String, dynamic> json) {
+    return CategoryUpdate(
+      name: json['name']?.toString(),
+      icon: json['icon']?.toString(),
+      color: json['color']?.toString(),
+      sortOrder: json['sort_order'] as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (name != null) 'name': name,
+      if (icon != null) 'icon': icon,
+      if (color != null) 'color': color,
+      if (sortOrder != null) 'sort_order': sortOrder,
     };
   }
 }
@@ -1045,12 +1122,14 @@ class QuickAddCreate {
   final String label;
   final int amountPaise;
   final String category;
+  final String? categoryId;
   final int? sortOrder;
 
   const QuickAddCreate({
     required this.label,
     required this.amountPaise,
     required this.category,
+    this.categoryId,
     this.sortOrder,
   });
 
@@ -1059,6 +1138,7 @@ class QuickAddCreate {
       label: (json['label'] ?? '').toString(),
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       category: (json['category'] ?? '').toString(),
+      categoryId: json['category_id']?.toString(),
       sortOrder: json['sort_order'] as int?,
     );
   }
@@ -1068,6 +1148,7 @@ class QuickAddCreate {
       'label': label,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'category': category,
+      if (categoryId != null) 'category_id': categoryId,
       if (sortOrder != null) 'sort_order': sortOrder,
     };
   }
@@ -1078,6 +1159,7 @@ class QuickAddOut {
   final String label;
   final int amountPaise;
   final String category;
+  final String? categoryId;
   final int sortOrder;
   final String createdAt;
   final String updatedAt;
@@ -1087,6 +1169,7 @@ class QuickAddOut {
     required this.label,
     required this.amountPaise,
     required this.category,
+    this.categoryId,
     required this.sortOrder,
     required this.createdAt,
     required this.updatedAt,
@@ -1098,6 +1181,7 @@ class QuickAddOut {
       label: (json['label'] ?? '').toString(),
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       category: (json['category'] ?? '').toString(),
+      categoryId: json['category_id']?.toString(),
       sortOrder: (json['sort_order'] as num).toInt(),
       createdAt: (json['created_at'] ?? '').toString(),
       updatedAt: (json['updated_at'] ?? '').toString(),
@@ -1110,6 +1194,7 @@ class QuickAddOut {
       'label': label,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'category': category,
+      if (categoryId != null) 'category_id': categoryId,
       'sort_order': sortOrder,
       'created_at': createdAt,
       'updated_at': updatedAt,
@@ -1121,12 +1206,14 @@ class QuickAddUpdate {
   final String? label;
   final int? amountPaise;
   final String? category;
+  final String? categoryId;
   final int? sortOrder;
 
   const QuickAddUpdate({
     this.label,
     this.amountPaise,
     this.category,
+    this.categoryId,
     this.sortOrder,
   });
 
@@ -1135,6 +1222,7 @@ class QuickAddUpdate {
       label: json['label']?.toString(),
       amountPaise: json['amount'] == null ? null : MoneyFormatter.parsePaise(json['amount']),
       category: json['category']?.toString(),
+      categoryId: json['category_id']?.toString(),
       sortOrder: json['sort_order'] as int?,
     );
   }
@@ -1144,6 +1232,7 @@ class QuickAddUpdate {
       if (label != null) 'label': label,
       if (amountPaise != null) 'amount': MoneyFormatter.paiseToApiString(amountPaise!),
       if (category != null) 'category': category,
+      if (categoryId != null) 'category_id': categoryId,
       if (sortOrder != null) 'sort_order': sortOrder,
     };
   }
@@ -1343,11 +1432,19 @@ class SpendAnalysisOut {
 
 class SpendCategoryBreakdownItem {
   final String category;
+  final String? categoryId;
+  final String? categoryName;
+  final String? color;
+  final String? icon;
   final int amountPaise;
   final String percent;
 
   const SpendCategoryBreakdownItem({
     required this.category,
+    this.categoryId,
+    this.categoryName,
+    this.color,
+    this.icon,
     required this.amountPaise,
     required this.percent,
   });
@@ -1355,6 +1452,10 @@ class SpendCategoryBreakdownItem {
   factory SpendCategoryBreakdownItem.fromJson(Map<String, dynamic> json) {
     return SpendCategoryBreakdownItem(
       category: (json['category'] ?? '').toString(),
+      categoryId: json['category_id']?.toString(),
+      categoryName: json['category_name']?.toString(),
+      color: json['color']?.toString(),
+      icon: json['icon']?.toString(),
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       percent: (json['percent'] ?? '').toString(),
     );
@@ -1363,6 +1464,10 @@ class SpendCategoryBreakdownItem {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'category': category,
+      if (categoryId != null) 'category_id': categoryId,
+      if (categoryName != null) 'category_name': categoryName,
+      if (color != null) 'color': color,
+      if (icon != null) 'icon': icon,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'percent': percent,
     };
@@ -1373,6 +1478,7 @@ class SpendCreate {
   final String? entryDate;
   final int amountPaise;
   final String category;
+  final String? categoryId;
   final String? note;
   final String? clientId;
 
@@ -1380,6 +1486,7 @@ class SpendCreate {
     this.entryDate,
     required this.amountPaise,
     required this.category,
+    this.categoryId,
     this.note,
     this.clientId,
   });
@@ -1389,6 +1496,7 @@ class SpendCreate {
       entryDate: json['entry_date']?.toString(),
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       category: (json['category'] ?? '').toString(),
+      categoryId: json['category_id']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
     );
@@ -1399,6 +1507,7 @@ class SpendCreate {
       if (entryDate != null) 'entry_date': entryDate,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'category': category,
+      if (categoryId != null) 'category_id': categoryId,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
     };
@@ -1442,6 +1551,10 @@ class SpendOut {
   final String entryDate;
   final int amountPaise;
   final String category;
+  final String? categoryId;
+  final String? categoryName;
+  final String? categoryColor;
+  final String? categoryIcon;
   final String? note;
   final String? clientId;
   final String createdAt;
@@ -1452,6 +1565,10 @@ class SpendOut {
     required this.entryDate,
     required this.amountPaise,
     required this.category,
+    this.categoryId,
+    this.categoryName,
+    this.categoryColor,
+    this.categoryIcon,
     this.note,
     this.clientId,
     required this.createdAt,
@@ -1464,6 +1581,10 @@ class SpendOut {
       entryDate: (json['entry_date'] ?? '').toString(),
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       category: (json['category'] ?? '').toString(),
+      categoryId: json['category_id']?.toString(),
+      categoryName: json['category_name']?.toString(),
+      categoryColor: json['category_color']?.toString(),
+      categoryIcon: json['category_icon']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
       createdAt: (json['created_at'] ?? '').toString(),
@@ -1477,6 +1598,10 @@ class SpendOut {
       'entry_date': entryDate,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'category': category,
+      if (categoryId != null) 'category_id': categoryId,
+      if (categoryName != null) 'category_name': categoryName,
+      if (categoryColor != null) 'category_color': categoryColor,
+      if (categoryIcon != null) 'category_icon': categoryIcon,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
       'created_at': createdAt,
@@ -1489,12 +1614,14 @@ class SpendUpdate {
   final String? entryDate;
   final int? amountPaise;
   final String? category;
+  final String? categoryId;
   final String? note;
 
   const SpendUpdate({
     this.entryDate,
     this.amountPaise,
     this.category,
+    this.categoryId,
     this.note,
   });
 
@@ -1503,6 +1630,7 @@ class SpendUpdate {
       entryDate: json['entry_date']?.toString(),
       amountPaise: json['amount'] == null ? null : MoneyFormatter.parsePaise(json['amount']),
       category: json['category']?.toString(),
+      categoryId: json['category_id']?.toString(),
       note: json['note']?.toString(),
     );
   }
@@ -1512,6 +1640,7 @@ class SpendUpdate {
       if (entryDate != null) 'entry_date': entryDate,
       if (amountPaise != null) 'amount': MoneyFormatter.paiseToApiString(amountPaise!),
       if (category != null) 'category': category,
+      if (categoryId != null) 'category_id': categoryId,
       if (note != null) 'note': note,
     };
   }
@@ -1715,11 +1844,19 @@ class TodayIncomeSummary {
 
 class TopSpendCategoryOut {
   final String category;
+  final String? categoryId;
+  final String? categoryName;
+  final String? color;
+  final String? icon;
   final int amountPaise;
   final String percent;
 
   const TopSpendCategoryOut({
     required this.category,
+    this.categoryId,
+    this.categoryName,
+    this.color,
+    this.icon,
     required this.amountPaise,
     required this.percent,
   });
@@ -1727,6 +1864,10 @@ class TopSpendCategoryOut {
   factory TopSpendCategoryOut.fromJson(Map<String, dynamic> json) {
     return TopSpendCategoryOut(
       category: (json['category'] ?? '').toString(),
+      categoryId: json['category_id']?.toString(),
+      categoryName: json['category_name']?.toString(),
+      color: json['color']?.toString(),
+      icon: json['icon']?.toString(),
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       percent: (json['percent'] ?? '').toString(),
     );
@@ -1735,6 +1876,10 @@ class TopSpendCategoryOut {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'category': category,
+      if (categoryId != null) 'category_id': categoryId,
+      if (categoryName != null) 'category_name': categoryName,
+      if (color != null) 'color': color,
+      if (icon != null) 'icon': icon,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'percent': percent,
     };

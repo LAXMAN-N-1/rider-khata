@@ -211,16 +211,27 @@ class _AppShellState extends ConsumerState<AppShell> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'global_add_fab',
-        backgroundColor: AppColors.primaryRed,
-        foregroundColor: Colors.white,
-        onPressed: () => showAddEntrySheet(
-          context,
-          initialTab: _tabIndex == 2 ? 1 : 0,
-        ),
-        child: const Icon(Icons.add, size: 28),
-      ),
+      floatingActionButton: _tabIndex == 4
+          ? null
+          : _tabIndex == 3
+              ? FloatingActionButton.extended(
+                  heroTag: 'global_add_fab',
+                  backgroundColor: AppColors.primaryRed,
+                  foregroundColor: Colors.white,
+                  onPressed: () => showTargetFormSheet(context, ref, null),
+                  icon: const Icon(Icons.add),
+                  label: const Text(AppStrings.addTarget),
+                )
+              : FloatingActionButton(
+                  heroTag: 'global_add_fab',
+                  backgroundColor: AppColors.primaryRed,
+                  foregroundColor: Colors.white,
+                  onPressed: () => showAddEntrySheet(
+                    context,
+                    initialTab: _tabIndex == 2 ? 1 : 0,
+                  ),
+                  child: const Icon(Icons.add, size: 28),
+                ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (index) => setState(() => _tabIndex = index),

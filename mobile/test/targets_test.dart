@@ -47,6 +47,9 @@ class _FakeAuthRepo extends AuthRepository {
   Future<AppConfigOut> fetchAppConfig() async => const AppConfigOut(
         version: AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
         categories: [],
+        archivedCategories: [],
+        categoryPalette: ['#E23744'],
+        categoryIcons: ['local_gas_station'],
         targetTypes: [
           TargetTypeOut(slug: 'loan', name: 'Loan'),
           TargetTypeOut(slug: 'savings', name: 'Savings'),
@@ -246,7 +249,12 @@ class _FakeReportsRepo extends ReportsRepository {
   _FakeReportsRepo() : super(_dummyClient());
 
   @override
-  Future<ReportSummaryOut> getSummary({required String period, String? date}) async =>
+  Future<ReportSummaryOut> getSummary({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const ReportSummaryOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -269,7 +277,12 @@ class _FakeReportsRepo extends ReportsRepository {
       );
 
   @override
-  Future<IncomeAnalysisOut> getIncomeAnalysis({required String period, String? date}) async =>
+  Future<IncomeAnalysisOut> getIncomeAnalysis({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const IncomeAnalysisOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -285,7 +298,12 @@ class _FakeReportsRepo extends ReportsRepository {
       );
 
   @override
-  Future<SpendAnalysisOut> getSpendAnalysis({required String period, String? date}) async =>
+  Future<SpendAnalysisOut> getSpendAnalysis({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const SpendAnalysisOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -334,6 +352,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, '200');
+    final moreDetails = find.text('More details');
+    await tester.ensureVisible(moreDetails);
+    await tester.tap(moreDetails);
+    await tester.pumpAndSettle();
+
     final dropdown = find.byType(DropdownButtonFormField<String?>);
     await tester.ensureVisible(dropdown);
     await tester.pumpAndSettle();

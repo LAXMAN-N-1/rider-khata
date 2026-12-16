@@ -13,6 +13,7 @@ import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
+import 'package:rider_khata/features/reports/ui/export_report_sheet.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 class SpendsScreen extends ConsumerWidget {
@@ -41,6 +42,12 @@ class SpendsScreen extends ConsumerWidget {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Export PDF',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => showExportReportSheet(context),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: SegmentedButton<String>(
@@ -49,8 +56,12 @@ class SpendsScreen extends ConsumerWidget {
                 ButtonSegment(value: 'month', label: Text('Month')),
               ],
               selected: {period},
-              onSelectionChanged: (sel) =>
-                  ref.read(reportPeriodProvider.notifier).state = sel.first,
+              onSelectionChanged: (sel) {
+                final next = sel.first;
+                ref.read(reportPeriodProvider.notifier).state = next;
+                ref.read(spendRangeProvider.notifier).state =
+                    next == 'month' ? DateFilterRange.thisMonth : DateFilterRange.last7Days;
+              },
             ),
           ),
         ],
@@ -62,7 +73,7 @@ class SpendsScreen extends ConsumerWidget {
             await ref.read(spendsListProvider.future);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
               analysisAsync.when(
                 loading: () => const Card(
@@ -107,8 +118,14 @@ class SpendsScreen extends ConsumerWidget {
                       child: ChoiceChip(
                         selected: range == r,
                         label: Text(_rangeLabel(r)),
-                        onSelected: (_) =>
-                            ref.read(spendRangeProvider.notifier).state = r,
+                        onSelected: (_) {
+                          ref.read(spendRangeProvider.notifier).state = r;
+                          if (r == DateFilterRange.last7Days) {
+                            ref.read(reportPeriodProvider.notifier).state = 'week';
+                          } else if (r == DateFilterRange.thisMonth) {
+                            ref.read(reportPeriodProvider.notifier).state = 'month';
+                          }
+                        },
                       ),
                     );
                   }).toList(),
@@ -204,7 +221,14 @@ class SpendsScreen extends ConsumerWidget {
 
                   return Column(
                     children: items.map((spend) {
-                      final style = CategoriesHelper.styleFor(spend.category, config);
+                      final style = CategoriesHelper.styleFor(
+                        spend.category,
+                        config,
+                        categoryId: spend.categoryId,
+                        overrideName: spend.categoryName,
+                        overrideColor: spend.categoryColor,
+                        overrideIcon: spend.categoryIcon,
+                      );
                       final isPending = spend.id.startsWith('offline-') ||
                           pendingIds.contains(spend.id);
                       return Padding(
@@ -224,7 +248,7 @@ class SpendsScreen extends ConsumerWidget {
                             ),
                             subtitle: Row(
                               children: [
-                                Text(spend.entryDate),
+                                Text(IstDateHelper.formatFriendlyDate(spend.entryDate)),
                                 if (isPending) ...[
                                   const SizedBox(width: 8),
                                   Text(
@@ -241,7 +265,7 @@ class SpendsScreen extends ConsumerWidget {
                             trailing: Text(
                               '-${MoneyFormatter.formatInr(spend.amountPaise)}',
                               style: AppTheme.tabularAmountStyle.copyWith(
-                                color: AppColors.primaryRed,
+                                color: AppColors.negativeRed,
                                 fontSize: 16,
                               ),
                             ),
@@ -300,8 +324,8 @@ class _SpendBreakdownCard extends StatelessWidget {
                   children: [
                     Text(
                       analysis.period == 'week'
-                          ? 'This week (${analysis.fromDate} – ${analysis.toDate})'
-                          : 'This month (${analysis.fromDate} – ${analysis.toDate})',
+                          ? 'This week (${IstDateHelper.formatFriendlyDate(analysis.fromDate)} – ${IstDateHelper.formatFriendlyDate(analysis.toDate)})'
+                          : 'This month (${IstDateHelper.formatFriendlyDate(analysis.fromDate)} – ${IstDateHelper.formatFriendlyDate(analysis.toDate)})',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 2),
@@ -309,7 +333,7 @@ class _SpendBreakdownCard extends StatelessWidget {
                       '-${MoneyFormatter.formatInr(analysis.totalPaise)}',
                       style: AppTheme.tabularAmountStyle.copyWith(
                         fontSize: 24,
-                        color: AppColors.primaryRed,
+                        color: AppColors.negativeRed,
                       ),
                     ),
                   ],
@@ -319,7 +343,7 @@ class _SpendBreakdownCard extends StatelessWidget {
                     '${changeNum >= 0 ? '+' : ''}${changeNum.toStringAsFixed(0)}% vs prev',
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: changeNum > 0 ? AppColors.primaryRed : AppColors.successGreen,
+                      color: changeNum > 0 ? AppColors.negativeRed : AppColors.successGreen,
                     ),
                   ),
               ],
@@ -336,7 +360,14 @@ class _SpendBreakdownCard extends StatelessWidget {
                         centerSpaceRadius: 28,
                         sectionsSpace: 2,
                         sections: analysis.categories.map((cat) {
-                          final style = CategoriesHelper.styleFor(cat.category, config);
+                          final style = CategoriesHelper.styleFor(
+                            cat.category,
+                            config,
+                            categoryId: cat.categoryId,
+                            overrideName: cat.categoryName,
+                            overrideColor: cat.color,
+                            overrideIcon: cat.icon,
+                          );
                           return PieChartSectionData(
                             value: cat.amountPaise / 100.0,
                             color: style.color,
@@ -351,12 +382,28 @@ class _SpendBreakdownCard extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: analysis.categories.map((cat) {
-                        final style = CategoriesHelper.styleFor(cat.category, config);
+                        final style = CategoriesHelper.styleFor(
+                          cat.category,
+                          config,
+                          categoryId: cat.categoryId,
+                          overrideName: cat.categoryName,
+                          overrideColor: cat.color,
+                          overrideIcon: cat.icon,
+                        );
                         final pct = double.tryParse(cat.percent) ?? 0;
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: Row(
                             children: [
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: style.color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
                               Icon(style.icon, size: 16, color: style.color),
                               const SizedBox(width: 6),
                               Expanded(

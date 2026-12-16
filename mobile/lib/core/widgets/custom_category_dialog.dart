@@ -9,50 +9,47 @@ import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
-const List<String> _categoryIconChoices = [
-  'category',
-  'local_parking',
-  'local_gas_station',
-  'restaurant',
-  'build',
-  'phone_android',
-  'home',
-  'account_balance',
-];
-
-const List<String> _categoryColorChoices = [
-  '#E23744',
-  '#F59E0B',
-  '#3B82F6',
-  '#8B5CF6',
-  '#14B8A6',
-  '#EC4899',
-  '#1F9D55',
-];
-
-/// Show dialog to create a custom spend category with selectable icon and color.
-Future<String?> showCreateCustomCategoryDialog(BuildContext context) {
-  return showDialog<String>(
+/// Create or edit a spend category with live preview, palette colors, and icons from /app/config.
+Future<String?> showCreateCustomCategoryDialog(
+  BuildContext context, {
+  CategoryOut? existing,
+}) {
+  return showModalBottomSheet<String>(
     context: context,
-    builder: (_) => const _CreateCustomCategoryDialog(),
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (_) => _CategoryEditorSheet(existing: existing),
   );
 }
 
-class _CreateCustomCategoryDialog extends ConsumerStatefulWidget {
-  const _CreateCustomCategoryDialog();
+class _CategoryEditorSheet extends ConsumerStatefulWidget {
+  final CategoryOut? existing;
+
+  const _CategoryEditorSheet({this.existing});
 
   @override
-  ConsumerState<_CreateCustomCategoryDialog> createState() =>
-      _CreateCustomCategoryDialogState();
+  ConsumerState<_CategoryEditorSheet> createState() =>
+      _CategoryEditorSheetState();
 }
 
-class _CreateCustomCategoryDialogState
-    extends ConsumerState<_CreateCustomCategoryDialog> {
-  final _nameCtrl = TextEditingController();
-  String _selectedIcon = _categoryIconChoices.first;
-  String _selectedColor = _categoryColorChoices.first;
+class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
+  late final TextEditingController _nameCtrl;
+  late String _selectedIcon;
+  late String _selectedColor;
   String? _error;
   bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+    _selectedIcon = widget.existing?.icon ?? 'category';
+    _selectedColor = widget.existing?.color ?? '#E23744';
+    _nameCtrl.addListener(() {
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -70,16 +67,31 @@ class _CreateCustomCategoryDialogState
       _submitting = true;
       _error = null;
     });
+
     try {
-      final created = await ref.read(spendsRepositoryProvider).createCustomCategory(
-            CategoryCreate(
-              name: name,
-              icon: _selectedIcon,
-              color: _selectedColor,
-            ),
-          );
+      final repo = ref.read(spendsRepositoryProvider);
+      late final CategoryOut saved;
+      if (widget.existing == null) {
+        saved = await repo.createCustomCategory(
+          CategoryCreate(
+            name: name,
+            icon: _selectedIcon,
+            color: _selectedColor,
+          ),
+        );
+      } else {
+        saved = await repo.updateCategory(
+          widget.existing!.id,
+          CategoryUpdate(
+            name: name,
+            icon: _selectedIcon,
+            color: _selectedColor,
+          ),
+        );
+      }
       await ref.read(authProvider.notifier).refreshAppConfig();
-      if (mounted) Navigator.of(context).pop(created.slug);
+      refreshAllLedgerData(ref);
+      if (mounted) Navigator.of(context).pop(saved.slug);
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -92,91 +104,134 @@ class _CreateCustomCategoryDialogState
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('New spend category'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _nameCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Category name (e.g. Toll)'),
+    final config = ref.watch(authProvider).config;
+    final icons = CategoriesHelper.effectiveIcons(config);
+    final palette = CategoriesHelper.effectivePalette(config);
+    final previewColor = CategoriesHelper.parseHexColor(_selectedColor);
+    final previewName =
+        _nameCtrl.text.trim().isEmpty ? 'Preview' : _nameCtrl.text.trim();
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(left: 16, right: 16, bottom: bottomInset + 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.existing == null ? 'New spend category' : 'Edit category',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 10),
+          // Live preview chip
+          Center(
+            child: Chip(
+              avatar: Icon(
+                CategoriesHelper.iconForName(_selectedIcon),
+                size: 18,
+                color: Colors.white,
+              ),
+              label: Text(
+                previewName,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: previewColor,
+              side: BorderSide.none,
             ),
-            const SizedBox(height: 12),
-            Text('Icon', style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _categoryIconChoices.map((iconName) {
-                final selected = _selectedIcon == iconName;
-                final color = CategoriesHelper.parseHexColor(_selectedColor);
-                return ChoiceChip(
-                  selected: selected,
-                  label: Icon(
-                    CategoriesHelper.iconForName(iconName),
-                    size: 18,
-                    color: selected ? Colors.white : color,
-                  ),
-                  selectedColor: color,
-                  onSelected: _submitting
-                      ? null
-                      : (_) => setState(() => _selectedIcon = iconName),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 12),
-            Text('Color', style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _categoryColorChoices.map((hex) {
-                final c = CategoriesHelper.parseHexColor(hex);
-                final selected = _selectedColor == hex;
-                return InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: _submitting ? null : () => setState(() => _selectedColor = hex),
-                  child: Container(
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: c,
-                      shape: BoxShape.circle,
-                      border: selected
-                          ? Border.all(
-                              color: Theme.of(context).colorScheme.onSurface,
-                              width: 2.5,
-                            )
-                          : null,
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _nameCtrl,
+                    autofocus: widget.existing == null,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submitting ? null : _submit(),
+                    decoration: const InputDecoration(
+                      labelText: 'Category name (e.g. Toll)',
                     ),
-                    child: selected
-                        ? const Icon(Icons.check, size: 16, color: Colors.white)
-                        : null,
                   ),
-                );
-              }).toList(),
+                  if (_error != null) ...[
+                    const SizedBox(height: 6),
+                    Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+                  ],
+                  const SizedBox(height: 14),
+                  Text('Color', style: Theme.of(context).textTheme.labelMedium),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: palette.map((hex) {
+                      final c = CategoriesHelper.parseHexColor(hex);
+                      final selected = _selectedColor.toUpperCase() == hex.toUpperCase();
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: _submitting ? null : () => setState(() => _selectedColor = hex),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: selected
+                                ? Border.all(
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                    width: 2.5,
+                                  )
+                                : null,
+                          ),
+                          child: selected
+                              ? const Icon(Icons.check, size: 18, color: Colors.white)
+                              : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  Text('Icon', style: Theme.of(context).textTheme.labelMedium),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: icons.map((iconName) {
+                      final selected = _selectedIcon == iconName;
+                      return ChoiceChip(
+                        selected: selected,
+                        label: Icon(
+                          CategoriesHelper.iconForName(iconName),
+                          size: 20,
+                          color: selected ? Colors.white : previewColor,
+                        ),
+                        selectedColor: previewColor,
+                        onSelected: _submitting
+                            ? null
+                            : (_) => setState(() => _selectedIcon = iconName),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
             ),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
-            ],
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: (_submitting || _nameCtrl.text.trim().isEmpty) ? null : _submit,
+            child: _submitting
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                  )
+                : const Text(AppStrings.save),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-          child: const Text(AppStrings.cancel),
-        ),
-        FilledButton(
-          onPressed: _submitting ? null : _submit,
-          child: const Text(AppStrings.save),
-        ),
-      ],
     );
   }
 }

@@ -25,9 +25,31 @@ void main() {
       expect(MoneyFormatter.formatInr(100000), '₹1,000');
       expect(MoneyFormatter.formatInr(12345600), '₹1,23,456');
       expect(MoneyFormatter.formatInr(500000000), '₹50,00,000');
-      expect(MoneyFormatter.formatInr(65050), '₹650.50');
+      expect(MoneyFormatter.formatInr(7488), '₹75');
+      expect(MoneyFormatter.formatInr(65050), '₹651');
+      expect(MoneyFormatter.formatInr(65050, showDecimals: true), '₹650.50');
       expect(MoneyFormatter.formatInr(75000, showPlusSign: true), '+₹750');
       expect(MoneyFormatter.formatInr(-25000), '-₹250');
+    });
+
+    test('formats Indian grouping while typing and parses digits', () {
+      final formatter = IndianAmountInputFormatter();
+      final result = formatter.formatEditUpdate(
+        const TextEditingValue(text: ''),
+        const TextEditingValue(text: '125000'),
+      );
+      expect(result.text, '1,25,000');
+      expect(MoneyFormatter.parsePaise(result.text), 12500000);
+    });
+  });
+
+  group('IstDateHelper', () {
+    test('formats friendly dates and 12-hour reminder time', () {
+      final today = IstDateHelper.todayIstString();
+      expect(IstDateHelper.formatFriendlyDate(today), startsWith('Today, '));
+      expect(IstDateHelper.formatFriendlyDate('2026-12-16'), contains('16 Dec'));
+      expect(IstDateHelper.format12Hour('21:00:00'), '9:00 PM');
+      expect(IstDateHelper.format12Hour('09:30'), '9:30 AM');
     });
   });
 
@@ -56,7 +78,8 @@ void main() {
       });
 
       expect(user.dailyGoalPaise, 125050);
-      expect(MoneyFormatter.formatInr(user.dailyGoalPaise), '₹1,250.50');
+      expect(MoneyFormatter.formatInr(user.dailyGoalPaise), '₹1,251');
+      expect(MoneyFormatter.formatInr(user.dailyGoalPaise, showDecimals: true), '₹1,250.50');
     });
   });
 }

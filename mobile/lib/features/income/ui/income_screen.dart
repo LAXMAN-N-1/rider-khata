@@ -11,6 +11,7 @@ import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
+import 'package:rider_khata/features/reports/ui/export_report_sheet.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 class IncomeScreen extends ConsumerWidget {
@@ -36,6 +37,12 @@ class IncomeScreen extends ConsumerWidget {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Export PDF',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => showExportReportSheet(context),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: SegmentedButton<String>(
@@ -44,8 +51,12 @@ class IncomeScreen extends ConsumerWidget {
                 ButtonSegment(value: 'month', label: Text('Month')),
               ],
               selected: {period},
-              onSelectionChanged: (sel) =>
-                  ref.read(reportPeriodProvider.notifier).state = sel.first,
+              onSelectionChanged: (sel) {
+                final next = sel.first;
+                ref.read(reportPeriodProvider.notifier).state = next;
+                ref.read(incomeRangeProvider.notifier).state =
+                    next == 'month' ? DateFilterRange.thisMonth : DateFilterRange.last7Days;
+              },
             ),
           ),
         ],
@@ -57,7 +68,7 @@ class IncomeScreen extends ConsumerWidget {
             await ref.read(incomeListProvider.future);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
               analysisAsync.when(
                 loading: () => const Card(
@@ -99,8 +110,14 @@ class IncomeScreen extends ConsumerWidget {
                       child: ChoiceChip(
                         selected: range == r,
                         label: Text(_rangeLabel(r)),
-                        onSelected: (_) =>
-                            ref.read(incomeRangeProvider.notifier).state = r,
+                        onSelected: (_) {
+                          ref.read(incomeRangeProvider.notifier).state = r;
+                          if (r == DateFilterRange.last7Days) {
+                            ref.read(reportPeriodProvider.notifier).state = 'week';
+                          } else if (r == DateFilterRange.thisMonth) {
+                            ref.read(reportPeriodProvider.notifier).state = 'month';
+                          }
+                        },
                       ),
                     );
                   }).toList(),
@@ -184,7 +201,7 @@ class IncomeScreen extends ConsumerWidget {
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      entry.key,
+                                      IstDateHelper.formatFriendlyDate(entry.key),
                                       style: const TextStyle(fontWeight: FontWeight.w700),
                                     ),
                                     Text(
@@ -345,8 +362,8 @@ class _IncomeAnalyticsSection extends StatelessWidget {
                       children: [
                         Text(
                           analysis.period == 'week'
-                              ? 'This week (${analysis.fromDate} – ${analysis.toDate})'
-                              : 'This month (${analysis.fromDate} – ${analysis.toDate})',
+                              ? 'This week (${IstDateHelper.formatFriendlyDate(analysis.fromDate)} – ${IstDateHelper.formatFriendlyDate(analysis.toDate)})'
+                              : 'This month (${IstDateHelper.formatFriendlyDate(analysis.fromDate)} – ${IstDateHelper.formatFriendlyDate(analysis.toDate)})',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: 2),
@@ -381,12 +398,31 @@ class _IncomeAnalyticsSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 SizedBox(
-                  height: 160,
+                  height: 175,
                   child: BarChart(
                     BarChartData(
-                      maxY: maxRupees * 1.15,
+                      maxY: maxRupees * 1.25,
                       borderData: FlBorderData(show: false),
                       gridData: const FlGridData(show: false),
+                      barTouchData: BarTouchData(
+                        enabled: false,
+                        touchTooltipData: BarTouchTooltipData(
+                          tooltipPadding: EdgeInsets.zero,
+                          tooltipMargin: 3,
+                          getTooltipColor: (_) => Colors.transparent,
+                          getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                            final pt = analysis.dailySeries[group.x];
+                            return BarTooltipItem(
+                              MoneyFormatter.formatInr(pt.totalPaise),
+                              const TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.successGreen,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                       titlesData: FlTitlesData(
                         leftTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                         rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -400,13 +436,20 @@ class _IncomeAnalyticsSection extends StatelessWidget {
                               if (idx < 0 || idx >= analysis.dailySeries.length) {
                                 return const SizedBox.shrink();
                               }
-                              final d = DateTime.tryParse(analysis.dailySeries[idx].date);
+                              final pt = analysis.dailySeries[idx];
+                              final d = DateTime.tryParse(pt.date);
                               if (d == null) return const SizedBox.shrink();
+                              final todayStr = IstDateHelper.todayIstString();
+                              final isToday = pt.date == todayStr;
                               if (analysis.period == 'week') {
                                 const wd = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
                                 return Text(
                                   wd[d.weekday - 1],
-                                  style: const TextStyle(fontSize: 11),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: isToday ? FontWeight.w800 : FontWeight.w400,
+                                    color: isToday ? AppColors.successGreen : null,
+                                  ),
                                 );
                               }
                               if (d.day == 1 || d.day % 5 == 0) {
@@ -419,16 +462,29 @@ class _IncomeAnalyticsSection extends StatelessWidget {
                       ),
                       barGroups: List.generate(analysis.dailySeries.length, (i) {
                         final pt = analysis.dailySeries[i];
+                        final todayStr = IstDateHelper.todayIstString();
+                        final isToday = pt.date == todayStr;
+                        final isFuture = pt.date.compareTo(todayStr) > 0;
+                        final barColor = isFuture
+                            ? Theme.of(context).dividerColor.withValues(alpha: 0.14)
+                            : pt.totalPaise > 0
+                                ? (isToday
+                                    ? AppColors.successGreen
+                                    : AppColors.successGreen.withValues(alpha: 0.72))
+                                : Theme.of(context).dividerColor.withValues(alpha: 0.28);
                         return BarChartGroupData(
                           x: i,
+                          showingTooltipIndicators:
+                              analysis.period == 'week' && pt.totalPaise > 0 ? const [0] : const [],
                           barRods: [
                             BarChartRodData(
                               toY: pt.totalPaise / 100.0,
                               width: analysis.period == 'week' ? 20 : 6,
                               borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
-                              color: pt.totalPaise > 0
-                                  ? AppColors.successGreen
-                                  : Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                              borderSide: isToday
+                                  ? const BorderSide(color: AppColors.successGreen, width: 1.5)
+                                  : BorderSide.none,
+                              color: barColor,
                             ),
                           ],
                         );

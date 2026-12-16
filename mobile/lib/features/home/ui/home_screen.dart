@@ -17,11 +17,18 @@ import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
+import 'package:rider_khata/features/targets/providers/targets_provider.dart';
 
 const _uuid = Uuid();
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
+
+  String _firstName(String fullName) {
+    final trimmed = fullName.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,7 +40,7 @@ class HomeScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          user == null ? AppStrings.appName : 'Hi, ${user.name}',
+          user == null ? AppStrings.appName : 'Hi, ${_firstName(user.name)}',
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
@@ -91,14 +98,28 @@ class HomeScreen extends ConsumerWidget {
                   applyOfflineSpendOverlay(dash.recentSpends, queueItems).take(5).toList();
               final insights =
                   ref.watch(reportSummaryProvider).valueOrNull?.insights ?? const <SmartInsightOut>[];
+              final allTargets =
+                  ref.watch(targetsListProvider).valueOrNull ?? const <TargetOut>[];
+              final totalDailyNeeded = allTargets
+                  .where((t) => t.status == 'active')
+                  .fold<int>(0, (s, t) => s + (t.dailyNeededPaise ?? 0));
+              final showTargetWarning = dash.dailyGoalPaise > 0 &&
+                  totalDailyNeeded > (dash.dailyGoalPaise * 0.75);
 
               return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                 children: [
                   _DailyGoalCard(
                     dashboard: dash,
                     onEditGoal: () => _showEditGoalDialog(context, ref, dash.dailyGoalPaise),
                   ),
+                  if (showTargetWarning) ...[
+                    const SizedBox(height: 12),
+                    _TargetGoalWarningCard(
+                      neededPerDayPaise: totalDailyNeeded,
+                      dailyGoalPaise: dash.dailyGoalPaise,
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   _NetProfitCard(dashboard: dash),
                   const SizedBox(height: 12),
@@ -108,7 +129,13 @@ class HomeScreen extends ConsumerWidget {
                     onTapQuickAdd: (qa) => _logQuickAdd(context, ref, qa),
                     onLongPressQuickAdd: (qa) =>
                         _showQuickAddManageDialog(context, ref, qa, auth.config),
-                    onTapNew: () => _showQuickAddFormDialog(context, ref, null, auth.config),
+                    onTapNew: () => _showQuickAddFormDialog(
+                      context,
+                      ref,
+                      null,
+                      auth.config,
+                      quickAdds,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   _TodayCard(dashboard: dash),
@@ -253,7 +280,8 @@ class HomeScreen extends ConsumerWidget {
 
     if (!context.mounted) return;
     if (action == 'edit') {
-      await _showQuickAddFormDialog(context, ref, qa, config);
+      final list = ref.read(quickAddsProvider).valueOrNull ?? const <QuickAddOut>[];
+      await _showQuickAddFormDialog(context, ref, qa, config, list);
     } else if (action == 'delete') {
       try {
         await ref.read(dashboardRepositoryProvider).deleteQuickAdd(qa.id);
@@ -271,12 +299,14 @@ class HomeScreen extends ConsumerWidget {
     WidgetRef ref,
     QuickAddOut? existing,
     AppConfigOut? config,
+    List<QuickAddOut> currentQuickAdds,
   ) async {
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => _QuickAddFormDialog(
         existing: existing,
         config: config,
+        existingItems: currentQuickAdds,
       ),
     );
     if (saved == true) {
@@ -365,10 +395,12 @@ class _EditGoalDialogState extends State<_EditGoalDialog> {
 class _QuickAddFormDialog extends ConsumerStatefulWidget {
   final QuickAddOut? existing;
   final AppConfigOut? config;
+  final List<QuickAddOut> existingItems;
 
   const _QuickAddFormDialog({
     required this.existing,
     required this.config,
+    required this.existingItems,
   });
 
   @override
@@ -416,7 +448,10 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
             TextField(
               controller: _labelCtrl,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Label (e.g. Tea)'),
+              decoration: const InputDecoration(
+                labelText: 'Clear label (e.g. Tea, Fuel, Lunch)',
+                helperText: 'Use a clear name riders recognize at a glance',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -480,6 +515,19 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
               );
               return;
             }
+            final duplicate = widget.existingItems.any(
+              (other) =>
+                  other.id != widget.existing?.id &&
+                  other.label.trim().toLowerCase() == label.toLowerCase() &&
+                  other.amountPaise == paise &&
+                  other.category == _selectedCat,
+            );
+            if (duplicate) {
+              setState(
+                () => _error = 'This quick add already exists',
+              );
+              return;
+            }
 
             final repo = ref.read(dashboardRepositoryProvider);
             try {
@@ -534,14 +582,14 @@ class _DailyGoalCard extends StatelessWidget {
         child: Row(
           children: [
             SizedBox(
-              width: 68,
-              height: 68,
+              width: 84,
+              height: 84,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   CircularProgressIndicator(
                     value: pct / 100.0,
-                    strokeWidth: 7,
+                    strokeWidth: 8,
                     backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.25),
                     color: dashboard.goalReached
                         ? AppColors.successGreen
@@ -549,7 +597,7 @@ class _DailyGoalCard extends StatelessWidget {
                   ),
                   Text(
                     '${pct.round()}%',
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 14),
+                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
                   ),
                 ],
               ),
@@ -687,7 +735,7 @@ class _NetProfitCard extends StatelessWidget {
                     textAlign: TextAlign.end,
                     style: AppTheme.tabularAmountStyle.copyWith(
                       fontSize: 13,
-                      color: AppColors.primaryRed,
+                      color: AppColors.negativeRed,
                     ),
                   ),
                 ),
@@ -795,8 +843,11 @@ class _TodayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final orders = dashboard.todayIncome.ordersCount;
+    final hoursVal = double.tryParse(dashboard.todayIncome.hoursWorked) ?? 0;
     final emptyToday =
         dashboard.todayIncome.totalPaise == 0 && dashboard.todaySpendPaise == 0;
+    final perOrder = orders > 0 ? dashboard.todayIncome.totalPaise ~/ orders : 0;
 
     return Card(
       child: Padding(
@@ -805,42 +856,69 @@ class _TodayCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              AppStrings.todaySummary,
+              'Today\'s Shift',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 10),
-            if (emptyToday)
+            if (emptyToday && orders == 0 && hoursVal <= 0)
               const Text(AppStrings.todayEmptyNudge)
             else
               Row(
                 children: [
                   _MiniStat(
-                    label: AppStrings.earned,
-                    value: MoneyFormatter.formatInr(
-                      dashboard.todayIncome.totalPaise,
-                      showPlusSign: true,
-                    ),
+                    label: 'Orders',
+                    value: '$orders',
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  _MiniStat(
+                    label: 'Hours',
+                    value: '${hoursVal.toStringAsFixed(hoursVal % 1 == 0 ? 0 : 1)}h',
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                  _MiniStat(
+                    label: 'Per order',
+                    value: orders > 0 ? MoneyFormatter.formatInr(perOrder) : '—',
                     color: AppColors.successGreen,
-                  ),
-                  _MiniStat(
-                    label: AppStrings.spent,
-                    value: '-${MoneyFormatter.formatInr(dashboard.todaySpendPaise)}',
-                    color: AppColors.primaryRed,
-                  ),
-                  _MiniStat(
-                    label: 'Net',
-                    value: MoneyFormatter.formatInr(
-                      dashboard.netProfitPaise,
-                      showPlusSign: true,
-                    ),
-                    color: dashboard.netProfitPaise >= 0
-                        ? AppColors.successGreen
-                        : AppColors.primaryRed,
                   ),
                 ],
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TargetGoalWarningCard extends StatelessWidget {
+  final int neededPerDayPaise;
+  final int dailyGoalPaise;
+
+  const _TargetGoalWarningCard({
+    required this.neededPerDayPaise,
+    required this.dailyGoalPaise,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = dailyGoalPaise > 0
+        ? ((neededPerDayPaise * 100) / dailyGoalPaise).round()
+        : 0;
+    return Card(
+      color: Colors.amber.withValues(alpha: 0.12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Targets need ${MoneyFormatter.formatInr(neededPerDayPaise)}/day ($pct% of your ${MoneyFormatter.formatInr(dailyGoalPaise)} goal)',
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
           ],
         ),
       ),
@@ -878,7 +956,7 @@ class _Last7DaysCard extends StatelessWidget {
                 _MiniStat(
                   label: 'Spend',
                   value: '-${MoneyFormatter.formatInr(summary.spendPaise)}',
-                  color: AppColors.primaryRed,
+                  color: AppColors.negativeRed,
                 ),
                 _MiniStat(
                   label: 'Saved',
@@ -991,7 +1069,14 @@ class _RecentSpendsCard extends StatelessWidget {
               const Text(AppStrings.noSpendsYet)
             else
               ...spends.map((s) {
-                final style = CategoriesHelper.styleFor(s.category, config);
+                final style = CategoriesHelper.styleFor(
+                  s.category,
+                  config,
+                  categoryId: s.categoryId,
+                  overrideName: s.categoryName,
+                  overrideColor: s.categoryColor,
+                  overrideIcon: s.categoryIcon,
+                );
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   minVerticalPadding: 10,
@@ -1003,11 +1088,11 @@ class _RecentSpendsCard extends StatelessWidget {
                     s.note?.isNotEmpty == true ? '${style.name} • ${s.note}' : style.name,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  subtitle: Text(s.entryDate),
+                  subtitle: Text(IstDateHelper.formatFriendlyDate(s.entryDate)),
                   trailing: Text(
                     '-${MoneyFormatter.formatInr(s.amountPaise)}',
                     style: AppTheme.tabularAmountStyle.copyWith(
-                      color: AppColors.primaryRed,
+                      color: AppColors.negativeRed,
                       fontSize: 15,
                     ),
                   ),

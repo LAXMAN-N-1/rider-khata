@@ -17,6 +17,7 @@ import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 import 'package:rider_khata/features/targets/providers/targets_provider.dart';
 
 const _uuid = Uuid();
+const List<int> _spendQuickRupees = [20, 50, 100, 250];
 
 Future<void> showAddEntrySheet(
   BuildContext context, {
@@ -29,10 +30,15 @@ Future<void> showAddEntrySheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (ctx) => AddEntrySheet(
-      initialTab: editingSpend != null ? 1 : initialTab,
-      editingIncome: editingIncome,
-      editingSpend: editingSpend,
+    builder: (ctx) => ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(ctx).height * 0.90,
+      ),
+      child: AddEntrySheet(
+        initialTab: editingSpend != null ? 1 : initialTab,
+        editingIncome: editingIncome,
+        editingSpend: editingSpend,
+      ),
     ),
   );
 }
@@ -54,8 +60,8 @@ class AddEntrySheet extends ConsumerStatefulWidget {
 }
 
 class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
-  static final TextInputFormatter _moneyInputFormatter =
-      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'));
+  static final IndianAmountInputFormatter _indianMoneyFormatter =
+      IndianAmountInputFormatter(maxDigits: 5);
 
   late int _segment;
   late DateTime _selectedDate;
@@ -76,7 +82,14 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   String? _selectedCategory;
 
   bool _submitting = false;
-  String? _errorText;
+  String? _serverError;
+  String? _incomeFieldError;
+  String? _setAsideFieldError;
+  String? _spendFieldError;
+  String? _categoryFieldError;
+
+  final _incomeErrKey = GlobalKey();
+  final _spendErrKey = GlobalKey();
 
   bool get _isEditing => widget.editingIncome != null || widget.editingSpend != null;
 
@@ -90,12 +103,12 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     if (inc != null) {
       _segment = 0;
       _selectedDate = DateTime.tryParse(inc.entryDate) ?? _selectedDate;
-      _ordersAmountCtrl.text = _stripTrailingZero(inc.orderEarningsPaise);
-      _incentiveCtrl.text = _stripTrailingZero(inc.incentivePaise);
-      _tipsCtrl.text = _stripTrailingZero(inc.tipsPaise);
+      _ordersAmountCtrl.text = _wholeGroupedFromPaise(inc.orderEarningsPaise);
+      _incentiveCtrl.text = _wholeGroupedFromPaise(inc.incentivePaise);
+      _tipsCtrl.text = _wholeGroupedFromPaise(inc.tipsPaise);
       if (inc.ordersCount > 0) _ordersCountCtrl.text = '${inc.ordersCount}';
-      final hrs = double.tryParse(inc.hoursWorked) ?? 0;
-      if (hrs > 0) _hoursCtrl.text = inc.hoursWorked;
+      final hrs = (double.tryParse(inc.hoursWorked) ?? 0).round();
+      if (hrs > 0) _hoursCtrl.text = '$hrs';
       _incomeNoteCtrl.text = inc.note ?? '';
     }
 
@@ -103,25 +116,34 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     if (spd != null) {
       _segment = 1;
       _selectedDate = DateTime.tryParse(spd.entryDate) ?? _selectedDate;
-      _spendAmountCtrl.text = _stripTrailingZero(spd.amountPaise);
+      _spendAmountCtrl.text = _wholeGroupedFromPaise(spd.amountPaise);
       _selectedCategory = spd.category;
       _spendNoteCtrl.text = spd.note ?? '';
     }
 
-    _ordersAmountCtrl.addListener(_onAmountChanged);
-    _incentiveCtrl.addListener(_onAmountChanged);
-    _tipsCtrl.addListener(_onAmountChanged);
-    _setAsideAmountCtrl.addListener(_onAmountChanged);
+    _ordersAmountCtrl.addListener(_onFieldChanged);
+    _incentiveCtrl.addListener(_onFieldChanged);
+    _tipsCtrl.addListener(_onFieldChanged);
+    _hoursCtrl.addListener(_onFieldChanged);
+    _setAsideAmountCtrl.addListener(_onFieldChanged);
+    _spendAmountCtrl.addListener(_onFieldChanged);
   }
 
-  String _stripTrailingZero(int paise) {
-    if (paise == 0) return '';
-    if (paise % 100 == 0) return '${paise ~/ 100}';
-    return MoneyFormatter.paiseToApiString(paise);
+  String _wholeGroupedFromPaise(int paise) {
+    if (paise <= 0) return '';
+    final whole = (paise + 50) ~/ 100;
+    return MoneyFormatter.groupIndianDigits('$whole');
   }
 
-  void _onAmountChanged() {
-    if (mounted) setState(() {});
+  void _onFieldChanged() {
+    if (mounted) {
+      setState(() {
+        _incomeFieldError = null;
+        _setAsideFieldError = null;
+        _spendFieldError = null;
+        _serverError = null;
+      });
+    }
   }
 
   @override
@@ -138,10 +160,33 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     super.dispose();
   }
 
-  int get _liveIncomeTotalPaise {
-    return MoneyFormatter.parsePaise(_ordersAmountCtrl.text) +
-        MoneyFormatter.parsePaise(_incentiveCtrl.text) +
-        MoneyFormatter.parsePaise(_tipsCtrl.text);
+  int get _liveIncomeTotalPaise =>
+      MoneyFormatter.parsePaise(_ordersAmountCtrl.text) +
+      MoneyFormatter.parsePaise(_incentiveCtrl.text) +
+      MoneyFormatter.parsePaise(_tipsCtrl.text);
+
+  bool get _isIncomeValid {
+    final hoursVal = int.tryParse(_hoursCtrl.text.trim()) ?? 0;
+    if (_liveIncomeTotalPaise <= 0 && hoursVal <= 0) return false;
+    final maxPaise =
+        ref.read(authProvider).config?.limits.incomeMaxPaise ?? 9999900;
+    if (MoneyFormatter.parsePaise(_ordersAmountCtrl.text) > maxPaise ||
+        MoneyFormatter.parsePaise(_incentiveCtrl.text) > maxPaise ||
+        MoneyFormatter.parsePaise(_tipsCtrl.text) > maxPaise) {
+      return false;
+    }
+    return true;
+  }
+
+  bool get _isSpendValid {
+    final limits = ref.read(authProvider).config?.limits;
+    final minPaise = limits?.spendMinPaise ?? 100;
+    final maxPaise = limits?.spendMaxPaise ?? 9999900;
+    final amountPaise = MoneyFormatter.parsePaise(_spendAmountCtrl.text);
+    return amountPaise >= minPaise &&
+        amountPaise <= maxPaise &&
+        _selectedCategory != null &&
+        _selectedCategory!.isNotEmpty;
   }
 
   Future<void> _pickDate() async {
@@ -157,11 +202,15 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     }
   }
 
-  String _dateLabel() {
-    final todayStr = IstDateHelper.todayIstString();
-    final chosenStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
-    if (chosenStr == todayStr) return 'Today ($chosenStr)';
-    return chosenStr;
+  void _scrollErrorIntoView(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 220),
+        alignment: 0.2,
+      );
+    }
   }
 
   Future<void> _saveIncome() async {
@@ -170,11 +219,11 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     final tipsPaise = MoneyFormatter.parsePaise(_tipsCtrl.text);
     final totalPaise = orderPaise + incentivePaise + tipsPaise;
     final ordersCount = int.tryParse(_ordersCountCtrl.text.trim()) ?? 0;
-    final hoursRaw = _hoursCtrl.text.trim();
-    final hoursVal = double.tryParse(hoursRaw.isEmpty ? '0' : hoursRaw) ?? 0;
+    final hoursInt = int.tryParse(_hoursCtrl.text.trim()) ?? 0;
 
-    if (totalPaise <= 0 && hoursVal <= 0) {
-      setState(() => _errorText = AppStrings.errIncomeZero);
+    if (totalPaise <= 0 && hoursInt <= 0) {
+      setState(() => _incomeFieldError = AppStrings.errIncomeZero);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollErrorIntoView(_incomeErrKey));
       return;
     }
 
@@ -182,8 +231,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         ref.read(authProvider).config?.limits.incomeMaxPaise ?? 9999900;
     if (orderPaise > maxPaise || incentivePaise > maxPaise || tipsPaise > maxPaise) {
       setState(
-        () => _errorText = 'Each field can be at most ${MoneyFormatter.formatInr(maxPaise)}',
+        () => _incomeFieldError =
+            'Each field can be at most ${MoneyFormatter.formatInr(maxPaise)}',
       );
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollErrorIntoView(_incomeErrKey));
       return;
     }
 
@@ -194,8 +245,8 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       setAsideTarget = targets.where((t) => t.id == _selectedTargetId).firstOrNull;
       if (setAsideTarget != null && setAsidePaise > setAsideTarget.remainingPaise) {
         setState(
-          () => _errorText =
-              'Set-aside exceeds remaining balance (${MoneyFormatter.formatInr(setAsideTarget!.remainingPaise)})',
+          () => _setAsideFieldError =
+              'Exceeds remaining balance (${MoneyFormatter.formatInr(setAsideTarget!.remainingPaise)})',
         );
         return;
       }
@@ -203,13 +254,13 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
     setState(() {
       _submitting = true;
-      _errorText = null;
+      _serverError = null;
     });
 
     final repo = ref.read(incomeRepositoryProvider);
     final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
     final note = _incomeNoteCtrl.text.trim().isEmpty ? null : _incomeNoteCtrl.text.trim();
-    final hoursStr = hoursRaw.isEmpty ? '0.00' : hoursRaw;
+    final hoursStr = hoursInt <= 0 ? '0.00' : '$hoursInt.00';
 
     try {
       if (widget.editingIncome != null) {
@@ -265,7 +316,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         );
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _errorText = e.detail);
+      if (mounted) setState(() => _serverError = e.detail);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -279,24 +330,28 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
     if (amountPaise < minPaise || amountPaise > maxPaise) {
       setState(
-        () => _errorText =
+        () => _spendFieldError =
             'Enter ${MoneyFormatter.formatInr(minPaise)} to ${MoneyFormatter.formatInr(maxPaise)}',
       );
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollErrorIntoView(_spendErrKey));
       return;
     }
     if (_selectedCategory == null || _selectedCategory!.isEmpty) {
-      setState(() => _errorText = AppStrings.errSelectCategory);
+      setState(() => _categoryFieldError = AppStrings.errSelectCategory);
       return;
     }
 
     setState(() {
       _submitting = true;
-      _errorText = null;
+      _serverError = null;
     });
 
     final repo = ref.read(spendsRepositoryProvider);
     final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
     final note = _spendNoteCtrl.text.trim().isEmpty ? null : _spendNoteCtrl.text.trim();
+    final matchedCat = CategoriesHelper.effectiveCategories(ref.read(authProvider).config)
+        .where((c) => c.slug == _selectedCategory)
+        .firstOrNull;
 
     try {
       if (widget.editingSpend != null) {
@@ -306,6 +361,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             entryDate: dateStr,
             amountPaise: amountPaise,
             category: _selectedCategory,
+            categoryId: matchedCat != null && !matchedCat.id.startsWith('default-')
+                ? matchedCat.id
+                : null,
             note: note,
           ),
           clientId: widget.editingSpend!.clientId,
@@ -316,6 +374,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             entryDate: dateStr,
             amountPaise: amountPaise,
             category: _selectedCategory!,
+            categoryId: matchedCat != null && !matchedCat.id.startsWith('default-')
+                ? matchedCat.id
+                : null,
             note: note,
             clientId: _uuid.v4(),
           ),
@@ -335,7 +396,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         );
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _errorText = e.detail);
+      if (mounted) setState(() => _serverError = e.detail);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -412,7 +473,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         );
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _errorText = e.detail);
+      if (mounted) setState(() => _serverError = e.detail);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -423,262 +484,332 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     final config = ref.watch(authProvider).config;
     final categories = CategoriesHelper.effectiveCategories(config);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-
-    final title = widget.editingIncome != null
-        ? AppStrings.editIncomeTitle
-        : (widget.editingSpend != null
-            ? AppStrings.editSpendTitle
-            : AppStrings.addEntryTitle);
+    final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
+    final canSave = _segment == 0 ? _isIncomeValid : _isSpendValid;
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        bottom: bottomInset + 16,
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Header: compact Toggle + Date chip (no "Log Entry" heading)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
+                if (_isEditing)
+                  Expanded(
+                    child: Text(
+                      widget.editingIncome != null
+                          ? AppStrings.editIncomeTitle
+                          : AppStrings.editSpendTitle,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment<int>(
+                          value: 0,
+                          label: Text(AppStrings.addIncomeTab),
                         ),
+                        ButtonSegment<int>(
+                          value: 1,
+                          label: Text(AppStrings.addSpendTab),
+                        ),
+                      ],
+                      selected: {_segment},
+                      onSelectionChanged: _submitting
+                          ? null
+                          : (sel) => setState(() {
+                                _segment = sel.first;
+                                _serverError = null;
+                                _incomeFieldError = null;
+                                _spendFieldError = null;
+                                _categoryFieldError = null;
+                              }),
+                    ),
                   ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(Icons.calendar_today_outlined, size: 15),
+                  label: Text(
+                    IstDateHelper.formatFriendlyDate(dateStr),
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: _submitting ? null : _pickDate,
                 ),
                 if (_isEditing)
                   IconButton(
                     tooltip: AppStrings.delete,
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: _submitting ? null : _confirmAndDelete,
-                    icon: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
+                    icon: const Icon(Icons.delete_outline, color: AppColors.negativeRed),
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            if (!_isEditing) ...[
-              SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment<int>(
-                    value: 0,
-                    icon: Icon(Icons.trending_up_outlined),
-                    label: Text(AppStrings.addIncomeTab),
-                  ),
-                  ButtonSegment<int>(
-                    value: 1,
-                    icon: Icon(Icons.receipt_long_outlined),
-                    label: Text(AppStrings.addSpendTab),
-                  ),
-                ],
-                selected: {_segment},
-                onSelectionChanged: _submitting
-                    ? null
-                    : (sel) => setState(() {
-                          _segment = sel.first;
-                          _errorText = null;
-                        }),
-              ),
-              const SizedBox(height: 14),
-            ],
-            OutlinedButton.icon(
-              onPressed: _submitting ? null : _pickDate,
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text('${AppStrings.dateLabel}: ${_dateLabel()}'),
-            ),
-            const SizedBox(height: 12),
-            if (_errorText != null) ...[
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryRed.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.primaryRed),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline, color: AppColors.primaryRed, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _errorText!,
-                        style: const TextStyle(
-                          color: AppColors.primaryRed,
-                          fontWeight: FontWeight.w600,
+          ),
+
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_serverError != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryRed.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.primaryRed),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.error_outline, color: AppColors.primaryRed, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _serverError!,
+                              style: const TextStyle(
+                                color: AppColors.primaryRed,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (_segment == 0) ...[
+                    _MoneyField(
+                      controller: _ordersAmountCtrl,
+                      label: 'Order earnings (${MoneyFormatter.currencySymbol})',
+                      autofocus: !_isEditing,
+                      formatter: _indianMoneyFormatter,
+                      action: TextInputAction.next,
+                      errorText: _incomeFieldError,
+                      errorKey: _incomeErrKey,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MoneyField(
+                            controller: _incentiveCtrl,
+                            label: 'Incentive (${MoneyFormatter.currencySymbol})',
+                            formatter: _indianMoneyFormatter,
+                            action: TextInputAction.next,
+                          ),
                         ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _MoneyField(
+                            controller: _tipsCtrl,
+                            label: 'Tips (${MoneyFormatter.currencySymbol})',
+                            formatter: _indianMoneyFormatter,
+                            action: TextInputAction.done,
+                            onSubmitted: (_) {
+                              if (_isIncomeValid && !_submitting) _saveIncome();
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.successGreen.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Total earned',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            MoneyFormatter.formatInr(_liveIncomeTotalPaise, showPlusSign: true),
+                            style: AppTheme.tabularAmountStyle.copyWith(
+                              color: AppColors.successGreen,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            if (_segment == 0) ...[
-              _MoneyField(
-                controller: _ordersAmountCtrl,
-                label: AppStrings.orderEarningsLabel,
-                autofocus: !_isEditing,
-                formatter: _moneyInputFormatter,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MoneyField(
-                      controller: _incentiveCtrl,
-                      label: AppStrings.incentiveLabel,
-                      formatter: _moneyInputFormatter,
+                    const SizedBox(height: 6),
+                    Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        title: const Text(
+                          'More details',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        subtitle: const Text(
+                          'Orders, hours, note & set aside',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                        children: [
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _ordersCountCtrl,
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.next,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                  decoration: const InputDecoration(
+                                    labelText: AppStrings.ordersCountLabel,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _hoursCtrl,
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.next,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                  decoration: const InputDecoration(
+                                    labelText: AppStrings.hoursWorkedLabel,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _incomeNoteCtrl,
+                            textCapitalization: TextCapitalization.sentences,
+                            textInputAction: TextInputAction.done,
+                            onSubmitted: (_) {
+                              if (_isIncomeValid && !_submitting) _saveIncome();
+                            },
+                            decoration: const InputDecoration(labelText: AppStrings.noteLabel),
+                          ),
+                          if (!_isEditing) _buildSetAsideSection(),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _MoneyField(
-                      controller: _tipsCtrl,
-                      label: AppStrings.tipsLabel,
-                      formatter: _moneyInputFormatter,
+                  ] else ...[
+                    _MoneyField(
+                      controller: _spendAmountCtrl,
+                      label: 'Amount (${MoneyFormatter.currencySymbol})',
+                      autofocus: !_isEditing,
+                      formatter: _indianMoneyFormatter,
+                      largeFont: true,
+                      action: TextInputAction.next,
+                      errorText: _spendFieldError,
+                      errorKey: _spendErrKey,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.successGreen.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'Total earned',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: _spendQuickRupees.map((amt) {
+                        return ActionChip(
+                          label: Text('${MoneyFormatter.currencySymbol}$amt'),
+                          onPressed: _submitting
+                              ? null
+                              : () {
+                                  _spendAmountCtrl.text =
+                                      MoneyFormatter.groupIndianDigits('$amt');
+                                },
+                        );
+                      }).toList(),
                     ),
+                    const SizedBox(height: 10),
                     Text(
-                      MoneyFormatter.formatInr(_liveIncomeTotalPaise, showPlusSign: true),
-                      style: AppTheme.tabularAmountStyle.copyWith(
-                        color: AppColors.successGreen,
-                        fontSize: 18,
+                      AppStrings.categoryLabel,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    if (_categoryFieldError != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _categoryFieldError!,
+                        style: const TextStyle(color: AppColors.primaryRed, fontSize: 12.5),
                       ),
+                    ],
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ...categories.map((cat) {
+                          final selected = _selectedCategory == cat.slug;
+                          final color = CategoriesHelper.parseHexColor(cat.color);
+                          return ChoiceChip(
+                            selected: selected,
+                            onSelected: _submitting
+                                ? null
+                                : (_) => setState(() {
+                                      _selectedCategory = cat.slug;
+                                      _categoryFieldError = null;
+                                    }),
+                            avatar: Icon(
+                              CategoriesHelper.iconForName(cat.icon),
+                              size: 18,
+                              color: selected ? Colors.white : color,
+                            ),
+                            label: Text(cat.name),
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            selectedColor: color,
+                            labelStyle: TextStyle(
+                              color: selected ? Colors.white : null,
+                              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                            ),
+                          );
+                        }),
+                        ActionChip(
+                          avatar: const Icon(Icons.add, size: 18),
+                          label: const Text('+ Custom'),
+                          onPressed: _submitting ? null : _createCustomCategory,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _spendNoteCtrl,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) {
+                        if (_isSpendValid && !_submitting) _saveSpend();
+                      },
+                      decoration: const InputDecoration(labelText: AppStrings.noteLabel),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ordersCountCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: AppStrings.ordersCountLabel,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _hoursCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: [_moneyInputFormatter],
-                      decoration: const InputDecoration(
-                        labelText: AppStrings.hoursWorkedLabel,
-                      ),
-                    ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _incomeNoteCtrl,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: AppStrings.noteLabel),
-              ),
-              if (!_isEditing) _buildSetAsideSection(),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _submitting ? null : _saveIncome,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                      )
-                    : const Text(AppStrings.save),
-              ),
-            ] else ...[
-              _MoneyField(
-                controller: _spendAmountCtrl,
-                label: AppStrings.spendAmountLabel,
-                autofocus: !_isEditing,
-                formatter: _moneyInputFormatter,
-                largeFont: true,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                AppStrings.categoryLabel,
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ...categories.map((cat) {
-                    final selected = _selectedCategory == cat.slug;
-                    final color = CategoriesHelper.parseHexColor(cat.color);
-                    return ChoiceChip(
-                      selected: selected,
-                      onSelected: _submitting
-                          ? null
-                          : (_) => setState(() => _selectedCategory = cat.slug),
-                      avatar: Icon(
-                        CategoriesHelper.iconForName(cat.icon),
-                        size: 18,
-                        color: selected ? Colors.white : color,
-                      ),
-                      label: Text(cat.name),
-                      materialTapTargetSize: MaterialTapTargetSize.padded,
-                      selectedColor: AppColors.primaryRed,
-                      labelStyle: TextStyle(
-                        color: selected ? Colors.white : null,
-                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                    );
-                  }),
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: const Text('+ Custom'),
-                    onPressed: _submitting ? null : _createCustomCategory,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _spendNoteCtrl,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(labelText: AppStrings.noteLabel),
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _submitting ? null : _saveSpend,
-                child: _submitting
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                      )
-                    : const Text(AppStrings.save),
-              ),
-            ],
-          ],
-        ),
+            ),
+          ),
+
+          // Pinned Save button outside scroll view directly above the keyboard
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: (_submitting || !canSave)
+                  ? null
+                  : (_segment == 0 ? _saveIncome : _saveSpend),
+              child: _submitting
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    )
+                  : const Text(AppStrings.save),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -686,7 +817,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   Future<void> _createCustomCategory() async {
     final slug = await showCreateCustomCategoryDialog(context);
     if (slug != null && mounted) {
-      setState(() => _selectedCategory = slug);
+      setState(() {
+        _selectedCategory = slug;
+        _categoryFieldError = null;
+      });
     }
   }
 
@@ -706,6 +840,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     final isToday = IstDateHelper.formatYyyyMmDd(_selectedDate) == IstDateHelper.todayIstString();
     final netEstimate = isToday ? (dashNet + _liveIncomeTotalPaise) : _liveIncomeTotalPaise;
     final exceedsNet = validSelection != null && setAsidePaise > 0 && setAsidePaise > netEstimate;
+
+    final tenPercentWhole = ((_liveIncomeTotalPaise * 0.10) / 100).round();
+    final fullNetWhole = (netEstimate / 100).round();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -746,7 +883,27 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           _MoneyField(
             controller: _setAsideAmountCtrl,
             label: 'Set aside amount (${MoneyFormatter.currencySymbol})',
-            formatter: _moneyInputFormatter,
+            formatter: _indianMoneyFormatter,
+            action: TextInputAction.done,
+            errorText: _setAsideFieldError,
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (tenPercentWhole > 0)
+                ActionChip(
+                  label: Text('10% (${MoneyFormatter.formatInr(tenPercentWhole * 100)})'),
+                  onPressed: () => _setAsideAmountCtrl.text =
+                      MoneyFormatter.groupIndianDigits('$tenPercentWhole'),
+                ),
+              if (fullNetWhole > 0)
+                ActionChip(
+                  label: Text('Full net (${MoneyFormatter.formatInr(fullNetWhole * 100)})'),
+                  onPressed: () => _setAsideAmountCtrl.text =
+                      MoneyFormatter.groupIndianDigits('$fullNetWhole'),
+                ),
+            ],
           ),
         ],
         if (exceedsNet) ...[
@@ -783,6 +940,10 @@ class _MoneyField extends StatelessWidget {
   final TextInputFormatter formatter;
   final bool autofocus;
   final bool largeFont;
+  final TextInputAction action;
+  final ValueChanged<String>? onSubmitted;
+  final String? errorText;
+  final Key? errorKey;
 
   const _MoneyField({
     required this.controller,
@@ -790,14 +951,21 @@ class _MoneyField extends StatelessWidget {
     required this.formatter,
     this.autofocus = false,
     this.largeFont = false,
+    this.action = TextInputAction.next,
+    this.onSubmitted,
+    this.errorText,
+    this.errorKey,
   });
 
   @override
   Widget build(BuildContext context) {
     return TextField(
+      key: errorKey,
       controller: controller,
       autofocus: autofocus,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      keyboardType: TextInputType.number,
+      textInputAction: action,
+      onSubmitted: onSubmitted,
       inputFormatters: [formatter],
       style: largeFont
           ? AppTheme.tabularAmountStyle.copyWith(fontSize: 22)
@@ -805,6 +973,7 @@ class _MoneyField extends StatelessWidget {
       decoration: InputDecoration(
         labelText: label,
         prefixText: '${MoneyFormatter.currencySymbol} ',
+        errorText: errorText,
       ),
     );
   }

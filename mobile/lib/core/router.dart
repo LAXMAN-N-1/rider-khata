@@ -8,6 +8,7 @@ import 'package:rider_khata/features/auth/ui/register_screen.dart';
 import 'package:rider_khata/features/auth/ui/splash_screen.dart';
 import 'package:rider_khata/features/home/ui/app_shell.dart';
 import 'package:rider_khata/features/profile/ui/battery_guide_screen.dart';
+import 'package:rider_khata/features/profile/ui/manage_categories_screen.dart';
 
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
@@ -61,6 +62,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/battery-guide',
         builder: (context, state) => const BatteryGuideScreen(),
+      ),
+      GoRoute(
+        path: '/manage-categories',
+        builder: (context, state) => const ManageCategoriesScreen(),
       ),
     ],
   );

@@ -117,6 +117,12 @@ def _dart_type_and_parser(
                 f"(json['{prop_name}'] as List<dynamic>).map((e) => {item_cls}.fromJson(e as Map<String, dynamic>)).toList()"
             )
             to_expr = f"{camel}.map((e) => e.toJson()).toList()"
+        elif items.get("type") == "string":
+            dart_type = f"List<String>{q}"
+            list_expr = (
+                f"(json['{prop_name}'] as List<dynamic>).map((e) => e.toString()).toList()"
+            )
+            to_expr = camel
         else:
             dart_type = f"List<dynamic>{q}"
             list_expr = f"(json['{prop_name}'] as List<dynamic>)"
@@ -174,6 +180,7 @@ def generate() -> None:
         "  ApiPaths._();",
         "",
         "  static const String health = '/health';",
+        "  static const String healthDb = '/health/db';",
         "  static const String authRegister = '/api/v1/auth/register';",
         "  static const String authLogin = '/api/v1/auth/login';",
         "  static const String authLogoutAll = '/api/v1/auth/logout-all';",

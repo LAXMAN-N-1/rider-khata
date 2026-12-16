@@ -19,13 +19,19 @@ class Settings(BaseSettings):
     api_v1_prefix: str = "/api/v1"
 
     database_url: str = Field(..., description="SQLAlchemy PostgreSQL connection string")
+    direct_database_url: str = Field(
+        default="",
+        description="Optional unpooled PostgreSQL connection string for Alembic/pg_dump",
+    )
     jwt_secret: str = Field(..., min_length=16, description="HS256 signing secret")
 
-    @field_validator("database_url")
+    @field_validator("database_url", "direct_database_url")
     @classmethod
     def normalize_database_url(cls, value: str) -> str:
         """Ensure PostgreSQL URLs use the psycopg (v3) SQLAlchemy driver."""
         url = value.strip()
+        if not url:
+            return ""
         if url.startswith("postgres://"):
             return "postgresql+psycopg://" + url[len("postgres://") :]
         if url.startswith("postgresql://"):

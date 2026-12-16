@@ -14,7 +14,7 @@ from app.models.target import TargetContribution
 from app.models.user import User
 from app.schemas.common import round_money
 from app.schemas.dashboard import DashboardTodayOut, Last7DaysSummary, TodayIncomeSummary
-from app.schemas.spend import SpendOut
+from app.services.categories import build_category_lookup, spend_to_out
 from app.services.targets import get_top_dashboard_targets
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -122,6 +122,7 @@ def get_dashboard_today(
         .limit(5)
     ).all()
 
+    by_id, by_slug = build_category_lookup(db, current_user.id)
     return DashboardTodayOut(
         date=ref_date,
         today_income=TodayIncomeSummary(
@@ -146,5 +147,5 @@ def get_dashboard_today(
             saved=round_money(Decimal(rolling_saved_raw or 0)),
         ),
         top_targets=top_targets,
-        recent_spends=[SpendOut.model_validate(row) for row in recent_spend_rows],
+        recent_spends=[spend_to_out(row, by_id, by_slug) for row in recent_spend_rows],
     )

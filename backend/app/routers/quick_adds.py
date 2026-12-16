@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
@@ -11,10 +12,37 @@ from app.core.errors import AppError
 from app.models.quick_add import QuickAdd
 from app.models.user import User
 from app.schemas.quick_add import QuickAddCreate, QuickAddOut, QuickAddUpdate
-from app.services.categories import validate_spend_category
+from app.services.categories import resolve_spend_category
 from app.services.crud import get_owned_or_404, soft_delete_owned
 
 router = APIRouter(prefix="/quick-adds", tags=["quick-adds"])
+
+
+def _ensure_no_duplicate_quick_add(
+    db: Session,
+    user_id: UUID,
+    label: str,
+    amount: Decimal,
+    category: str,
+    *,
+    exclude_id: UUID | None = None,
+) -> None:
+    filters = [
+        QuickAdd.user_id == user_id,
+        QuickAdd.deleted_at.is_(None),
+        func.lower(func.trim(QuickAdd.label)) == label.strip().lower(),
+        QuickAdd.amount == amount,
+        QuickAdd.category == category,
+    ]
+    if exclude_id is not None:
+        filters.append(QuickAdd.id != exclude_id)
+    dup = db.scalar(select(QuickAdd).where(*filters))
+    if dup is not None:
+        raise AppError(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A quick add with this label, amount, and category already exists",
+            code="duplicate_quick_add",
+        )
 
 
 @router.get("", response_model=list[QuickAddOut])
@@ -37,7 +65,7 @@ def create_quick_add(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> QuickAddOut:
-    """Create a custom quick-add chip (maximum 8 active per user)."""
+    """Create a custom quick-add chip (maximum 8 active, blocking exact duplicates)."""
     count = (
         db.scalar(
             select(func.count())
@@ -53,13 +81,20 @@ def create_quick_add(
             code="quick_add_limit_reached",
         )
 
-    category_slug = validate_spend_category(db, payload.category, current_user.id)
+    cat = resolve_spend_category(
+        db,
+        current_user.id,
+        slug=payload.category,
+        category_id=payload.category_id,
+    )
+    _ensure_no_duplicate_quick_add(db, current_user.id, payload.label, payload.amount, cat.slug)
 
     item = QuickAdd(
         user_id=current_user.id,
         label=payload.label,
         amount=payload.amount,
-        category=category_slug,
+        category=cat.slug,
+        category_id=cat.id if cat.user_id is not None else None,
         sort_order=payload.sort_order,
     )
     db.add(item)
@@ -78,8 +113,29 @@ def update_quick_add(
     """Update a quick-add chip owned by the authenticated user."""
     item = get_owned_or_404(db, QuickAdd, quick_add_id, current_user.id, "Quick add")
     updates = payload.model_dump(exclude_unset=True)
-    if "category" in updates and updates["category"] is not None:
-        updates["category"] = validate_spend_category(db, updates["category"], current_user.id)
+    if ("category" in updates and updates["category"] is not None) or (
+        "category_id" in updates and updates["category_id"] is not None
+    ):
+        cat = resolve_spend_category(
+            db,
+            current_user.id,
+            slug=updates.get("category"),
+            category_id=updates.get("category_id"),
+        )
+        updates["category"] = cat.slug
+        updates["category_id"] = cat.id if cat.user_id is not None else None
+
+    new_label = updates.get("label", item.label)
+    new_amount = updates.get("amount", item.amount)
+    new_category = updates.get("category", item.category)
+    _ensure_no_duplicate_quick_add(
+        db,
+        current_user.id,
+        new_label,
+        new_amount,
+        new_category,
+        exclude_id=item.id,
+    )
 
     for field, value in updates.items():
         setattr(item, field, value)

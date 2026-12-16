@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,6 +10,7 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
+import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
 
 enum AuthStatus {
@@ -87,6 +89,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
   ServerUrlNotifier(this._prefs) : super(AppEnv.apiBaseUrl);
 
   Future<void> loadSavedUrl() async {
+    if (kReleaseMode) return;
     final saved = await _prefs.readServerUrl();
     if (saved != null && saved.isNotEmpty) {
       state = saved;
@@ -94,6 +97,7 @@ class ServerUrlNotifier extends StateNotifier<String> {
   }
 
   Future<void> setServerUrl(String? url) async {
+    if (kReleaseMode) return;
     await _prefs.writeServerUrl(url);
     final cleaned = url?.trim() ?? '';
     state = cleaned.isEmpty ? AppEnv.apiBaseUrl : cleaned.replaceAll(RegExp(r'/+$'), '');
@@ -157,7 +161,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         _db = db,
         _loadServerUrl = loadServerUrl,
         super(const AuthState.loading()) {
-    _unauthSub = unauthorizedStream.listen((_) => markUnauthenticated());
+    _unauthSub = unauthorizedStream.listen(
+      (_) => markUnauthenticated(reason: AppStrings.errSessionEnded),
+    );
   }
 
   final Future<void> Function()? _loadServerUrl;
@@ -317,12 +323,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
   }
 
-  void markUnauthenticated() {
-    if (state.status != AuthStatus.unauthenticated) {
+  void markUnauthenticated({String? reason}) {
+    if (state.status != AuthStatus.unauthenticated || reason != null) {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         clearUser: true,
-        clearError: true,
+        bootstrapError: reason,
+        clearError: reason == null,
       );
     }
   }

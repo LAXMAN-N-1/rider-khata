@@ -1,4 +1,5 @@
 import calendar
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -6,7 +7,8 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.constants import today_ist
+from app.core.constants import MIN_DAYS_FOR_BEST_WEEKDAY_INSIGHT, today_ist
+from app.models.category import SpendCategoryModel
 from app.models.income import IncomeEntry
 from app.models.spend import SpendEntry
 from app.models.target import TargetContribution
@@ -28,6 +30,7 @@ from app.schemas.report import (
     SpendCategoryBreakdownItem,
     TopSpendCategoryOut,
 )
+from app.services.categories import build_category_lookup
 
 _WEEKDAY_NAMES = (
     "Monday",
@@ -40,11 +43,32 @@ _WEEKDAY_NAMES = (
 )
 
 
+@dataclass
+class _CategoryAggregate:
+    key: str
+    slug: str
+    category_id: UUID | None
+    name: str
+    color: str
+    icon: str
+    system_key: str | None
+    amount: Decimal
+
+
 def resolve_period_bounds(
     period: ReportPeriod,
     ref_date: date,
+    *,
+    custom_from: date | None = None,
+    custom_to: date | None = None,
 ) -> tuple[date, date, date, date]:
-    """Return (from_date, to_date, prev_from_date, prev_to_date) for calendar week or month."""
+    """Return (from_date, to_date, prev_from_date, prev_to_date) for period or custom range."""
+    if custom_from is not None and custom_to is not None:
+        span_days = (custom_to - custom_from).days
+        prev_to = custom_from - timedelta(days=1)
+        prev_from = prev_to - timedelta(days=span_days)
+        return custom_from, custom_to, prev_from, prev_to
+
     if period == "week":
         from_date = ref_date - timedelta(days=ref_date.weekday())
         to_date = from_date + timedelta(days=6)
@@ -122,14 +146,47 @@ def _spend_total_for_range(
     return round_money(Decimal(raw or 0))
 
 
+def _resolve_cat_meta(
+    cat_id: UUID | None,
+    cat_slug: str,
+    by_id: dict[UUID, SpendCategoryModel],
+    by_slug: dict[str, SpendCategoryModel],
+) -> tuple[str, str, UUID | None, str, str, str, str | None]:
+    cat = by_id.get(cat_id) if cat_id is not None else None
+    if cat is None:
+        cat = by_slug.get(cat_slug)
+    if cat is not None:
+        return (
+            str(cat.id),
+            cat.slug,
+            cat.id,
+            cat.name,
+            cat.color,
+            cat.icon,
+            cat.system_key,
+        )
+    return (
+        cat_slug,
+        cat_slug,
+        None,
+        cat_slug.replace("_", " ").title(),
+        "#6B7280",
+        "category",
+        cat_slug if cat_slug == "petrol" else None,
+    )
+
+
 def _spend_by_category(
     db: Session,
     user_id: UUID,
     from_date: date,
     to_date: date,
-) -> dict[str, Decimal]:
+    by_id: dict[UUID, SpendCategoryModel],
+    by_slug: dict[str, SpendCategoryModel],
+) -> dict[str, _CategoryAggregate]:
     rows = db.execute(
         select(
+            SpendEntry.category_id,
             SpendEntry.category,
             func.coalesce(func.sum(SpendEntry.amount), 0),
         )
@@ -139,17 +196,52 @@ def _spend_by_category(
             SpendEntry.entry_date >= from_date,
             SpendEntry.entry_date <= to_date,
         )
-        .group_by(SpendEntry.category)
+        .group_by(SpendEntry.category_id, SpendEntry.category)
     ).all()
-    return {str(cat): round_money(Decimal(amt)) for cat, amt in rows}
+
+    agg: dict[str, _CategoryAggregate] = {}
+    for cat_id, slug, amt in rows:
+        key, resolved_slug, resolved_id, name, color, icon, sys_key = _resolve_cat_meta(
+            cat_id,
+            str(slug),
+            by_id,
+            by_slug,
+        )
+        amt_dec = round_money(Decimal(amt))
+        if key in agg:
+            agg[key].amount = round_money(agg[key].amount + amt_dec)
+        else:
+            agg[key] = _CategoryAggregate(
+                key=key,
+                slug=resolved_slug,
+                category_id=resolved_id,
+                name=name,
+                color=color,
+                icon=icon,
+                system_key=sys_key,
+                amount=amt_dec,
+            )
+    return agg
 
 
 def _compute_best_weekday_8w(
     db: Session,
     user_id: UUID,
     ref_date: date,
-) -> BestWeekdayOut | None:
-    """Compute weekday with highest average daily income over the last 8 weeks (56 days)."""
+) -> tuple[BestWeekdayOut | None, bool]:
+    """Return (best_weekday_over_last_8w, has_enough_history_for_insight)."""
+    earliest_date = db.scalar(
+        select(func.min(IncomeEntry.entry_date)).where(
+            IncomeEntry.user_id == user_id,
+            IncomeEntry.deleted_at.is_(None),
+            IncomeEntry.entry_date <= ref_date,
+        )
+    )
+    has_three_weeks = (
+        earliest_date is not None
+        and (ref_date - earliest_date).days >= (MIN_DAYS_FOR_BEST_WEEKDAY_INSIGHT - 1)
+    )
+
     window_start = ref_date - timedelta(days=55)
     daily_rows = db.execute(
         select(
@@ -169,7 +261,7 @@ def _compute_best_weekday_8w(
     ).all()
 
     if not daily_rows:
-        return None
+        return None, False
 
     totals_by_wd: dict[int, list[Decimal]] = {}
     for entry_date, day_total in daily_rows:
@@ -186,11 +278,14 @@ def _compute_best_weekday_8w(
             best_wd = wd
             best_days = len(values)
 
-    return BestWeekdayOut(
-        weekday=best_wd,
-        weekday_name=_WEEKDAY_NAMES[best_wd],
-        average_income=best_avg,
-        days_logged=best_days,
+    return (
+        BestWeekdayOut(
+            weekday=best_wd,
+            weekday_name=_WEEKDAY_NAMES[best_wd],
+            average_income=best_avg,
+            days_logged=best_days,
+        ),
+        has_three_weeks,
     )
 
 
@@ -218,8 +313,16 @@ def build_report_summary(
     user: User,
     period: ReportPeriod,
     ref_date: date,
+    *,
+    custom_from: date | None = None,
+    custom_to: date | None = None,
 ) -> ReportSummaryOut:
-    from_date, to_date, prev_from, prev_to = resolve_period_bounds(period, ref_date)
+    from_date, to_date, prev_from, prev_to = resolve_period_bounds(
+        period,
+        ref_date,
+        custom_from=custom_from,
+        custom_to=custom_to,
+    )
     income_split, orders_count, hours_worked = _income_totals_for_range(
         db,
         user.id,
@@ -275,15 +378,22 @@ def build_report_summary(
         else None
     )
 
-    cat_map = _spend_by_category(db, user.id, from_date, to_date)
-    prev_cat_map = _spend_by_category(db, user.id, prev_from, prev_to)
+    by_id, by_slug = build_category_lookup(db, user.id)
+    cat_map = _spend_by_category(db, user.id, from_date, to_date, by_id, by_slug)
+    prev_cat_map = _spend_by_category(db, user.id, prev_from, prev_to, by_id, by_slug)
+
+    top_agg: _CategoryAggregate | None = None
     top_spend_category: TopSpendCategoryOut | None = None
     if cat_map and spend_total > Decimal("0.00"):
-        top_cat, top_amt = max(cat_map.items(), key=lambda item: item[1])
+        top_agg = max(cat_map.values(), key=lambda item: item.amount)
         top_spend_category = TopSpendCategoryOut(
-            category=top_cat,
-            amount=top_amt,
-            percent=round_money((top_amt / spend_total) * Decimal("100")),
+            category=top_agg.slug,
+            category_id=top_agg.category_id,
+            category_name=top_agg.name,
+            color=top_agg.color,
+            icon=top_agg.icon,
+            amount=top_agg.amount,
+            percent=round_money((top_agg.amount / spend_total) * Decimal("100")),
         )
 
     prev_income, _, _ = _income_totals_for_range(db, user.id, prev_from, prev_to)
@@ -291,23 +401,24 @@ def build_report_summary(
     prev_net = round_money(prev_income.total - prev_spend)
 
     insights: list[SmartInsightOut] = []
-    if top_spend_category is not None:
-        prev_cat_amt = prev_cat_map.get(top_spend_category.category, Decimal("0.00"))
-        cat_pct = _pct_change(top_spend_category.amount, prev_cat_amt)
+    # Highlight fuel/top category trend using stable system_key or renamed category label
+    if top_agg is not None:
+        prev_cat = prev_cat_map.get(top_agg.key)
+        prev_cat_amt = prev_cat.amount if prev_cat is not None else Decimal("0.00")
+        cat_pct = _pct_change(top_agg.amount, prev_cat_amt)
         if cat_pct is not None and abs(cat_pct) >= Decimal("5.00"):
-            label = top_spend_category.category.replace("_", " ").title()
             direction = "up" if cat_pct > 0 else "down"
             unit = "week" if period == "week" else "month"
             insights.append(
                 SmartInsightOut(
                     code="category_trend",
-                    title=f"{label} is {direction} {abs(cat_pct):.0f}% vs last {unit}",
+                    title=f"{top_agg.name} is {direction} {abs(cat_pct):.0f}% vs last {unit}",
                     tone="warning" if cat_pct > 0 else "positive",
                 )
             )
 
-    best_wd = _compute_best_weekday_8w(db, user.id, ref_date)
-    if best_wd is not None:
+    best_wd, has_three_weeks = _compute_best_weekday_8w(db, user.id, ref_date)
+    if best_wd is not None and has_three_weeks:
         insights.append(
             SmartInsightOut(
                 code="best_weekday",
@@ -316,7 +427,7 @@ def build_report_summary(
             )
         )
 
-    if period == "month" and income_split.total > Decimal("0.00") and from_date <= ref_date <= to_date:
+    if period == "month" and custom_from is None and income_split.total > Decimal("0.00") and from_date <= ref_date <= to_date:
         days_elapsed = (ref_date - from_date).days + 1
         days_in_month = (to_date - from_date).days + 1
         projected = round_money((income_split.total / Decimal(days_elapsed)) * Decimal(days_in_month))
@@ -371,8 +482,16 @@ def build_income_analysis(
     user_id: UUID,
     period: ReportPeriod,
     ref_date: date,
+    *,
+    custom_from: date | None = None,
+    custom_to: date | None = None,
 ) -> IncomeAnalysisOut:
-    from_date, to_date, prev_from, prev_to = resolve_period_bounds(period, ref_date)
+    from_date, to_date, prev_from, prev_to = resolve_period_bounds(
+        period,
+        ref_date,
+        custom_from=custom_from,
+        custom_to=custom_to,
+    )
     income_split, orders_count, hours_worked = _income_totals_for_range(
         db,
         user_id,
@@ -446,6 +565,8 @@ def build_income_analysis(
             tips=Decimal("0.00"),
         )
 
+    best_wd, _ = _compute_best_weekday_8w(db, user_id, ref_date)
+
     return IncomeAnalysisOut(
         period=period,
         from_date=from_date,
@@ -453,7 +574,7 @@ def build_income_analysis(
         total_income=income_split.total,
         daily_series=series,
         split_percentages=split_pct,
-        best_weekday=_compute_best_weekday_8w(db, user_id, ref_date),
+        best_weekday=best_wd,
         per_order=round_money(income_split.total / Decimal(orders_count)) if orders_count > 0 else None,
         per_hour=(
             round_money(income_split.total / hours_worked)
@@ -470,23 +591,37 @@ def build_spend_analysis(
     user_id: UUID,
     period: ReportPeriod,
     ref_date: date,
+    *,
+    custom_from: date | None = None,
+    custom_to: date | None = None,
 ) -> SpendAnalysisOut:
-    from_date, to_date, prev_from, prev_to = resolve_period_bounds(period, ref_date)
+    from_date, to_date, prev_from, prev_to = resolve_period_bounds(
+        period,
+        ref_date,
+        custom_from=custom_from,
+        custom_to=custom_to,
+    )
     total = _spend_total_for_range(db, user_id, from_date, to_date)
     prev_total = _spend_total_for_range(db, user_id, prev_from, prev_to)
-    cat_map = _spend_by_category(db, user_id, from_date, to_date)
+
+    by_id, by_slug = build_category_lookup(db, user_id)
+    cat_map = _spend_by_category(db, user_id, from_date, to_date, by_id, by_slug)
 
     categories = [
         SpendCategoryBreakdownItem(
-            category=cat,
-            amount=amt,
+            category=item.slug,
+            category_id=item.category_id,
+            category_name=item.name,
+            color=item.color,
+            icon=item.icon,
+            amount=item.amount,
             percent=(
-                round_money((amt / total) * Decimal("100"))
+                round_money((item.amount / total) * Decimal("100"))
                 if total > Decimal("0.00")
                 else Decimal("0.00")
             ),
         )
-        for cat, amt in sorted(cat_map.items(), key=lambda item: item[1], reverse=True)
+        for item in sorted(cat_map.values(), key=lambda x: x.amount, reverse=True)
     ]
 
     daily_rows = db.execute(

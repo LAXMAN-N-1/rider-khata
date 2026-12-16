@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,11 +11,11 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
-import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
+import 'package:rider_khata/features/reports/ui/export_report_sheet.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -37,9 +38,10 @@ class ProfileScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
           children: [
-            if (user != null)
+            if (user != null) ...[
+              _SectionHeading('Account'),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -65,7 +67,7 @@ class ProfileScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Text('Phone: ${user.phone} (read-only)'),
+                      Text('Mobile: +91 ${user.phone} (read-only)'),
                       const SizedBox(height: 4),
                       Text('Zomato ID: ${user.zomatoId}'),
                       const SizedBox(height: 8),
@@ -80,7 +82,9 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 16),
+            ],
+            _SectionHeading('Report & Export'),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -91,7 +95,7 @@ class ProfileScreen extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            'Report',
+                            'Summary',
                             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -125,49 +129,57 @@ class ProfileScreen extends ConsumerWidget {
                         config: auth.config,
                       ),
                     ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => showExportReportSheet(context),
+                      icon: const Icon(Icons.picture_as_pdf_outlined),
+                      label: const Text('Export report (PDF / CSV)'),
+                    ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            if (user != null)
+            const SizedBox(height: 16),
+            if (user != null) ...[
+              _SectionHeading('Reminder'),
               Card(
                 child: Column(
                   children: [
-                    SwitchListTile(
-                      secondary: const Icon(Icons.notifications_active_outlined),
-                      title: const Text('Daily reminder'),
-                      subtitle: Text('Reminder time: ${_formatTime(user.reminderTime)}'),
-                      value: user.reminderEnabled,
-                      onChanged: (enabled) async {
-                        if (enabled) {
-                          final ok = await ref
-                              .read(notificationServiceProvider)
-                              .requestPermissionWithRationale(context);
-                          if (!ok) return;
-                        }
-                        await ref.read(authProvider.notifier).updateMe(
-                              UpdateMeRequest(reminderEnabled: enabled),
-                            );
-                        final loggedToday = (ref
-                                    .read(dashboardTodayProvider)
-                                    .valueOrNull
-                                    ?.todayIncome
-                                    .totalPaise ??
-                                0) >
-                            0;
-                        await ref.read(notificationServiceProvider).syncDailyReminder(
-                              enabled: enabled,
-                              reminderTime: user.reminderTime,
-                              incomeLoggedToday: loggedToday,
-                            );
-                      },
-                    ),
                     ListTile(
-                      leading: const Icon(Icons.schedule_outlined),
-                      title: const Text('Reminder time'),
-                      trailing: Text(_formatTime(user.reminderTime)),
+                      leading: const Icon(Icons.notifications_active_outlined),
+                      title: const Text('Daily reminder'),
+                      subtitle: Text(
+                        user.reminderEnabled
+                            ? 'Scheduled at ${IstDateHelper.format12Hour(user.reminderTime)} — tap to change time'
+                            : 'Off',
+                      ),
                       onTap: () => _pickReminderTime(context, ref, user),
+                      trailing: Switch(
+                        value: user.reminderEnabled,
+                        onChanged: (enabled) async {
+                          if (enabled) {
+                            final ok = await ref
+                                .read(notificationServiceProvider)
+                                .requestPermissionWithRationale(context);
+                            if (!ok) return;
+                          }
+                          await ref.read(authProvider.notifier).updateMe(
+                                UpdateMeRequest(reminderEnabled: enabled),
+                              );
+                          final loggedToday = (ref
+                                      .read(dashboardTodayProvider)
+                                      .valueOrNull
+                                      ?.todayIncome
+                                      .totalPaise ??
+                                  0) >
+                              0;
+                          await ref.read(notificationServiceProvider).syncDailyReminder(
+                                enabled: enabled,
+                                reminderTime: user.reminderTime,
+                                incomeLoggedToday: loggedToday,
+                              );
+                        },
+                      ),
                     ),
                     const Divider(height: 1),
                     ListTile(
@@ -177,16 +189,25 @@ class ProfileScreen extends ConsumerWidget {
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/battery-guide'),
                     ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(Icons.category_outlined),
-                      title: const Text('Spend categories'),
-                      subtitle: Text(
-                        '${CategoriesHelper.effectiveCategories(auth.config).length} active categories',
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showManageCategoriesSheet(context, ref),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            _SectionHeading('Preferences'),
+            Card(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.category_outlined),
+                    title: const Text('Spend categories'),
+                    subtitle: Text(
+                      '${CategoriesHelper.effectiveCategories(auth.config).length} active categories',
                     ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/manage-categories'),
+                  ),
+                  if (!kReleaseMode) ...[
                     const Divider(height: 1),
                     ListTile(
                       leading: const Icon(Icons.dns_outlined),
@@ -201,49 +222,40 @@ class ProfileScreen extends ConsumerWidget {
                       },
                     ),
                   ],
-                ),
-              ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStrings.themeLabel,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 10),
-                    SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                        ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                        ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          AppStrings.themeLabel,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        const SizedBox(height: 10),
+                        SegmentedButton<ThemeMode>(
+                          segments: const [
+                            ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                          ],
+                          selected: {themeMode},
+                          onSelectionChanged: (sel) =>
+                              ref.read(themeModeProvider.notifier).setThemeMode(sel.first),
+                        ),
                       ],
-                      selected: {themeMode},
-                      onSelectionChanged: (sel) =>
-                          ref.read(themeModeProvider.notifier).setThemeMode(sel.first),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
+            _SectionHeading('Account & Danger Zone', color: AppColors.negativeRed),
             Card(
               child: Column(
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.download_outlined),
-                    title: const Text('Export report (v2)'),
-                    subtitle: const Text('PDF & Excel export coming in v2'),
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Export report is planned for v2')),
-                    ),
-                  ),
-                  const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.password_outlined),
                     title: const Text('Change password'),
@@ -263,26 +275,26 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Icon(Icons.delete_forever_outlined, color: AppColors.primaryRed),
+                    leading: const Icon(Icons.delete_forever_outlined, color: AppColors.negativeRed),
                     title: const Text(
                       'Delete account',
-                      style: TextStyle(color: AppColors.primaryRed),
+                      style: TextStyle(color: AppColors.negativeRed),
                     ),
                     onTap: () => _showDeleteAccountDialog(context),
                   ),
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            Text(
+              '${AppStrings.appName} v${AppEnv.appVersion}',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
     );
-  }
-
-  String _formatTime(String rawTime) {
-    final parts = rawTime.split(':');
-    if (parts.length < 2) return rawTime;
-    return '${parts[0]}:${parts[1]}';
   }
 
   Future<void> _pickReminderTime(
@@ -343,92 +355,25 @@ class ProfileScreen extends ConsumerWidget {
       builder: (_) => const _DeleteAccountDialog(),
     );
   }
-
-  Future<void> _showManageCategoriesSheet(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => const _ManageCategoriesSheet(),
-    );
-  }
 }
 
-class _ManageCategoriesSheet extends ConsumerWidget {
-  const _ManageCategoriesSheet();
+class _SectionHeading extends StatelessWidget {
+  final String title;
+  final Color? color;
+
+  const _SectionHeading(this.title, {this.color});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final config = ref.watch(authProvider).config;
-    final categories = CategoriesHelper.effectiveCategories(config);
-
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Spend Categories',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
-                FilledButton.icon(
-                  onPressed: () async {
-                    final created = await showCreateCustomCategoryDialog(context);
-                    if (created != null) {
-                      refreshAllLedgerData(ref);
-                    }
-                  },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Custom'),
-                ),
-              ],
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 6),
+      child: Text(
+        title.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.7,
+              color: color,
             ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: categories.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (ctx, i) {
-                  final cat = categories[i];
-                  final color = CategoriesHelper.parseHexColor(cat.color);
-                  return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: color.withValues(alpha: 0.14),
-                      child: Icon(CategoriesHelper.iconForName(cat.icon), color: color),
-                    ),
-                    title: Text(cat.name),
-                    subtitle: Text(cat.isDefault ? 'Built-in' : 'Custom (${cat.slug})'),
-                    trailing: cat.isDefault
-                        ? null
-                        : IconButton(
-                            tooltip: AppStrings.delete,
-                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                            icon: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
-                            onPressed: () async {
-                              await ref.read(spendsRepositoryProvider).deleteCategory(cat.id);
-                              await ref.read(authProvider.notifier).refreshAppConfig();
-                              refreshAllLedgerData(ref);
-                            },
-                          ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -451,7 +396,7 @@ class _ReportSummaryContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${report.fromDate} – ${report.toDate}',
+          '${IstDateHelper.formatFriendlyDate(report.fromDate)} – ${IstDateHelper.formatFriendlyDate(report.toDate)}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 10),

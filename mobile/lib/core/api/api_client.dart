@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:rider_khata/core/strings.dart';
 
@@ -7,10 +8,9 @@ class AppEnv {
 
   /// Override at build time with:
   ///   --dart-define=API_BASE_URL=https://api.example.com
-  /// Default 10.0.2.2 reaches the host machine from an Android emulator.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000',
+    defaultValue: 'https://api.riderkhata.invalid',
   );
 
   static const String appVersion = '1.0.0';
@@ -29,6 +29,18 @@ class ApiException implements Exception {
 
   factory ApiException.fromDio(DioException err) {
     final res = err.response;
+    final path = err.requestOptions.path;
+    final isAuthAttempt =
+        path.endsWith('/auth/login') || path.endsWith('/auth/register');
+
+    if (res?.statusCode == 401 && !isAuthAttempt) {
+      return const ApiException(
+        statusCode: 401,
+        detail: AppStrings.errSessionEnded,
+        code: 'session_ended',
+      );
+    }
+
     if (res != null && res.data is Map<String, dynamic>) {
       final map = res.data as Map<String, dynamic>;
       return ApiException(
@@ -61,24 +73,31 @@ typedef TokenReader = Future<String?> Function();
 typedef UnauthorizedHandler = Future<void> Function();
 
 class ApiClient {
-  final Dio dio;
+  late final Dio dio;
 
   ApiClient({
     required TokenReader readToken,
     required UnauthorizedHandler onUnauthorized,
     String baseUrl = AppEnv.apiBaseUrl,
-  }) : dio = Dio(
-          BaseOptions(
-            baseUrl: baseUrl,
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 15),
-            sendTimeout: const Duration(seconds: 10),
-            headers: const {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-          ),
-        ) {
+  }) {
+    final effectiveBaseUrl =
+        kReleaseMode && !baseUrl.startsWith('https://')
+            ? AppEnv.apiBaseUrl
+            : baseUrl;
+
+    dio = Dio(
+      BaseOptions(
+        baseUrl: effectiveBaseUrl,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 20),
+        sendTimeout: const Duration(seconds: 15),
+        headers: const {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+      ),
+    );
+
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {

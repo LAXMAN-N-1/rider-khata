@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -130,10 +131,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: AppStrings.phoneLabel,
                     hintText: AppStrings.phoneHint,
+                    prefixText: '+91 ',
                     prefixIcon: Icon(Icons.phone_outlined),
                   ),
                   validator: (val) {
@@ -229,6 +235,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       child: const Text(AppStrings.loginLink),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${AppStrings.appName} v${AppEnv.appVersion}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),

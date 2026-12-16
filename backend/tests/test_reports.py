@@ -165,11 +165,10 @@ def test_reports_hand_calculated_week_comparison_and_insights(client: TestClient
     assert s["per_order"] == "100.00"
     assert s["per_hour"] == "150.00"
     assert s["best_day"] == {"date": curr_mon.isoformat(), "income": "1500.00"}
-    assert s["top_spend_category"] == {
-        "category": "petrol",
-        "amount": "300.00",
-        "percent": "75.00",
-    }
+    assert s["top_spend_category"]["category"] == "petrol"
+    assert s["top_spend_category"]["category_name"] == "Petrol"
+    assert s["top_spend_category"]["amount"] == "300.00"
+    assert s["top_spend_category"]["percent"] == "75.00"
     assert s["change_vs_previous"] == {
         "income_percent": "50.00",
         "spend_percent": "100.00",
@@ -177,7 +176,8 @@ def test_reports_hand_calculated_week_comparison_and_insights(client: TestClient
     }
     insight_codes = {i["code"]: i["title"] for i in s["insights"]}
     assert insight_codes["category_trend"] == "Petrol is up 50% vs last week"
-    assert "Mondays are your best day" in insight_codes["best_weekday"]
+    # Less than 21 days of history -> best_weekday insight stays hidden
+    assert "best_weekday" not in insight_codes
 
     inc_analysis = client.get(
         f"/api/v1/reports/income-analysis?period=week&date={curr_mon.isoformat()}",
@@ -201,9 +201,9 @@ def test_reports_hand_calculated_week_comparison_and_insights(client: TestClient
         headers=headers,
     ).json()
     assert spd_analysis["total"] == "400.00"
-    assert spd_analysis["categories"] == [
-        {"category": "petrol", "amount": "300.00", "percent": "75.00"},
-        {"category": "food", "amount": "100.00", "percent": "25.00"},
+    assert [(c["category"], c["amount"], c["percent"], c["category_name"]) for c in spd_analysis["categories"]] == [
+        ("petrol", "300.00", "75.00", "Petrol"),
+        ("food", "100.00", "25.00", "Food"),
     ]
     assert spd_analysis["change_percent"] == "100.00"
 

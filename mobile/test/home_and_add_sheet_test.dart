@@ -69,6 +69,9 @@ class _FakeAuthRepo extends AuthRepository {
             createdAt: '',
           ),
         ],
+        archivedCategories: const [],
+        categoryPalette: const ['#E23744', '#F59E0B'],
+        categoryIcons: const ['local_gas_station', 'restaurant'],
         targetTypes: const [TargetTypeOut(slug: 'loan', name: 'Loan')],
         limits: AppLimitsOut(
           incomeMaxPaise: 9999900,
@@ -248,7 +251,12 @@ class _FakeReportsRepo extends ReportsRepository {
   _FakeReportsRepo() : super(_dummyClient());
 
   @override
-  Future<ReportSummaryOut> getSummary({required String period, String? date}) async =>
+  Future<ReportSummaryOut> getSummary({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const ReportSummaryOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -271,7 +279,12 @@ class _FakeReportsRepo extends ReportsRepository {
       );
 
   @override
-  Future<IncomeAnalysisOut> getIncomeAnalysis({required String period, String? date}) async =>
+  Future<IncomeAnalysisOut> getIncomeAnalysis({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const IncomeAnalysisOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -287,7 +300,12 @@ class _FakeReportsRepo extends ReportsRepository {
       );
 
   @override
-  Future<SpendAnalysisOut> getSpendAnalysis({required String period, String? date}) async =>
+  Future<SpendAnalysisOut> getSpendAnalysis({
+    required String period,
+    String? date,
+    String? from,
+    String? to,
+  }) async =>
       const SpendAnalysisOut(
         period: 'week',
         fromDate: '2026-12-14',
@@ -351,7 +369,7 @@ void main() {
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.addEntryTitle), findsOneWidget);
+    expect(find.text(AppStrings.addSpendTab), findsOneWidget);
     await tester.tap(find.text(AppStrings.addSpendTab));
     await tester.pumpAndSettle();
 

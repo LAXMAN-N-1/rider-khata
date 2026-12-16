@@ -12,6 +12,7 @@ from app.core.security import create_access_token, hash_password, verify_passwor
 from app.models.quick_add import QuickAdd
 from app.models.user import User
 from app.schemas.user import AuthResponse, LoginRequest, MessageResponse, RegisterRequest, UserOut
+from app.services.categories import seed_default_categories_for_user
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -47,13 +48,17 @@ def register(
     db.add(user)
     try:
         db.flush()
+        seeded_cats = seed_default_categories_for_user(db, user.id)
         for qa in DEFAULT_QUICK_ADDS:
+            cat_slug = str(qa["category"])
+            cat_row = seeded_cats.get(cat_slug)
             db.add(
                 QuickAdd(
                     user_id=user.id,
                     label=str(qa["label"]),
                     amount=qa["amount"],  # type: ignore[arg-type]
-                    category=str(qa["category"]),
+                    category=cat_slug,
+                    category_id=cat_row.id if cat_row else None,
                     sort_order=int(qa["sort_order"]),  # type: ignore[arg-type]
                 )
             )

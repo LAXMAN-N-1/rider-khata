@@ -128,19 +128,19 @@
     </div>
     <div class="meta">
       <div><strong>Project:</strong> ~/Desktop/rider-khata</div>
-      <div><strong>Updated:</strong> 15 Dec 2026</div>
+      <div><strong>Updated:</strong> 16 Dec 2026</div>
       <div><strong>Target:</strong> &lt;50 Riders (Beta: 2–3 Friends)</div>
     </div>
   </div>
 
   <div class="summary-grid">
     <div class="stat-box">
-      <div class="stat-label">Code &amp; Hardening</div>
-      <div class="stat-val green">8 of 9 Complete</div>
+      <div class="stat-label">App &amp; Change List</div>
+      <div class="stat-val green">6 of 7 Complete</div>
     </div>
     <div class="stat-box">
       <div class="stat-label">Automated Tests</div>
-      <div class="stat-val green">30 Pytest + 15 Flutter</div>
+      <div class="stat-val green">33 Pytest + 21 Flutter</div>
     </div>
     <div class="stat-box">
       <div class="stat-label">PostgreSQL</div>
@@ -152,7 +152,7 @@
     </div>
   </div>
 
-  <div class="stat-label">Overall Build Progress (95% — Codebase, Neon DB, Offline Drift Queue, Notifications, CI &amp; Docs Ready)</div>
+  <div class="stat-label">Overall Build Progress (97% — Full Change List, Editable Categories, PDF Export, Neon Hardening &amp; Tests Complete)</div>
   <div class="progress-wrap"><div class="progress-fill"></div></div>
 
   <div class="callout">
@@ -172,7 +172,7 @@
       <tr>
         <td><strong>Foundation + Patch</strong></td>
         <td>Auth, Income, Spends, Quick Adds, Dashboard, Hardening &amp; Dynamic Config</td>
-        <td><strong>Done (30/30 backend tests passing)</strong></td>
+        <td><strong>Done</strong> (PostgreSQL + Pytest clean)</td>
       </tr>
       <tr>
         <td><strong>Slice A</strong></td>
@@ -195,9 +195,14 @@
         <td><strong>Done</strong> &mdash; Bar/Pie charts &amp; insights live</td>
       </tr>
       <tr>
+        <td><strong>Editable Categories &amp; PDF</strong></td>
+        <td>Per-user editable categories (color/icon/drag-reorder/archive, Migration <code>0005</code>), A4 PDF/CSV export, UX polish &amp; Neon hardening</td>
+        <td><strong>Done</strong> &mdash; 33 Pytest + 21 Flutter tests passing</td>
+      </tr>
+      <tr>
         <td><strong>Final Hardening</strong></td>
-        <td>SQLite (<code>drift</code>) offline queue, OEM battery guide, 10 PM reminders, CI, Sentry, Signing</td>
-        <td><strong>Done</strong> &mdash; 15/15 Flutter tests &amp; ruff clean</td>
+        <td>SQLite (<code>drift</code>) offline queue, OEM battery guide, 10 PM reminders, CI, Sentry, HTTPS Release Guard &amp; Signing</td>
+        <td><strong>Done</strong> &mdash; Ruff &amp; Flutter analyze clean</td>
       </tr>
       <tr>
         <td><strong>VPS &amp; Beta Rollout</strong></td>
@@ -266,15 +271,16 @@
 
   <div class="stage-card done">
     <div class="stage-head">
-      <div class="stage-title">Final Hardening: Drift SQLite Queue, OEM Reminders, CI, Sentry &amp; Release Signing</div>
+      <div class="stage-title">Final Hardening &amp; Polish: Categories, PDF Export, Drift Queue, Neon &amp; Release Guard</div>
       <span class="pill pill-done">Done &amp; Tested</span>
     </div>
     <ul class="tasks">
-      <li>SQLite (<code>drift</code>) read snapshot cache &amp; write queue (merges offline create+edit, cancels create+delete, shows <em>Pending sync</em> badge, surfaces 422 errors).</li>
-      <li>10 PM IST daily reminders via <code>flutter_local_notifications</code> (skips today once income is logged, boot receiver) + dedicated <strong>OEM Battery &amp; Autostart Guide</strong>.</li>
-      <li>GitHub Actions CI (<code>ruff</code>, Postgres 17 <code>pytest</code>, <code>flutter analyze</code>, <code>flutter test</code>), optional Sentry SDK hook, GPG-encrypted <code>backup.sh</code>, <code>deploy/docker-compose.neon.yml</code>, Android <code>key.properties</code> signing, and <code>integration_test/app_test.dart</code>.</li>
+      <li><strong>Editable Per-User Categories (<code>0005</code>):</strong> Per-user color palette, 30 icon keys, drag-to-reorder, archive/restore, and live chip preview across Home Quick Adds, Spends donut chart, and PDF exports.</li>
+      <li><strong>On-Device PDF &amp; CSV Export:</strong> A4 multi-page PDF with embedded Noto Sans Rupee font (Share, Save via Downloads picker, Print Preview) + custom date range &amp; CSV export.</li>
+      <li><strong>SQLite (<code>drift</code>) Queue &amp; UX Polish:</strong> Pinned Save bar above keyboard, Indian live grouping, whole-rupee formatting, deadline urgency badges, target overload warning, and <code>kReleaseMode</code> HTTPS enforcement.</li>
+      <li><strong>Neon &amp; Security Hardening:</strong> Pooled vs <code>DIRECT_DATABASE_URL</code>, non-DB <code>/health</code> + <code>/health/db</code>, 30-day soft-delete purge CLI, <code>401</code> session-ended prompt, and <code>52</code> OpenAPI Dart schemas.</li>
     </ul>
-    <div class="done-when"><strong>Verified:</strong> <code>ruff check</code> clean, <code>flutter analyze</code> clean, <strong>15 / 15</strong> unit/widget/Drift tests passing.</div>
+    <div class="done-when"><strong>Verified:</strong> <code>ruff check</code> clean, <code>33 / 33</code> pytest passing, <code>flutter analyze</code> clean, <strong>21 / 21</strong> Flutter unit/widget/PDF tests passing.</div>
   </div>
 
   <div class="stage-card next">

@@ -28,6 +28,7 @@ class QuickAddCreate(BaseModel):
     label: str = Field(..., min_length=1, max_length=40)
     amount: Decimal = Field(..., ge=MIN_SPEND_AMOUNT, le=MAX_MONEY)
     category: str = Field(..., min_length=1, max_length=50)
+    category_id: UUID | None = None
     sort_order: int = Field(default=0, ge=0, le=100)
 
     @field_validator("label")
@@ -50,6 +51,7 @@ class QuickAddUpdate(BaseModel):
     label: str | None = Field(default=None, min_length=1, max_length=40)
     amount: Decimal | None = Field(default=None, ge=MIN_SPEND_AMOUNT, le=MAX_MONEY)
     category: str | None = Field(default=None, min_length=1, max_length=50)
+    category_id: UUID | None = None
     sort_order: int | None = Field(default=None, ge=0, le=100)
 
     @field_validator("label")
@@ -75,6 +77,7 @@ class QuickAddOut(BaseModel):
     label: str
     amount: Decimal
     category: str
+    category_id: UUID | None = None
     sort_order: int
     created_at: datetime
     updated_at: datetime

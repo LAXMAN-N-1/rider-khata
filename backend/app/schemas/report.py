@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -27,6 +28,10 @@ class BestDayOut(BaseModel):
 
 class TopSpendCategoryOut(BaseModel):
     category: str
+    category_id: UUID | None = None
+    category_name: str | None = None
+    color: str | None = None
+    icon: str | None = None
     amount: Decimal
     percent: Decimal
 
@@ -96,6 +101,10 @@ class IncomeAnalysisOut(BaseModel):
 
 class SpendCategoryBreakdownItem(BaseModel):
     category: str
+    category_id: UUID | None = None
+    category_name: str | None = None
+    color: str | None = None
+    icon: str | None = None
     amount: Decimal
     percent: Decimal
 

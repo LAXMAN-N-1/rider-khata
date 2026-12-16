@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 /// Integer-paise money math and Asia/Kolkata date helpers.
 /// Never uses IEEE-754 floats for currency parsing or formatting.
 class MoneyFormatter {
@@ -11,10 +13,10 @@ class MoneyFormatter {
     }
   }
 
-  /// Parse a decimal string like "1234.50", "-50.25", or "1000" into integer paise.
+  /// Parse a formatted or decimal string like "1,250", "650.50", or "-50" into integer paise.
   static int parsePaise(Object? raw) {
     if (raw == null) return 0;
-    final text = raw.toString().trim();
+    final text = raw.toString().trim().replaceAll(',', '');
     if (text.isEmpty) return 0;
 
     final negative = text.startsWith('-');
@@ -40,6 +42,7 @@ class MoneyFormatter {
   }
 
   /// Format integer paise using Indian digit grouping (1,23,456).
+  /// Whole rupees are displayed by default (e.g. ₹74.88 -> ₹75).
   static String formatInr(
     int paise, {
     bool showDecimals = false,
@@ -48,22 +51,35 @@ class MoneyFormatter {
   }) {
     final negative = paise < 0;
     final absPaise = paise.abs();
-    final rupees = absPaise ~/ 100;
-    final rem = absPaise % 100;
 
-    final groupedRupees = _groupIndianDigits(rupees.toString());
-    final includeDecimals = showDecimals || rem != 0;
-    final decimalPart = includeDecimals ? '.${rem.toString().padLeft(2, '0')}' : '';
+    late final int rupees;
+    late final int rem;
+    if (showDecimals) {
+      rupees = absPaise ~/ 100;
+      rem = absPaise % 100;
+    } else {
+      rupees = (absPaise + 50) ~/ 100;
+      rem = 0;
+    }
 
-    final sign = negative ? '-' : (showPlusSign && paise > 0 ? '+' : '');
+    final groupedRupees = groupIndianDigits(rupees.toString());
+    final decimalPart = (showDecimals && rem != 0)
+        ? '.${rem.toString().padLeft(2, '0')}'
+        : '';
+
+    final sign = (negative && (rupees > 0 || rem > 0))
+        ? '-'
+        : (showPlusSign && (rupees > 0 || rem > 0) ? '+' : '');
     final symbol = withSymbol ? currencySymbol : '';
     return '$sign$symbol$groupedRupees$decimalPart';
   }
 
-  static String _groupIndianDigits(String digits) {
-    if (digits.length <= 3) return digits;
-    final lastThree = digits.substring(digits.length - 3);
-    var rest = digits.substring(0, digits.length - 3);
+  static String groupIndianDigits(String digits) {
+    final cleaned = digits.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleaned.isEmpty) return '';
+    if (cleaned.length <= 3) return cleaned;
+    final lastThree = cleaned.substring(cleaned.length - 3);
+    var rest = cleaned.substring(0, cleaned.length - 3);
     final groups = <String>[];
     while (rest.length > 2) {
       groups.insert(0, rest.substring(rest.length - 2));
@@ -76,10 +92,66 @@ class MoneyFormatter {
   }
 }
 
+/// Accepts digits only and formats live with Indian digit grouping (e.g. 1,250).
+class IndianAmountInputFormatter extends TextInputFormatter {
+  final int maxDigits;
+
+  IndianAmountInputFormatter({this.maxDigits = 7});
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length > maxDigits) {
+      digits = digits.substring(0, maxDigits);
+    }
+    // Strip accidental leading zeros unless single '0'
+    digits = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue(
+        text: '',
+        selection: TextSelection.collapsed(offset: 0),
+      );
+    }
+    final formatted = MoneyFormatter.groupIndianDigits(digits);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
+
 class IstDateHelper {
   IstDateHelper._();
 
   static const Duration _istOffset = Duration(hours: 5, minutes: 30);
+
+  static const List<String> _weekdays = [
+    'Mon',
+    'Tue',
+    'Wed',
+    'Thu',
+    'Fri',
+    'Sat',
+    'Sun',
+  ];
+
+  static const List<String> _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
 
   /// Current date/time in Asia/Kolkata (fixed UTC+05:30).
   static DateTime nowIst() => DateTime.now().toUtc().add(_istOffset);
@@ -92,6 +164,35 @@ class IstDateHelper {
   }
 
   static String todayIstString() => formatYyyyMmDd(nowIst());
+
+  /// Format "2026-12-16" as "Today, Wed 16 Dec", "Yesterday, Tue 15 Dec", or "Mon 14 Dec".
+  static String formatFriendlyDate(String yyyyMmDd, {DateTime? nowOverride}) {
+    final parsed = DateTime.tryParse(yyyyMmDd);
+    if (parsed == null) return yyyyMmDd;
+    final now = nowOverride ?? nowIst();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(parsed.year, parsed.month, parsed.day);
+    final diff = today.difference(target).inDays;
+
+    final short = '${_weekdays[target.weekday - 1]} ${target.day} ${_months[target.month - 1]}';
+    if (diff == 0) return 'Today, $short';
+    if (diff == 1) return 'Yesterday, $short';
+    if (target.year != today.year) {
+      return '$short ${target.year}';
+    }
+    return short;
+  }
+
+  /// Format "21:00:00" or "21:00" as "9:00 PM".
+  static String format12Hour(String rawTime) {
+    final parts = rawTime.split(':');
+    if (parts.length < 2) return rawTime;
+    final h = int.tryParse(parts[0]) ?? 0;
+    final m = int.tryParse(parts[1]) ?? 0;
+    final period = h >= 12 ? 'PM' : 'AM';
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '$h12:${m.toString().padLeft(2, '0')} $period';
+  }
 }
 
 class PhoneHelper {
@@ -105,11 +206,14 @@ class PhoneHelper {
     var cleaned = raw.trim().replaceAll(_cleanRe, '');
     if (cleaned.startsWith('+91')) {
       cleaned = cleaned.substring(3);
-    } else if (cleaned.length == 12 && cleaned.startsWith('91')) {
+    } else if (cleaned.startsWith('91') && cleaned.length == 12) {
       cleaned = cleaned.substring(2);
-    } else if (cleaned.length == 11 && cleaned.startsWith('0')) {
+    } else if (cleaned.startsWith('0') && cleaned.length == 11) {
       cleaned = cleaned.substring(1);
     }
-    return _indianMobileRe.hasMatch(cleaned) ? cleaned : null;
+    if (!_indianMobileRe.hasMatch(cleaned)) {
+      return null;
+    }
+    return cleaned;
   }
 }

@@ -11,6 +11,7 @@
           "health"
         ],
         "summary": "Health Check",
+        "description": "Lightweight liveness check that does not wake serverless Postgres.",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -23,6 +24,32 @@
                   },
                   "type": "object",
                   "title": "Response Health Check Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/db": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Db Check",
+        "description": "Verify PostgreSQL connectivity explicitly when needed.",
+        "operationId": "health_db_check_health_db_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Db Check Health Db Get"
                 }
               }
             }
@@ -706,6 +733,23 @@
             }
           },
           {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1028,7 +1072,7 @@
           "quick-adds"
         ],
         "summary": "Create Quick Add",
-        "description": "Create a custom quick-add chip (maximum 8 active per user).",
+        "description": "Create a custom quick-add chip (maximum 8 active, blocking exact duplicates).",
         "operationId": "create_quick_add_api_v1_quick_adds_post",
         "requestBody": {
           "content": {
@@ -1174,8 +1218,116 @@
           "categories"
         ],
         "summary": "Get Categories",
-        "description": "List system default categories plus the user's custom spend categories.",
+        "description": "List the rider's spend categories (optionally including archived ones).",
         "operationId": "get_categories_api_v1_categories_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryOut"
+                  },
+                  "title": "Response Get Categories Api V1 Categories Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Create Custom Category",
+        "description": "Create a custom editable spend category for the authenticated rider.",
+        "operationId": "create_custom_category_api_v1_categories_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/order": {
+      "put": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Reorder Categories",
+        "description": "Persist drag-and-drop sort order for the rider's categories.",
+        "operationId": "reorder_categories_api_v1_categories_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryOrderUpdate"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1186,42 +1338,7 @@
                     "$ref": "#/components/schemas/CategoryOut"
                   },
                   "type": "array",
-                  "title": "Response Get Categories Api V1 Categories Get"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "categories"
-        ],
-        "summary": "Create Custom Category",
-        "description": "Create a custom spend category for the authenticated rider.",
-        "operationId": "create_custom_category_api_v1_categories_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CategoryCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CategoryOut"
+                  "title": "Response Reorder Categories Api V1 Categories Order Put"
                 }
               }
             }
@@ -1245,13 +1362,70 @@
       }
     },
     "/api/v1/categories/{category_id}": {
+      "patch": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Update Category",
+        "description": "Edit category name, palette color, icon, or sort order for the owner.",
+        "operationId": "update_category_api_v1_categories__category_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "categories"
         ],
-        "summary": "Deactivate Custom Category",
-        "description": "Deactivate a user-owned custom category (system defaults cannot be deleted).",
-        "operationId": "deactivate_custom_category_api_v1_categories__category_id__delete",
+        "summary": "Delete Or Archive Category",
+        "description": "Delete category if never used; otherwise archive so history stays intact.",
+        "operationId": "delete_or_archive_category_api_v1_categories__category_id__delete",
         "security": [
           {
             "HTTPBearer": []
@@ -1272,6 +1446,104 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{category_id}/archive": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Archive Category",
+        "description": "Archive a spend category (hides from picker while preserving old history).",
+        "operationId": "archive_category_api_v1_categories__category_id__archive_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{category_id}/restore": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Restore Category",
+        "description": "Restore an archived spend category back into the picker.",
+        "operationId": "restore_category_api_v1_categories__category_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1629,7 +1901,7 @@
           "reports"
         ],
         "summary": "Get Reports Summary",
-        "description": "Return calendar week/month income, spend, net, efficiency, and smart insights.",
+        "description": "Return week/month/custom-range income, spend, net, efficiency, and smart insights.",
         "operationId": "get_reports_summary_api_v1_reports_summary_get",
         "security": [
           {
@@ -1666,6 +1938,40 @@
                 }
               ],
               "title": "Date"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
             }
           }
         ],
@@ -1737,6 +2043,40 @@
               ],
               "title": "Date"
             }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
           }
         ],
         "responses": {
@@ -1769,7 +2109,7 @@
           "reports"
         ],
         "summary": "Get Spend Analysis",
-        "description": "Return spend category breakdown with percentages and daily series.",
+        "description": "Return spend category breakdown with percentages, live colors/names, and daily series.",
         "operationId": "get_spend_analysis_api_v1_reports_spend_analysis_get",
         "security": [
           {
@@ -1806,6 +2146,40 @@
                 }
               ],
               "title": "Date"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
             }
           }
         ],
@@ -1917,7 +2291,7 @@
           "app"
         ],
         "summary": "Get App Config",
-        "description": "Return dynamic categories, target types, validation limits, and version gate.",
+        "description": "Return dynamic categories, palette/icons, target types, validation limits, and version gate.",
         "operationId": "get_app_config_api_v1_app_config_get",
         "responses": {
           "200": {
@@ -1953,6 +2327,27 @@
             "type": "array",
             "title": "Categories"
           },
+          "archived_categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryOut"
+            },
+            "type": "array",
+            "title": "Archived Categories"
+          },
+          "category_palette": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Category Palette"
+          },
+          "category_icons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Category Icons"
+          },
           "target_types": {
             "items": {
               "$ref": "#/components/schemas/TargetTypeOut"
@@ -1975,6 +2370,9 @@
         "required": [
           "version",
           "categories",
+          "archived_categories",
+          "category_palette",
+          "category_icons",
           "target_types",
           "limits",
           "timezone",
@@ -2147,7 +2545,7 @@
           },
           "sort_order": {
             "type": "integer",
-            "maximum": 200.0,
+            "maximum": 500.0,
             "minimum": 0.0,
             "title": "Sort Order",
             "default": 50
@@ -2158,6 +2556,24 @@
           "name"
         ],
         "title": "CategoryCreate"
+      },
+      "CategoryOrderUpdate": {
+        "properties": {
+          "ordered_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Ordered Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ordered_ids"
+        ],
+        "title": "CategoryOrderUpdate"
       },
       "CategoryOut": {
         "properties": {
@@ -2170,6 +2586,17 @@
             "type": "string",
             "title": "Slug"
           },
+          "system_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Key"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -2177,6 +2604,17 @@
           "icon": {
             "type": "string",
             "title": "Icon"
+          },
+          "icon_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Key"
           },
           "color": {
             "type": "string",
@@ -2189,6 +2627,18 @@
           "is_default": {
             "type": "boolean",
             "title": "Is Default"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
           },
           "created_at": {
             "type": "string",
@@ -2208,6 +2658,62 @@
           "created_at"
         ],
         "title": "CategoryOut"
+      },
+      "CategoryUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "type": "object",
+        "title": "CategoryUpdate"
       },
       "ChangePasswordRequest": {
         "properties": {
@@ -3193,6 +3699,18 @@
             "minLength": 1,
             "title": "Category"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "sort_order": {
             "type": "integer",
             "maximum": 100.0,
@@ -3227,6 +3745,18 @@
           "category": {
             "type": "string",
             "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "sort_order": {
             "type": "integer",
@@ -3298,6 +3828,18 @@
               }
             ],
             "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "sort_order": {
             "anyOf": [
@@ -3579,6 +4121,51 @@
             "type": "string",
             "title": "Category"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "amount": {
             "type": "string",
             "title": "Amount"
@@ -3621,6 +4208,18 @@
             "maxLength": 50,
             "minLength": 1,
             "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "note": {
             "anyOf": [
@@ -3703,6 +4302,51 @@
           "category": {
             "type": "string",
             "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "category_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Color"
+          },
+          "category_icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Icon"
           },
           "note": {
             "anyOf": [
@@ -3793,6 +4437,18 @@
               }
             ],
             "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "note": {
             "anyOf": [
@@ -4096,6 +4752,51 @@
           "category": {
             "type": "string",
             "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
           },
           "amount": {
             "type": "string",

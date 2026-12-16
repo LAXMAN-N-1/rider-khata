@@ -77,3 +77,17 @@ def test_quick_add_update_delete_and_user_isolation(client: TestClient) -> None:
     assert client.delete(f"/api/v1/quick-adds/{qa_id}", headers=headers_a).status_code == 204
     assert client.delete(f"/api/v1/quick-adds/{qa_id}", headers=headers_a).status_code == 204
     assert len(client.get("/api/v1/quick-adds", headers=headers_a).json()) == 3
+
+    # Duplicate label + amount + category is blocked (case-insensitive)
+    client.post(
+        "/api/v1/quick-adds",
+        headers=headers_a,
+        json={"label": "Red", "amount": 25, "category": "other"},
+    )
+    dup = client.post(
+        "/api/v1/quick-adds",
+        headers=headers_a,
+        json={"label": "  red ", "amount": "25.00", "category": "other"},
+    )
+    assert dup.status_code == 409
+    assert dup.json()["code"] == "duplicate_quick_add"

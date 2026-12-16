@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -57,6 +59,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final sessionError = ref.watch(authProvider).bootstrapError;
+    final visibleError = _serverError ?? sessionError;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -79,12 +83,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: 'Server URL',
-                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                      onPressed: () => showServerUrlDialog(context, ref),
-                      icon: const Icon(Icons.dns_outlined),
-                    ),
+                    if (!kReleaseMode)
+                      IconButton(
+                        tooltip: 'Server URL',
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                        onPressed: () => showServerUrlDialog(context, ref),
+                        icon: const Icon(Icons.dns_outlined),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -100,7 +105,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 24),
-                if (_serverError != null) ...[
+                if (visibleError != null) ...[
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -114,7 +119,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            _serverError!,
+                            visibleError,
                             style: const TextStyle(
                               color: AppColors.primaryRed,
                               fontWeight: FontWeight.w600,
@@ -129,11 +134,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 TextFormField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.telephoneNumber],
                   decoration: const InputDecoration(
                     labelText: AppStrings.phoneLabel,
                     hintText: AppStrings.phoneHint,
+                    prefixText: '+91 ',
                     prefixIcon: Icon(Icons.phone_outlined),
                   ),
                   validator: (val) {
@@ -197,6 +207,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: const Text(AppStrings.createAccountLink),
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  AppStrings.forgotPasswordNote,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '${AppStrings.appName} v${AppEnv.appVersion}',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
