@@ -31,6 +31,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.41.4"
           channel: stable
           cache: true
 
@@ -39,8 +40,9 @@ jobs:
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            VERSION="${{ github.event.inputs.version }}"
-            TAG="v${VERSION#v}"
+            RAW_VERSION="${{ github.event.inputs.version }}"
+            VERSION="${RAW_VERSION#v}"
+            TAG="v${VERSION}"
           else
             TAG="${GITHUB_REF_NAME}"
             VERSION="${TAG#v}"
@@ -57,9 +59,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > android/release-keystore.jks
-            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=release-keystore.jks\n' \
-              "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > android/key.properties
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \t\r\n' | base64 --decode > android/release-keystore.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=%s/mobile/android/release-keystore.jks\n' \
+              "$STORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" "$GITHUB_WORKSPACE" > android/key.properties
             echo "Release keystore configured."
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 secrets not set; APK will use debug signing (friends must stay on the same signing key for future OTA updates)."
