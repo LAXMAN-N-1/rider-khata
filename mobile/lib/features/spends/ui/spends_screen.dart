@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/categories_helper.dart';
@@ -95,6 +96,22 @@ class SpendsScreen extends ConsumerWidget {
                 data: (analysis) => _SpendBreakdownCard(
                   analysis: analysis,
                   config: config,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                child: ListTile(
+                  leading: const Icon(
+                    Icons.local_gas_station_outlined,
+                    color: AppColors.primaryRed,
+                  ),
+                  title: const Text(
+                    AppStrings.fuelAndMileageTitle,
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text('Track bike km/l, cost per km & range'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/fuel'),
                 ),
               ),
               const SizedBox(height: 16),

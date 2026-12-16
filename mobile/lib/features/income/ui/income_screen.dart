@@ -22,6 +22,7 @@ class IncomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final period = ref.watch(reportPeriodProvider);
     final analysisAsync = ref.watch(incomeAnalysisProvider);
+    final summaryFuel = ref.watch(reportSummaryProvider).valueOrNull?.fuel;
     final range = ref.watch(incomeRangeProvider);
     final listAsync = ref.watch(incomeListProvider);
     final queueItems =
@@ -87,7 +88,10 @@ class IncomeScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                data: (analysis) => _IncomeAnalyticsSection(analysis: analysis),
+                data: (analysis) => _IncomeAnalyticsSection(
+                  analysis: analysis,
+                  earningsPerKmPaise: summaryFuel?.earningsPerKmPaise,
+                ),
               ),
               const SizedBox(height: 16),
               Text(
@@ -312,8 +316,12 @@ class IncomeScreen extends ConsumerWidget {
 
 class _IncomeAnalyticsSection extends StatelessWidget {
   final IncomeAnalysisOut analysis;
+  final int? earningsPerKmPaise;
 
-  const _IncomeAnalyticsSection({required this.analysis});
+  const _IncomeAnalyticsSection({
+    required this.analysis,
+    this.earningsPerKmPaise,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -555,6 +563,21 @@ class _IncomeAnalyticsSection extends StatelessWidget {
             ),
           ],
         ),
+        if (earningsPerKmPaise != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _EfficiencyTile(
+                label: 'Earnings / km',
+                value: MoneyFormatter.formatInr(
+                  earningsPerKmPaise!,
+                  showDecimals: true,
+                ),
+                sub: 'from fuel & odometer',
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

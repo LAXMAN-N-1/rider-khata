@@ -87,6 +87,7 @@ class SpendOut(BaseModel):
     category_icon: str | None = None
     note: str | None
     client_id: UUID | None
+    fuel_log_id: UUID | None = None
     created_at: datetime
     updated_at: datetime
 

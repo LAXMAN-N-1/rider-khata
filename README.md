@@ -52,8 +52,16 @@ Open Swagger UI at [http://localhost:8000/docs](http://localhost:8000/docs).
 ### 5. Run tests
 
 ```bash
-pytest
+cd backend
+.venv/bin/ruff check app tests scripts
+.venv/bin/pytest -v
 ```
+
+### 6. Fuel & Mileage Tracker (v1.1.0)
+
+- **Schema migration:** `backend/alembic/versions/0006_fuel_and_vehicles.py` adds `vehicles`, `fuel_logs`, and `odometer_readings` (with `'My bike'` seeded per user).
+- **Endpoints:** `GET/PUT /api/v1/vehicle`, `GET/POST/PUT/DELETE /api/v1/fuel-logs`, `POST /api/v1/fuel-logs/{id}/confirm`, `POST /api/v1/fuel-logs/{id}/restore`, `GET /api/v1/fuel/summary`, `GET /api/v1/fuel/mileage`, `GET /api/v1/fuel/estimate`, `GET/POST /api/v1/odometer-readings`.
+- **Sync:** Creating, editing, soft-deleting, or restoring a fuel fill updates its linked `Petrol` spend row in the same DB transaction (`spend_entry_id` <-> `fuel_log_id`), works offline via the Drift queue, and feeds PDF exports + smart insights.
 
 ### 6. Admin password reset CLI
 

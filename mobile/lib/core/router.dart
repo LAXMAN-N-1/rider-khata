@@ -6,6 +6,7 @@ import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/auth/ui/login_screen.dart';
 import 'package:rider_khata/features/auth/ui/register_screen.dart';
 import 'package:rider_khata/features/auth/ui/splash_screen.dart';
+import 'package:rider_khata/features/fuel/ui/fuel_screen.dart';
 import 'package:rider_khata/features/home/ui/app_shell.dart';
 import 'package:rider_khata/features/profile/ui/battery_guide_screen.dart';
 import 'package:rider_khata/features/profile/ui/manage_categories_screen.dart';
@@ -66,6 +67,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/manage-categories',
         builder: (context, state) => const ManageCategoriesScreen(),
+      ),
+      GoRoute(
+        path: '/fuel',
+        builder: (context, state) => const FuelScreen(),
       ),
     ],
   );

@@ -121,6 +121,10 @@ class SyncService {
       case 'contribution':
         final targetId = item.parentId!;
         await _runCrud('${ApiPaths.targets}/$targetId/contributions', item, payload);
+      case 'fuel_log':
+        await _runCrud(ApiPaths.fuelLogs, item, payload);
+      case 'odometer_reading':
+        await _runCrud(ApiPaths.odometerReadings, item, payload);
     }
   }
 
@@ -270,6 +274,87 @@ List<SpendOut> applyOfflineSpendOverlay(
           clientId: old.clientId,
           createdAt: old.createdAt,
           updatedAt: item.updatedAt.toIso8601String(),
+        );
+      }
+    }
+  }
+  return result;
+}
+
+/// Overlay pending offline creates/updates/deletes onto fetched fuel logs.
+List<FuelLogOut> applyOfflineFuelOverlay(
+  List<FuelLogOut> serverItems,
+  List<SyncQueueItem> queue,
+) {
+  final fuelQueue = queue.where((q) => q.entityType == 'fuel_log').toList();
+  if (fuelQueue.isEmpty) return serverItems;
+
+  final deletedIds = fuelQueue
+      .where((q) => q.operation == 'delete' && q.serverId != null)
+      .map((q) => q.serverId!)
+      .toSet();
+
+  final result = serverItems.where((e) => !deletedIds.contains(e.id)).toList();
+
+  for (final item in fuelQueue) {
+    final payload = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+    if (item.operation == 'create') {
+      final exists = result.any((e) => e.clientId == item.clientId);
+      if (!exists) {
+        result.insert(
+          0,
+          FuelLogOut(
+            id: 'offline-${item.clientId}',
+            vehicleId: (payload['vehicle_id'] ?? '').toString(),
+            logDate: (payload['log_date'] ?? IstDateHelper.todayIstString()).toString(),
+            odometerKm: (payload['odometer_km'] ?? '0.0').toString(),
+            litres: (payload['litres'] ?? '0.00').toString(),
+            pricePerLitrePaise: MoneyFormatter.parsePaise(payload['price_per_litre']),
+            amountPaise: MoneyFormatter.parsePaise(payload['amount']),
+            isFullTank: payload['is_full_tank'] as bool? ?? true,
+            odometerReset: payload['odometer_reset'] as bool? ?? false,
+            mileageConfirmed: false,
+            note: payload['note']?.toString(),
+            pump: payload['pump']?.toString(),
+            clientId: item.clientId,
+            createdAt: item.createdAt.toIso8601String(),
+            updatedAt: item.updatedAt.toIso8601String(),
+            warnings: const ['Pending sync'],
+          ),
+        );
+      }
+    } else if (item.operation == 'update' && item.serverId != null) {
+      final idx = result.indexWhere((e) => e.id == item.serverId);
+      if (idx != -1) {
+        final old = result[idx];
+        result[idx] = FuelLogOut(
+          id: old.id,
+          vehicleId: old.vehicleId,
+          logDate: (payload['log_date'] ?? old.logDate).toString(),
+          odometerKm: (payload['odometer_km'] ?? old.odometerKm).toString(),
+          litres: (payload['litres'] ?? old.litres).toString(),
+          pricePerLitrePaise: payload.containsKey('price_per_litre')
+              ? MoneyFormatter.parsePaise(payload['price_per_litre'])
+              : old.pricePerLitrePaise,
+          amountPaise: payload.containsKey('amount')
+              ? MoneyFormatter.parsePaise(payload['amount'])
+              : old.amountPaise,
+          isFullTank: payload['is_full_tank'] as bool? ?? old.isFullTank,
+          odometerReset: payload['odometer_reset'] as bool? ?? old.odometerReset,
+          mileageConfirmed: payload['mileage_confirmed'] as bool? ?? old.mileageConfirmed,
+          spendEntryId: old.spendEntryId,
+          note: payload.containsKey('note') ? payload['note']?.toString() : old.note,
+          pump: payload.containsKey('pump') ? payload['pump']?.toString() : old.pump,
+          clientId: old.clientId,
+          createdAt: old.createdAt,
+          updatedAt: item.updatedAt.toIso8601String(),
+          mileageKmPerL: old.mileageKmPerL,
+          costPerKmPaise: old.costPerKmPaise,
+          distanceSinceLastFillKm: old.distanceSinceLastFillKm,
+          segmentDistanceKm: old.segmentDistanceKm,
+          segmentLitres: old.segmentLitres,
+          isSuspicious: old.isSuspicious,
+          warnings: old.warnings,
         );
       }
     }

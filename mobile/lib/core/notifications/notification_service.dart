@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+
+import 'package:rider_khata/core/formatters.dart';
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
   final svc = NotificationService();
@@ -40,6 +43,8 @@ class ReminderScheduleResult {
 class NotificationService {
   static const int _dailyReminderId = 1001;
   static const int _testChimeId = 1002;
+  static const int _lowFuelReminderId = 1003;
+  static const String _lowFuelDateKey = 'last_low_fuel_notif_date';
   // Fresh channel id so Android picks up the custom soft duty chime sound cleanly.
   static const String _channelId = 'daily_duty_chime_v2';
   static const String _channelName = 'Daily Duty & Earnings Reminder';
@@ -319,6 +324,48 @@ class NotificationService {
       scheduledDate: target,
       preferExact: status.exactAlarmsEnabled,
     );
+  }
+
+  /// Gentle once-a-day refill notice when estimated bike range drops below 40 km.
+  Future<void> notifyLowFuelRangeIfNeeded({
+    required bool lowRangeWarning,
+    String? estimatedRangeKm,
+  }) async {
+    if (kIsWeb || !lowRangeWarning) return;
+    await init();
+    final status = await getStatus();
+    if (!status.notificationsEnabled) return;
+
+    final today = IstDateHelper.todayIstString();
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_lowFuelDateKey) == today) return;
+
+    final rangeText = estimatedRangeKm != null ? ' (~$estimatedRangeKm km left)' : '';
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _channelId,
+        _channelName,
+        channelDescription:
+            'Soft chime to get ready for duty or log your shift earnings',
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+        playSound: true,
+        sound: const RawResourceAndroidNotificationSound('duty_chime'),
+      ),
+      iOS: const DarwinNotificationDetails(
+        sound: 'duty_chime.caf',
+        presentAlert: true,
+        presentBadge: false,
+        presentSound: true,
+      ),
+    );
+    await _plugin.show(
+      _lowFuelReminderId,
+      'Rider Khata • Refill Estimate',
+      'Estimated fuel range is under 40 km$rangeText — plan a fuel stop.',
+      details,
+    );
+    await prefs.setString(_lowFuelDateKey, today);
   }
 
   Future<bool> _zonedScheduleWithFallback({

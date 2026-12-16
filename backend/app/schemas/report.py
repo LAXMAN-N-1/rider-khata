@@ -48,6 +48,18 @@ class SmartInsightOut(BaseModel):
     tone: Literal["positive", "warning", "info"]
 
 
+class ReportFuelSummary(BaseModel):
+    km_ridden: Decimal = Decimal("0.0")
+    litres: Decimal = Decimal("0.00")
+    fuel_cost: Decimal = Decimal("0.00")
+    average_mileage: Decimal | None = None
+    average_price_per_litre: Decimal | None = None
+    fuel_cost_per_km: Decimal | None = None
+    earnings_per_km: Decimal | None = None
+    net_after_fuel: Decimal | None = None
+    fuel_percent_of_income: Decimal | None = None
+
+
 class ReportSummaryOut(BaseModel):
     period: ReportPeriod
     from_date: date
@@ -66,6 +78,7 @@ class ReportSummaryOut(BaseModel):
     top_spend_category: TopSpendCategoryOut | None
     change_vs_previous: PeriodChangeOut
     insights: list[SmartInsightOut]
+    fuel: ReportFuelSummary | None = None
 
 
 class DailyIncomePoint(BaseModel):

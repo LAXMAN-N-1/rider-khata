@@ -13,6 +13,8 @@ import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
+import 'package:rider_khata/features/fuel/ui/vehicle_settings_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/reports/ui/export_report_sheet.dart';
@@ -244,6 +246,16 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/manage-categories'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.two_wheeler_outlined),
+                    title: const Text(AppStrings.vehicleSettingsTitle),
+                    subtitle: Text(
+                      ref.watch(vehicleProvider).valueOrNull?.name ?? 'My bike',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showVehicleSettingsSheet(context, ref),
                   ),
                   if (!kReleaseMode) ...[
                     const Divider(height: 1),
@@ -484,6 +496,35 @@ class _ReportSummaryContent extends StatelessWidget {
               ? '—'
               : MoneyFormatter.formatInr(report.perHourPaise!),
         ),
+        if (report.fuel != null &&
+            ((report.fuel!.fuelCostPaise ?? 0) > 0 ||
+                report.fuel!.averageMileage != null ||
+                report.fuel!.earningsPerKmPaise != null)) ...[
+          const Divider(height: 16),
+          if (report.fuel!.averageMileage != null)
+            _ReportRow(
+              label: 'Avg mileage',
+              value: '${report.fuel!.averageMileage} km/l',
+              color: AppColors.successGreen,
+            ),
+          if (report.fuel!.earningsPerKmPaise != null)
+            _ReportRow(
+              label: 'Earnings / km',
+              value: MoneyFormatter.formatInr(
+                report.fuel!.earningsPerKmPaise!,
+                showDecimals: true,
+              ),
+              color: AppColors.successGreen,
+            ),
+          if (report.fuel!.netAfterFuelPaise != null)
+            _ReportRow(
+              label: 'Net after fuel',
+              value: MoneyFormatter.formatInr(
+                report.fuel!.netAfterFuelPaise!,
+                showPlusSign: true,
+              ),
+            ),
+        ],
         _ReportRow(
           label: 'Best day',
           value: report.bestDay == null

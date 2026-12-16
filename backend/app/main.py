@@ -14,6 +14,7 @@ from app.routers import (
     auth,
     categories,
     dashboard,
+    fuel,
     income,
     me,
     quick_adds,
@@ -78,6 +79,7 @@ def create_app() -> FastAPI:
     application.include_router(targets.router, prefix=settings.api_v1_prefix)
     application.include_router(reports.router, prefix=settings.api_v1_prefix)
     application.include_router(dashboard.router, prefix=settings.api_v1_prefix)
+    application.include_router(fuel.router, prefix=settings.api_v1_prefix)
     application.include_router(app_info.router, prefix=settings.api_v1_prefix)
 
     return application

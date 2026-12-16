@@ -81,9 +81,15 @@ class AppStrings {
   // Add / Edit Sheet
   static const String addIncomeTab = 'Income';
   static const String addSpendTab = 'Spend';
+  static const String addFuelTab = 'Fuel';
   static const String addEntryTitle = 'Log Entry';
   static const String editIncomeTitle = 'Edit Income';
   static const String editSpendTitle = 'Edit Spend';
+  static const String editFuelTitle = 'Edit Fuel Fill';
+  static const String fuelAndMileageTitle = 'Fuel & Mileage';
+  static const String vehicleSettingsTitle = 'Vehicle Settings';
+  static const String fuelEmptyMessage =
+      'Fill your tank to full each time for the most accurate mileage.';
   static const String dateLabel = 'Date';
   static const String orderEarningsLabel = 'Order earnings (₹)';
   static const String incentiveLabel = 'Incentive (₹)';

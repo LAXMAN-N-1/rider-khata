@@ -173,6 +173,8 @@ def spend_to_out(
     entry: SpendEntry,
     by_id: dict[UUID, SpendCategoryModel],
     by_slug: dict[str, SpendCategoryModel],
+    *,
+    fuel_log_id: UUID | None = None,
 ) -> SpendOut:
     """Serialize SpendEntry with live category metadata resolved by category_id or slug."""
     cat = by_id.get(entry.category_id) if entry.category_id else None
@@ -189,6 +191,7 @@ def spend_to_out(
         category_icon=cat.icon if cat is not None else None,
         note=entry.note,
         client_id=entry.client_id,
+        fuel_log_id=fuel_log_id,
         created_at=entry.created_at,
         updated_at=entry.updated_at,
     )

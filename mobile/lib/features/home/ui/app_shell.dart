@@ -110,11 +110,19 @@ class _AppShellState extends ConsumerState<AppShell> {
     final dash = ref.read(dashboardTodayProvider).valueOrNull;
     final loggedToday = (dash?.todayIncome.totalPaise ?? 0) > 0;
     try {
-      await ref.read(notificationServiceProvider).syncDailyReminder(
+      final notif = ref.read(notificationServiceProvider);
+      await notif.syncDailyReminder(
             enabled: user.reminderEnabled,
             reminderTime: user.reminderTime,
             incomeLoggedToday: loggedToday,
           );
+      final fuel = dash?.fuel;
+      if (fuel != null && fuel.lowRangeWarning == true) {
+        await notif.notifyLowFuelRangeIfNeeded(
+          lowRangeWarning: true,
+          estimatedRangeKm: fuel.estimatedRangeKm,
+        );
+      }
     } catch (_) {
       // Ignore notification scheduling errors in widget test / unsupported environments.
     }

@@ -23,6 +23,7 @@ from app.schemas.report import (
     IncomeSplitPercentages,
     IncomeSplitTotals,
     PeriodChangeOut,
+    ReportFuelSummary,
     ReportPeriod,
     ReportSummaryOut,
     SmartInsightOut,
@@ -31,6 +32,7 @@ from app.schemas.report import (
     TopSpendCategoryOut,
 )
 from app.services.categories import build_category_lookup
+from app.services.fuel import build_fuel_summary
 
 _WEEKDAY_NAMES = (
     "Monday",
@@ -452,6 +454,29 @@ def build_report_summary(
                 )
             )
 
+    fuel_summary = build_fuel_summary(
+        db,
+        user.id,
+        period,
+        ref_date,
+        custom_from=from_date,
+        custom_to=to_date,
+    )
+    for fi in fuel_summary.insights:
+        insights.append(SmartInsightOut(code=fi.code, title=fi.title, tone=fi.tone))
+
+    fuel_block = ReportFuelSummary(
+        km_ridden=fuel_summary.km_ridden,
+        litres=fuel_summary.litres,
+        fuel_cost=fuel_summary.fuel_cost,
+        average_mileage=fuel_summary.average_mileage,
+        average_price_per_litre=fuel_summary.average_price_per_litre,
+        fuel_cost_per_km=fuel_summary.fuel_cost_per_km,
+        earnings_per_km=fuel_summary.earnings_per_km,
+        net_after_fuel=fuel_summary.net_after_fuel,
+        fuel_percent_of_income=fuel_summary.fuel_percent_of_income,
+    )
+
     return ReportSummaryOut(
         period=period,
         from_date=from_date,
@@ -474,6 +499,7 @@ def build_report_summary(
             net_percent=_pct_change(net_profit, prev_net),
         ),
         insights=insights,
+        fuel=fuel_block,
     )
 
 

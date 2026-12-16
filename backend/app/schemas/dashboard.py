@@ -35,6 +35,19 @@ class DashboardTargetSummary(BaseModel):
     deadline: date | None
 
 
+class DashboardFuelSummary(BaseModel):
+    last_mileage: Decimal | None = None
+    average_mileage: Decimal | None = None
+    km_since_last_fill: Decimal | None = None
+    fuel_cost_this_week: Decimal = Decimal("0.00")
+    estimated_fuel_today: Decimal | None = None
+    net_after_fuel_today: Decimal | None = None
+    estimated_range_km: Decimal | None = None
+    low_range_warning: bool = False
+    last_odometer_km: Decimal | None = None
+    last_rate_per_litre: Decimal | None = None
+
+
 class DashboardTodayOut(BaseModel):
     date: date
     today_income: TodayIncomeSummary
@@ -47,3 +60,4 @@ class DashboardTodayOut(BaseModel):
     last_7_days: Last7DaysSummary
     top_targets: list[DashboardTargetSummary]
     recent_spends: list[SpendOut]
+    fuel: DashboardFuelSummary | None = None

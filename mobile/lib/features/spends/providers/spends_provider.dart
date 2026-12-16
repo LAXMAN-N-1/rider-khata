@@ -4,6 +4,7 @@ import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
@@ -63,4 +64,9 @@ void refreshAllLedgerData(WidgetRef ref) {
   ref.invalidate(reportSummaryProvider);
   ref.invalidate(incomeAnalysisProvider);
   ref.invalidate(spendAnalysisProvider);
+  ref.invalidate(vehicleProvider);
+  ref.invalidate(fuelSummaryProvider);
+  ref.invalidate(fuelMileageSeriesProvider);
+  ref.invalidate(fuelEstimateProvider);
+  ref.invalidate(fuelLogsListProvider);
 }

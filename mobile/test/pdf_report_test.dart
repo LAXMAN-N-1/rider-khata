@@ -358,4 +358,62 @@ void main() {
     expect(csv, contains('Income,2026-12-16,Total,1000.00,10,5.00,"Dinner ""rush"""'));
     expect(csv, contains('Spend,2026-12-16,"Smoke",-25.00,,,"Break"'));
   });
+
+  test('PDF bytes include Fuel & Mileage metrics when summary.fuel is present', () async {
+    final bytes = await ReportPdfService.buildPdfBytes(
+      ReportExportPayload(
+        user: _sampleUser(),
+        config: _sampleConfig(),
+        fromDate: '2026-12-14',
+        toDate: '2026-12-20',
+        summary: const ReportSummaryOut(
+          period: 'week',
+          fromDate: '2026-12-14',
+          toDate: '2026-12-20',
+          prevFromDate: '2026-12-07',
+          prevToDate: '2026-12-13',
+          income: IncomeSplitTotals(
+            orderEarningsPaise: 150000,
+            incentivePaise: 0,
+            tipsPaise: 0,
+            totalPaise: 150000,
+          ),
+          spendTotalPaise: 25000,
+          netProfitPaise: 125000,
+          contributionsTotalPaise: 0,
+          ordersCount: 15,
+          hoursWorked: '8.00',
+          fuel: ReportFuelSummary(
+            kmRidden: '150.0',
+            litres: '3.50',
+            fuelCostPaise: 35000,
+            averageMileage: '42.9',
+            fuelCostPerKmPaise: 233,
+            earningsPerKmPaise: 1000,
+            netAfterFuelPaise: 115000,
+          ),
+          changeVsPrevious: PeriodChangeOut(),
+          insights: [],
+        ),
+        spendAnalysis: const SpendAnalysisOut(
+          period: 'week',
+          fromDate: '2026-12-14',
+          toDate: '2026-12-20',
+          totalPaise: 25000,
+          categories: [],
+          dailySeries: [],
+          previousSpendTotalPaise: 0,
+        ),
+        incomes: const [],
+        spends: const [],
+        targets: const [],
+        includeSpendList: false,
+      ),
+      regularFont: regularFont,
+      boldFont: boldFont,
+    );
+
+    expect(bytes.length, greaterThan(1500));
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
 }

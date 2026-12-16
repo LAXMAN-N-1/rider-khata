@@ -334,6 +334,54 @@ class ReportPdfService {
             pw.SizedBox(height: 14),
           ]);
 
+          final fuel = summary.fuel;
+          if (fuel != null &&
+              ((fuel.fuelCostPaise ?? 0) > 0 ||
+                  fuel.averageMileage != null ||
+                  (double.tryParse(fuel.kmRidden ?? '0') ?? 0) > 0)) {
+            widgets.addAll([
+              pw.Container(
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: borderGray),
+                  borderRadius: pw.BorderRadius.circular(8),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      'Fuel & Mileage',
+                      style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                    ),
+                    pw.SizedBox(height: 6),
+                    _kv('KM Ridden', '${fuel.kmRidden ?? '0.0'} km'),
+                    _kv('Fuel Bought', '${fuel.litres ?? '0.00'} L'),
+                    _kv(
+                      'Fuel Cost',
+                      MoneyFormatter.formatInr(fuel.fuelCostPaise ?? 0),
+                      color: brandRed,
+                    ),
+                    _kv(
+                      'Average Mileage',
+                      fuel.averageMileage != null ? '${fuel.averageMileage} km/l' : '-',
+                      color: brandGreen,
+                    ),
+                    _kv(
+                      'Earnings / km',
+                      fuel.earningsPerKmPaise != null
+                          ? MoneyFormatter.formatInr(
+                              fuel.earningsPerKmPaise!,
+                              showDecimals: true,
+                            )
+                          : '-',
+                    ),
+                  ],
+                ),
+              ),
+              pw.SizedBox(height: 14),
+            ]);
+          }
+
           // Daily Breakdown Table
           if (dailyRows.isNotEmpty) {
             widgets.addAll([

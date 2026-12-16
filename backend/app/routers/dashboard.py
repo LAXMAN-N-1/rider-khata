@@ -12,9 +12,21 @@ from app.models.income import IncomeEntry
 from app.models.spend import SpendEntry
 from app.models.target import TargetContribution
 from app.models.user import User
+from app.models.vehicle import FuelLog
 from app.schemas.common import round_money
-from app.schemas.dashboard import DashboardTodayOut, Last7DaysSummary, TodayIncomeSummary
+from app.schemas.dashboard import (
+    DashboardFuelSummary,
+    DashboardTodayOut,
+    Last7DaysSummary,
+    TodayIncomeSummary,
+)
 from app.services.categories import build_category_lookup, spend_to_out
+from app.services.fuel import (
+    build_fuel_estimate,
+    build_fuel_summary,
+    compute_daily_km_map,
+    get_or_create_primary_vehicle,
+)
 from app.services.targets import get_top_dashboard_targets
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -123,6 +135,55 @@ def get_dashboard_today(
     ).all()
 
     by_id, by_slug = build_category_lookup(db, current_user.id)
+    spend_ids = [row.id for row in recent_spend_rows]
+    fuel_map: dict = {}
+    if spend_ids:
+        fuel_rows = db.execute(
+            select(FuelLog.spend_entry_id, FuelLog.id).where(
+                FuelLog.user_id == current_user.id,
+                FuelLog.deleted_at.is_(None),
+                FuelLog.spend_entry_id.in_(spend_ids),
+            )
+        ).all()
+        fuel_map = {sid: fid for sid, fid in fuel_rows if sid is not None}
+
+    vehicle = get_or_create_primary_vehicle(db, current_user.id)
+    fuel_week = build_fuel_summary(
+        db,
+        current_user.id,
+        "week",
+        ref_date,
+        vehicle_id=vehicle.id,
+        custom_from=window_start,
+        custom_to=ref_date,
+    )
+    fuel_est = build_fuel_estimate(
+        db,
+        current_user.id,
+        vehicle_id=vehicle.id,
+        ref_date=ref_date,
+    )
+    today_km_map = compute_daily_km_map(db, current_user.id, vehicle.id, ref_date, ref_date)
+    today_km = today_km_map.get(ref_date)
+    est_fuel_today: Decimal | None = None
+    net_after_fuel_today: Decimal | None = None
+    if today_km is not None and today_km > Decimal("0.0") and fuel_week.fuel_cost_per_km is not None:
+        est_fuel_today = round_money(today_km * fuel_week.fuel_cost_per_km)
+        net_after_fuel_today = round_money(today_income_total - est_fuel_today)
+
+    fuel_block = DashboardFuelSummary(
+        last_mileage=fuel_week.last_fill_mileage,
+        average_mileage=fuel_week.lifetime_avg_mileage or fuel_week.average_mileage,
+        km_since_last_fill=fuel_week.km_since_last_fill,
+        fuel_cost_this_week=fuel_week.fuel_cost,
+        estimated_fuel_today=est_fuel_today,
+        net_after_fuel_today=net_after_fuel_today,
+        estimated_range_km=fuel_est.estimated_range_km,
+        low_range_warning=fuel_est.low_range_warning,
+        last_odometer_km=fuel_week.last_odometer_km,
+        last_rate_per_litre=fuel_week.last_rate_per_litre,
+    )
+
     return DashboardTodayOut(
         date=ref_date,
         today_income=TodayIncomeSummary(
@@ -147,5 +208,9 @@ def get_dashboard_today(
             saved=round_money(Decimal(rolling_saved_raw or 0)),
         ),
         top_targets=top_targets,
-        recent_spends=[spend_to_out(row, by_id, by_slug) for row in recent_spend_rows],
+        recent_spends=[
+            spend_to_out(row, by_id, by_slug, fuel_log_id=fuel_map.get(row.id))
+            for row in recent_spend_rows
+        ],
+        fuel=fuel_block,
     )

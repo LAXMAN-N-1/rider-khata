@@ -11,6 +11,7 @@ from app.core.rate_limit import enforce_phone_rate_limit, limiter
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.quick_add import QuickAdd
 from app.models.user import User
+from app.models.vehicle import Vehicle
 from app.schemas.user import AuthResponse, LoginRequest, MessageResponse, RegisterRequest, UserOut
 from app.services.categories import seed_default_categories_for_user
 
@@ -48,6 +49,7 @@ def register(
     db.add(user)
     try:
         db.flush()
+        db.add(Vehicle(user_id=user.id, name="My bike", fuel_type="petrol"))
         seeded_cats = seed_default_categories_for_user(db, user.id)
         for qa in DEFAULT_QUICK_ADDS:
             cat_slug = str(qa["category"])

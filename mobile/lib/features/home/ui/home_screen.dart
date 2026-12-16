@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
@@ -15,6 +16,7 @@ import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
+import 'package:rider_khata/features/fuel/ui/vehicle_settings_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
@@ -151,6 +153,14 @@ class HomeScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     _TodayCard(dashboard: dash),
+                    if (dash.fuel != null) ...[
+                      const SizedBox(height: 12),
+                      _HomeFuelCard(
+                        fuel: dash.fuel!,
+                        onTap: () => context.push('/fuel'),
+                        onUpdateOdometer: () => showUpdateOdometerDialog(context, ref),
+                      ),
+                    ],
                     if (insights.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       _HomeInsightsCard(insights: insights.take(2).toList()),
@@ -1194,6 +1204,170 @@ class _HomeInsightsCard extends StatelessWidget {
               );
             }),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeFuelCard extends StatelessWidget {
+  final DashboardFuelSummary fuel;
+  final VoidCallback onTap;
+  final VoidCallback onUpdateOdometer;
+
+  const _HomeFuelCard({
+    required this.fuel,
+    required this.onTap,
+    required this.onUpdateOdometer,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final lastM = double.tryParse(fuel.lastMileage ?? '');
+    final avgM = double.tryParse(fuel.averageMileage ?? '');
+    final delta = (lastM != null && avgM != null) ? lastM - avgM : null;
+    final hasAnyFuel =
+        lastM != null ||
+        avgM != null ||
+        (fuel.fuelCostThisWeekPaise ?? 0) > 0 ||
+        fuel.lastOdometerKm != null;
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.local_gas_station_outlined, color: AppColors.primaryRed),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      AppStrings.fuelAndMileageTitle,
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: onUpdateOdometer,
+                    child: const Text('Update odo'),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              if (!hasAnyFuel) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Tap + → Fuel on your next petrol fill to track real km/l & fuel profit.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ] else ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Last fill', style: Theme.of(context).textTheme.bodySmall),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Text(
+                                lastM != null ? '${lastM.toStringAsFixed(1)} km/l' : '--',
+                                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 16),
+                              ),
+                              if (delta != null) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  delta >= 0 ? Icons.arrow_upward : Icons.arrow_downward,
+                                  size: 14,
+                                  color: delta >= 0
+                                      ? AppColors.successGreen
+                                      : AppColors.negativeRed,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Avg mileage', style: Theme.of(context).textTheme.bodySmall),
+                          const SizedBox(height: 2),
+                          Text(
+                            avgM != null ? '${avgM.toStringAsFixed(1)} km/l' : '--',
+                            style: AppTheme.tabularAmountStyle.copyWith(
+                              fontSize: 16,
+                              color: AppColors.successGreen,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Fuel (7d)', style: Theme.of(context).textTheme.bodySmall),
+                          const SizedBox(height: 2),
+                          Text(
+                            MoneyFormatter.formatInr(fuel.fuelCostThisWeekPaise ?? 0),
+                            style: AppTheme.tabularAmountStyle.copyWith(
+                              fontSize: 16,
+                              color: AppColors.negativeRed,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    if (fuel.kmSinceLastFill != null)
+                      Text(
+                        'Since last fill: ${fuel.kmSinceLastFill} km',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    if (fuel.netAfterFuelTodayPaise != null)
+                      Text(
+                        'Net after fuel today: ${MoneyFormatter.formatInr(fuel.netAfterFuelTodayPaise!, showPlusSign: true)}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.successGreen,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    if (fuel.estimatedRangeKm != null)
+                      Text(
+                        'Est. range: ~${fuel.estimatedRangeKm} km',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: fuel.lowRangeWarning == true
+                                  ? AppColors.negativeRed
+                                  : null,
+                              fontWeight: fuel.lowRangeWarning == true
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

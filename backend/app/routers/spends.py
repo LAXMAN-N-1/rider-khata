@@ -1,4 +1,5 @@
-from datetime import date
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, status
@@ -6,19 +7,40 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.constants import MAX_FUEL_LITRES, MIN_FUEL_LITRES
 from app.core.db import get_db
 from app.core.deps import get_current_user
+from app.core.errors import AppError
 from app.models.spend import SpendEntry
 from app.models.user import User
+from app.models.vehicle import FuelLog
+from app.schemas.fuel import round_2
 from app.schemas.spend import SpendCreate, SpendListOut, SpendOut, SpendUpdate
 from app.services.categories import (
     build_category_lookup,
     resolve_spend_category,
     spend_to_out,
 )
-from app.services.crud import get_owned_or_404, soft_delete_owned
+from app.services.crud import get_owned_or_404
 
 router = APIRouter(prefix="/spends", tags=["spends"])
+
+
+def _fuel_log_map_for_spends(
+    db: Session,
+    user_id: UUID,
+    spend_ids: list[UUID],
+) -> dict[UUID, UUID]:
+    if not spend_ids:
+        return {}
+    rows = db.execute(
+        select(FuelLog.spend_entry_id, FuelLog.id).where(
+            FuelLog.user_id == user_id,
+            FuelLog.deleted_at.is_(None),
+            FuelLog.spend_entry_id.in_(spend_ids),
+        )
+    ).all()
+    return {spend_id: fuel_id for spend_id, fuel_id in rows if spend_id is not None}
 
 
 @router.get("", response_model=SpendListOut)
@@ -56,8 +78,9 @@ def list_spends(
     ).all()
 
     by_id, by_slug = build_category_lookup(db, current_user.id)
+    fuel_map = _fuel_log_map_for_spends(db, current_user.id, [row.id for row in rows])
     return SpendListOut(
-        items=[spend_to_out(row, by_id, by_slug) for row in rows],
+        items=[spend_to_out(row, by_id, by_slug, fuel_log_id=fuel_map.get(row.id)) for row in rows],
         total=total,
         limit=limit,
         offset=offset,
@@ -129,7 +152,8 @@ def get_spend(
     """Fetch a single active spend entry owned by the authenticated user."""
     entry = get_owned_or_404(db, SpendEntry, spend_id, current_user.id, "Spend entry")
     by_id, by_slug = build_category_lookup(db, current_user.id)
-    return spend_to_out(entry, by_id, by_slug)
+    fuel_map = _fuel_log_map_for_spends(db, current_user.id, [entry.id])
+    return spend_to_out(entry, by_id, by_slug, fuel_log_id=fuel_map.get(entry.id))
 
 
 @router.put("/{spend_id}", response_model=SpendOut)
@@ -139,7 +163,7 @@ def update_spend(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SpendOut:
-    """Update an existing spend entry owned by the authenticated user."""
+    """Update an existing spend entry and sync any linked fuel log in one transaction."""
     entry = get_owned_or_404(db, SpendEntry, spend_id, current_user.id, "Spend entry")
 
     updates = payload.model_dump(exclude_unset=True)
@@ -159,10 +183,33 @@ def update_spend(
         setattr(entry, field, value)
 
     db.add(entry)
+    linked_log = db.scalar(
+        select(FuelLog).where(
+            FuelLog.user_id == current_user.id,
+            FuelLog.spend_entry_id == entry.id,
+            FuelLog.deleted_at.is_(None),
+        )
+    )
+    if linked_log is not None:
+        linked_log.log_date = entry.entry_date
+        if "amount" in updates and linked_log.price_per_litre > Decimal("0.00"):
+            new_litres = round_2(entry.amount / linked_log.price_per_litre)
+            if new_litres < MIN_FUEL_LITRES or new_litres > MAX_FUEL_LITRES:
+                raise AppError(
+                    status_code=422,
+                    detail="Updated amount results in fuel litres outside 0.5–60.0 L; edit the fuel log directly.",
+                    code="validation_error",
+                )
+            linked_log.amount = entry.amount
+            linked_log.litres = new_litres
+        if "note" in updates:
+            linked_log.note = entry.note
+        db.add(linked_log)
+
     db.commit()
     db.refresh(entry)
     by_id, by_slug = build_category_lookup(db, current_user.id)
-    return spend_to_out(entry, by_id, by_slug)
+    return spend_to_out(entry, by_id, by_slug, fuel_log_id=linked_log.id if linked_log else None)
 
 
 @router.delete("/{spend_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -171,8 +218,30 @@ def delete_spend(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Soft-delete a spend entry idempotently (204 if deleted, 404 if not owned)."""
-    soft_delete_owned(db, SpendEntry, spend_id, current_user.id, "Spend entry")
+    """Soft-delete a spend entry (and linked fuel log) idempotently (204 if deleted, 404 if not owned)."""
+    entry = get_owned_or_404(
+        db,
+        SpendEntry,
+        spend_id,
+        current_user.id,
+        "Spend entry",
+        include_deleted=True,
+    )
+    now = datetime.now(UTC)
+    if entry.deleted_at is None:
+        entry.deleted_at = now
+        db.add(entry)
+    linked_log = db.scalar(
+        select(FuelLog).where(
+            FuelLog.user_id == current_user.id,
+            FuelLog.spend_entry_id == entry.id,
+            FuelLog.deleted_at.is_(None),
+        )
+    )
+    if linked_log is not None:
+        linked_log.deleted_at = now
+        db.add(linked_log)
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -182,7 +251,7 @@ def restore_spend(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SpendOut:
-    """Restore a soft-deleted spend entry (supports persistent Undo)."""
+    """Restore a soft-deleted spend entry and linked fuel log (supports persistent Undo)."""
     entry = get_owned_or_404(
         db,
         SpendEntry,
@@ -194,7 +263,20 @@ def restore_spend(
     if entry.deleted_at is not None:
         entry.deleted_at = None
         db.add(entry)
-        db.commit()
-        db.refresh(entry)
+    linked_log = db.scalar(
+        select(FuelLog).where(
+            FuelLog.user_id == current_user.id,
+            FuelLog.spend_entry_id == entry.id,
+            FuelLog.deleted_at.is_not(None),
+        )
+    )
+    if linked_log is not None:
+        linked_log.deleted_at = None
+        db.add(linked_log)
+    db.commit()
+    db.refresh(entry)
     by_id, by_slug = build_category_lookup(db, current_user.id)
-    return spend_to_out(entry, by_id, by_slug)
+    active_log_id = linked_log.id if linked_log is not None else _fuel_log_map_for_spends(
+        db, current_user.id, [entry.id]
+    ).get(entry.id)
+    return spend_to_out(entry, by_id, by_slug, fuel_log_id=active_log_id)

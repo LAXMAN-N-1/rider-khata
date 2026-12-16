@@ -19,6 +19,7 @@ from app.models.income import IncomeEntry  # noqa: E402
 from app.models.quick_add import QuickAdd  # noqa: E402
 from app.models.spend import SpendEntry  # noqa: E402
 from app.models.target import Target, TargetContribution  # noqa: E402
+from app.models.vehicle import FuelLog, OdometerReading  # noqa: E402
 
 
 def main() -> int:
@@ -27,7 +28,15 @@ def main() -> int:
     args = parser.parse_args()
 
     cutoff = datetime.now(UTC) - timedelta(days=max(1, args.days))
-    models = (TargetContribution, Target, SpendEntry, IncomeEntry, QuickAdd)
+    models = (
+        FuelLog,
+        OdometerReading,
+        TargetContribution,
+        Target,
+        SpendEntry,
+        IncomeEntry,
+        QuickAdd,
+    )
     with SessionLocal() as db:
         total = 0
         for model in models:

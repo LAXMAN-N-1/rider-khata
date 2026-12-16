@@ -22,6 +22,8 @@ deploy/.env
 *.jks
 *.keystore
 key.properties
+backups/
+*.dump
 
 # Flutter / Android
 mobile/.dart_tool/

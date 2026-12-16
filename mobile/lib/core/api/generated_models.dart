@@ -22,6 +22,12 @@ class ApiPaths {
   static const String reportsIncomeAnalysis = '/api/v1/reports/income-analysis';
   static const String reportsSpendAnalysis = '/api/v1/reports/spend-analysis';
   static const String dashboardToday = '/api/v1/dashboard/today';
+  static const String vehicle = '/api/v1/vehicle';
+  static const String fuelLogs = '/api/v1/fuel-logs';
+  static const String fuelSummary = '/api/v1/fuel/summary';
+  static const String fuelMileage = '/api/v1/fuel/mileage';
+  static const String fuelEstimate = '/api/v1/fuel/estimate';
+  static const String odometerReadings = '/api/v1/odometer-readings';
   static const String appVersion = '/api/v1/app/version';
   static const String appConfig = '/api/v1/app/config';
 }
@@ -578,6 +584,62 @@ class DailySpendPoint {
   }
 }
 
+class DashboardFuelSummary {
+  final String? lastMileage;
+  final String? averageMileage;
+  final String? kmSinceLastFill;
+  final int? fuelCostThisWeekPaise;
+  final int? estimatedFuelTodayPaise;
+  final int? netAfterFuelTodayPaise;
+  final String? estimatedRangeKm;
+  final bool? lowRangeWarning;
+  final String? lastOdometerKm;
+  final int? lastRatePerLitrePaise;
+
+  const DashboardFuelSummary({
+    this.lastMileage,
+    this.averageMileage,
+    this.kmSinceLastFill,
+    this.fuelCostThisWeekPaise,
+    this.estimatedFuelTodayPaise,
+    this.netAfterFuelTodayPaise,
+    this.estimatedRangeKm,
+    this.lowRangeWarning,
+    this.lastOdometerKm,
+    this.lastRatePerLitrePaise,
+  });
+
+  factory DashboardFuelSummary.fromJson(Map<String, dynamic> json) {
+    return DashboardFuelSummary(
+      lastMileage: json['last_mileage']?.toString(),
+      averageMileage: json['average_mileage']?.toString(),
+      kmSinceLastFill: json['km_since_last_fill']?.toString(),
+      fuelCostThisWeekPaise: json['fuel_cost_this_week'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost_this_week']),
+      estimatedFuelTodayPaise: json['estimated_fuel_today'] == null ? null : MoneyFormatter.parsePaise(json['estimated_fuel_today']),
+      netAfterFuelTodayPaise: json['net_after_fuel_today'] == null ? null : MoneyFormatter.parsePaise(json['net_after_fuel_today']),
+      estimatedRangeKm: json['estimated_range_km']?.toString(),
+      lowRangeWarning: json['low_range_warning'] as bool?,
+      lastOdometerKm: json['last_odometer_km']?.toString(),
+      lastRatePerLitrePaise: json['last_rate_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['last_rate_per_litre']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (lastMileage != null) 'last_mileage': lastMileage,
+      if (averageMileage != null) 'average_mileage': averageMileage,
+      if (kmSinceLastFill != null) 'km_since_last_fill': kmSinceLastFill,
+      if (fuelCostThisWeekPaise != null) 'fuel_cost_this_week': MoneyFormatter.paiseToApiString(fuelCostThisWeekPaise!),
+      if (estimatedFuelTodayPaise != null) 'estimated_fuel_today': MoneyFormatter.paiseToApiString(estimatedFuelTodayPaise!),
+      if (netAfterFuelTodayPaise != null) 'net_after_fuel_today': MoneyFormatter.paiseToApiString(netAfterFuelTodayPaise!),
+      if (estimatedRangeKm != null) 'estimated_range_km': estimatedRangeKm,
+      if (lowRangeWarning != null) 'low_range_warning': lowRangeWarning,
+      if (lastOdometerKm != null) 'last_odometer_km': lastOdometerKm,
+      if (lastRatePerLitrePaise != null) 'last_rate_per_litre': MoneyFormatter.paiseToApiString(lastRatePerLitrePaise!),
+    };
+  }
+}
+
 class DashboardTargetSummary {
   final String id;
   final String name;
@@ -638,6 +700,7 @@ class DashboardTodayOut {
   final Last7DaysSummary last7Days;
   final List<DashboardTargetSummary> topTargets;
   final List<SpendOut> recentSpends;
+  final DashboardFuelSummary? fuel;
 
   const DashboardTodayOut({
     required this.date,
@@ -651,6 +714,7 @@ class DashboardTodayOut {
     required this.last7Days,
     required this.topTargets,
     required this.recentSpends,
+    this.fuel,
   });
 
   factory DashboardTodayOut.fromJson(Map<String, dynamic> json) {
@@ -666,6 +730,7 @@ class DashboardTodayOut {
       last7Days: Last7DaysSummary.fromJson(json['last_7_days'] as Map<String, dynamic>),
       topTargets: json['top_targets'] == null ? const [] : (json['top_targets'] as List<dynamic>).map((e) => DashboardTargetSummary.fromJson(e as Map<String, dynamic>)).toList(),
       recentSpends: json['recent_spends'] == null ? const [] : (json['recent_spends'] as List<dynamic>).map((e) => SpendOut.fromJson(e as Map<String, dynamic>)).toList(),
+      fuel: json['fuel'] == null ? null : DashboardFuelSummary.fromJson(json['fuel'] as Map<String, dynamic>),
     );
   }
 
@@ -682,6 +747,7 @@ class DashboardTodayOut {
       'last_7_days': last7Days.toJson(),
       'top_targets': topTargets.map((e) => e.toJson()).toList(),
       'recent_spends': recentSpends.map((e) => e.toJson()).toList(),
+      if (fuel != null) 'fuel': fuel!.toJson(),
     };
   }
 }
@@ -702,6 +768,570 @@ class DeleteMeRequest {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'password': password,
+    };
+  }
+}
+
+class FuelEstimateOut {
+  final String vehicleId;
+  final String? tankCapacityL;
+  final String? averageMileageKmL;
+  final String? lastFullOdometerKm;
+  final String? latestOdometerKm;
+  final String? kmSinceLastFull;
+  final String? estimatedFuelLeftL;
+  final String? estimatedRangeKm;
+  final String? avgKmPerDay;
+  final String? nextFillDate;
+  final bool? lowRangeWarning;
+  final bool? isEstimate;
+  final String? statusNote;
+
+  const FuelEstimateOut({
+    required this.vehicleId,
+    this.tankCapacityL,
+    this.averageMileageKmL,
+    this.lastFullOdometerKm,
+    this.latestOdometerKm,
+    this.kmSinceLastFull,
+    this.estimatedFuelLeftL,
+    this.estimatedRangeKm,
+    this.avgKmPerDay,
+    this.nextFillDate,
+    this.lowRangeWarning,
+    this.isEstimate,
+    this.statusNote,
+  });
+
+  factory FuelEstimateOut.fromJson(Map<String, dynamic> json) {
+    return FuelEstimateOut(
+      vehicleId: (json['vehicle_id'] ?? '').toString(),
+      tankCapacityL: json['tank_capacity_l']?.toString(),
+      averageMileageKmL: json['average_mileage_km_l']?.toString(),
+      lastFullOdometerKm: json['last_full_odometer_km']?.toString(),
+      latestOdometerKm: json['latest_odometer_km']?.toString(),
+      kmSinceLastFull: json['km_since_last_full']?.toString(),
+      estimatedFuelLeftL: json['estimated_fuel_left_l']?.toString(),
+      estimatedRangeKm: json['estimated_range_km']?.toString(),
+      avgKmPerDay: json['avg_km_per_day']?.toString(),
+      nextFillDate: json['next_fill_date']?.toString(),
+      lowRangeWarning: json['low_range_warning'] as bool?,
+      isEstimate: json['is_estimate'] as bool?,
+      statusNote: json['status_note']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'vehicle_id': vehicleId,
+      if (tankCapacityL != null) 'tank_capacity_l': tankCapacityL,
+      if (averageMileageKmL != null) 'average_mileage_km_l': averageMileageKmL,
+      if (lastFullOdometerKm != null) 'last_full_odometer_km': lastFullOdometerKm,
+      if (latestOdometerKm != null) 'latest_odometer_km': latestOdometerKm,
+      if (kmSinceLastFull != null) 'km_since_last_full': kmSinceLastFull,
+      if (estimatedFuelLeftL != null) 'estimated_fuel_left_l': estimatedFuelLeftL,
+      if (estimatedRangeKm != null) 'estimated_range_km': estimatedRangeKm,
+      if (avgKmPerDay != null) 'avg_km_per_day': avgKmPerDay,
+      if (nextFillDate != null) 'next_fill_date': nextFillDate,
+      if (lowRangeWarning != null) 'low_range_warning': lowRangeWarning,
+      if (isEstimate != null) 'is_estimate': isEstimate,
+      if (statusNote != null) 'status_note': statusNote,
+    };
+  }
+}
+
+class FuelInsightOut {
+  final String code;
+  final String title;
+  final String tone;
+
+  const FuelInsightOut({
+    required this.code,
+    required this.title,
+    required this.tone,
+  });
+
+  factory FuelInsightOut.fromJson(Map<String, dynamic> json) {
+    return FuelInsightOut(
+      code: (json['code'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      tone: (json['tone'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'code': code,
+      'title': title,
+      'tone': tone,
+    };
+  }
+}
+
+class FuelLogCreate {
+  final String? vehicleId;
+  final String? logDate;
+  final String odometerKm;
+  final String litres;
+  final int pricePerLitrePaise;
+  final int amountPaise;
+  final bool? isFullTank;
+  final bool? odometerReset;
+  final String? note;
+  final String? pump;
+  final String? clientId;
+
+  const FuelLogCreate({
+    this.vehicleId,
+    this.logDate,
+    required this.odometerKm,
+    required this.litres,
+    required this.pricePerLitrePaise,
+    required this.amountPaise,
+    this.isFullTank,
+    this.odometerReset,
+    this.note,
+    this.pump,
+    this.clientId,
+  });
+
+  factory FuelLogCreate.fromJson(Map<String, dynamic> json) {
+    return FuelLogCreate(
+      vehicleId: json['vehicle_id']?.toString(),
+      logDate: json['log_date']?.toString(),
+      odometerKm: (json['odometer_km'] ?? '').toString(),
+      litres: (json['litres'] ?? '').toString(),
+      pricePerLitrePaise: MoneyFormatter.parsePaise(json['price_per_litre']),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      isFullTank: json['is_full_tank'] as bool?,
+      odometerReset: json['odometer_reset'] as bool?,
+      note: json['note']?.toString(),
+      pump: json['pump']?.toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (vehicleId != null) 'vehicle_id': vehicleId,
+      if (logDate != null) 'log_date': logDate,
+      'odometer_km': odometerKm,
+      'litres': litres,
+      'price_per_litre': MoneyFormatter.paiseToApiString(pricePerLitrePaise),
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      if (isFullTank != null) 'is_full_tank': isFullTank,
+      if (odometerReset != null) 'odometer_reset': odometerReset,
+      if (note != null) 'note': note,
+      if (pump != null) 'pump': pump,
+      if (clientId != null) 'client_id': clientId,
+    };
+  }
+}
+
+class FuelLogListOut {
+  final List<FuelLogOut> items;
+  final int total;
+  final int limit;
+  final int offset;
+
+  const FuelLogListOut({
+    required this.items,
+    required this.total,
+    required this.limit,
+    required this.offset,
+  });
+
+  factory FuelLogListOut.fromJson(Map<String, dynamic> json) {
+    return FuelLogListOut(
+      items: json['items'] == null ? const [] : (json['items'] as List<dynamic>).map((e) => FuelLogOut.fromJson(e as Map<String, dynamic>)).toList(),
+      total: (json['total'] as num).toInt(),
+      limit: (json['limit'] as num).toInt(),
+      offset: (json['offset'] as num).toInt(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'items': items.map((e) => e.toJson()).toList(),
+      'total': total,
+      'limit': limit,
+      'offset': offset,
+    };
+  }
+}
+
+class FuelLogOut {
+  final String id;
+  final String vehicleId;
+  final String logDate;
+  final String odometerKm;
+  final String litres;
+  final int pricePerLitrePaise;
+  final int amountPaise;
+  final bool isFullTank;
+  final bool odometerReset;
+  final bool mileageConfirmed;
+  final String? spendEntryId;
+  final String? note;
+  final String? pump;
+  final String? clientId;
+  final String createdAt;
+  final String updatedAt;
+  final String? mileageKmPerL;
+  final int? costPerKmPaise;
+  final String? distanceSinceLastFillKm;
+  final String? segmentDistanceKm;
+  final String? segmentLitres;
+  final bool? isSuspicious;
+  final List<String>? warnings;
+
+  const FuelLogOut({
+    required this.id,
+    required this.vehicleId,
+    required this.logDate,
+    required this.odometerKm,
+    required this.litres,
+    required this.pricePerLitrePaise,
+    required this.amountPaise,
+    required this.isFullTank,
+    required this.odometerReset,
+    required this.mileageConfirmed,
+    this.spendEntryId,
+    this.note,
+    this.pump,
+    this.clientId,
+    required this.createdAt,
+    required this.updatedAt,
+    this.mileageKmPerL,
+    this.costPerKmPaise,
+    this.distanceSinceLastFillKm,
+    this.segmentDistanceKm,
+    this.segmentLitres,
+    this.isSuspicious,
+    this.warnings,
+  });
+
+  factory FuelLogOut.fromJson(Map<String, dynamic> json) {
+    return FuelLogOut(
+      id: (json['id'] ?? '').toString(),
+      vehicleId: (json['vehicle_id'] ?? '').toString(),
+      logDate: (json['log_date'] ?? '').toString(),
+      odometerKm: (json['odometer_km'] ?? '').toString(),
+      litres: (json['litres'] ?? '').toString(),
+      pricePerLitrePaise: MoneyFormatter.parsePaise(json['price_per_litre']),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      isFullTank: json['is_full_tank'] as bool,
+      odometerReset: json['odometer_reset'] as bool,
+      mileageConfirmed: json['mileage_confirmed'] as bool,
+      spendEntryId: json['spend_entry_id']?.toString(),
+      note: json['note']?.toString(),
+      pump: json['pump']?.toString(),
+      clientId: json['client_id']?.toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+      updatedAt: (json['updated_at'] ?? '').toString(),
+      mileageKmPerL: json['mileage_km_per_l']?.toString(),
+      costPerKmPaise: json['cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['cost_per_km']),
+      distanceSinceLastFillKm: json['distance_since_last_fill_km']?.toString(),
+      segmentDistanceKm: json['segment_distance_km']?.toString(),
+      segmentLitres: json['segment_litres']?.toString(),
+      isSuspicious: json['is_suspicious'] as bool?,
+      warnings: json['warnings'] == null ? null : (json['warnings'] as List<dynamic>).map((e) => e.toString()).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'vehicle_id': vehicleId,
+      'log_date': logDate,
+      'odometer_km': odometerKm,
+      'litres': litres,
+      'price_per_litre': MoneyFormatter.paiseToApiString(pricePerLitrePaise),
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      'is_full_tank': isFullTank,
+      'odometer_reset': odometerReset,
+      'mileage_confirmed': mileageConfirmed,
+      if (spendEntryId != null) 'spend_entry_id': spendEntryId,
+      if (note != null) 'note': note,
+      if (pump != null) 'pump': pump,
+      if (clientId != null) 'client_id': clientId,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+      if (mileageKmPerL != null) 'mileage_km_per_l': mileageKmPerL,
+      if (costPerKmPaise != null) 'cost_per_km': MoneyFormatter.paiseToApiString(costPerKmPaise!),
+      if (distanceSinceLastFillKm != null) 'distance_since_last_fill_km': distanceSinceLastFillKm,
+      if (segmentDistanceKm != null) 'segment_distance_km': segmentDistanceKm,
+      if (segmentLitres != null) 'segment_litres': segmentLitres,
+      if (isSuspicious != null) 'is_suspicious': isSuspicious,
+      if (warnings != null) 'warnings': warnings,
+    };
+  }
+}
+
+class FuelLogUpdate {
+  final String? logDate;
+  final String? odometerKm;
+  final String? litres;
+  final int? pricePerLitrePaise;
+  final int? amountPaise;
+  final bool? isFullTank;
+  final bool? odometerReset;
+  final bool? mileageConfirmed;
+  final String? note;
+  final String? pump;
+
+  const FuelLogUpdate({
+    this.logDate,
+    this.odometerKm,
+    this.litres,
+    this.pricePerLitrePaise,
+    this.amountPaise,
+    this.isFullTank,
+    this.odometerReset,
+    this.mileageConfirmed,
+    this.note,
+    this.pump,
+  });
+
+  factory FuelLogUpdate.fromJson(Map<String, dynamic> json) {
+    return FuelLogUpdate(
+      logDate: json['log_date']?.toString(),
+      odometerKm: json['odometer_km']?.toString(),
+      litres: json['litres']?.toString(),
+      pricePerLitrePaise: json['price_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['price_per_litre']),
+      amountPaise: json['amount'] == null ? null : MoneyFormatter.parsePaise(json['amount']),
+      isFullTank: json['is_full_tank'] as bool?,
+      odometerReset: json['odometer_reset'] as bool?,
+      mileageConfirmed: json['mileage_confirmed'] as bool?,
+      note: json['note']?.toString(),
+      pump: json['pump']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (logDate != null) 'log_date': logDate,
+      if (odometerKm != null) 'odometer_km': odometerKm,
+      if (litres != null) 'litres': litres,
+      if (pricePerLitrePaise != null) 'price_per_litre': MoneyFormatter.paiseToApiString(pricePerLitrePaise!),
+      if (amountPaise != null) 'amount': MoneyFormatter.paiseToApiString(amountPaise!),
+      if (isFullTank != null) 'is_full_tank': isFullTank,
+      if (odometerReset != null) 'odometer_reset': odometerReset,
+      if (mileageConfirmed != null) 'mileage_confirmed': mileageConfirmed,
+      if (note != null) 'note': note,
+      if (pump != null) 'pump': pump,
+    };
+  }
+}
+
+class FuelMileagePoint {
+  final String logId;
+  final String date;
+  final String odometerKm;
+  final String distanceKm;
+  final String litres;
+  final int costPaise;
+  final String mileageKmPerL;
+  final int? costPerKmPaise;
+  final bool? isSuspicious;
+  final bool? confirmed;
+
+  const FuelMileagePoint({
+    required this.logId,
+    required this.date,
+    required this.odometerKm,
+    required this.distanceKm,
+    required this.litres,
+    required this.costPaise,
+    required this.mileageKmPerL,
+    this.costPerKmPaise,
+    this.isSuspicious,
+    this.confirmed,
+  });
+
+  factory FuelMileagePoint.fromJson(Map<String, dynamic> json) {
+    return FuelMileagePoint(
+      logId: (json['log_id'] ?? '').toString(),
+      date: (json['date'] ?? '').toString(),
+      odometerKm: (json['odometer_km'] ?? '').toString(),
+      distanceKm: (json['distance_km'] ?? '').toString(),
+      litres: (json['litres'] ?? '').toString(),
+      costPaise: MoneyFormatter.parsePaise(json['cost']),
+      mileageKmPerL: (json['mileage_km_per_l'] ?? '').toString(),
+      costPerKmPaise: json['cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['cost_per_km']),
+      isSuspicious: json['is_suspicious'] as bool?,
+      confirmed: json['confirmed'] as bool?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'log_id': logId,
+      'date': date,
+      'odometer_km': odometerKm,
+      'distance_km': distanceKm,
+      'litres': litres,
+      'cost': MoneyFormatter.paiseToApiString(costPaise),
+      'mileage_km_per_l': mileageKmPerL,
+      if (costPerKmPaise != null) 'cost_per_km': MoneyFormatter.paiseToApiString(costPerKmPaise!),
+      if (isSuspicious != null) 'is_suspicious': isSuspicious,
+      if (confirmed != null) 'confirmed': confirmed,
+    };
+  }
+}
+
+class FuelMileageSeriesOut {
+  final String period;
+  final String? averageMileage;
+  final String? lifetimeAvgMileage;
+  final List<FuelMileagePoint> points;
+
+  const FuelMileageSeriesOut({
+    required this.period,
+    this.averageMileage,
+    this.lifetimeAvgMileage,
+    required this.points,
+  });
+
+  factory FuelMileageSeriesOut.fromJson(Map<String, dynamic> json) {
+    return FuelMileageSeriesOut(
+      period: (json['period'] ?? '').toString(),
+      averageMileage: json['average_mileage']?.toString(),
+      lifetimeAvgMileage: json['lifetime_avg_mileage']?.toString(),
+      points: json['points'] == null ? const [] : (json['points'] as List<dynamic>).map((e) => FuelMileagePoint.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'period': period,
+      if (averageMileage != null) 'average_mileage': averageMileage,
+      if (lifetimeAvgMileage != null) 'lifetime_avg_mileage': lifetimeAvgMileage,
+      'points': points.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class FuelSummaryOut {
+  final String period;
+  final String? fromDate;
+  final String? toDate;
+  final VehicleOut vehicle;
+  final String kmRidden;
+  final String litres;
+  final int fuelCostPaise;
+  final int fillsCount;
+  final String? averageMileage;
+  final int? averagePricePerLitrePaise;
+  final int? fuelCostPerKmPaise;
+  final String? fuelPercentOfIncome;
+  final int? earningsPerKmPaise;
+  final int? netAfterFuelPaise;
+  final String? lifetimeAvgMileage;
+  final String? last5AvgMileage;
+  final String? bestMileage;
+  final String? worstMileage;
+  final String? lastFillMileage;
+  final String? lastFillVsAvgDelta;
+  final int? lastRatePerLitrePaise;
+  final bool? lastIsFullTank;
+  final String? lastOdometerKm;
+  final String? kmSinceLastFill;
+  final int? validSegmentsCount;
+  final int? totalFillsCount;
+  final List<FuelInsightOut>? insights;
+
+  const FuelSummaryOut({
+    required this.period,
+    this.fromDate,
+    this.toDate,
+    required this.vehicle,
+    required this.kmRidden,
+    required this.litres,
+    required this.fuelCostPaise,
+    required this.fillsCount,
+    this.averageMileage,
+    this.averagePricePerLitrePaise,
+    this.fuelCostPerKmPaise,
+    this.fuelPercentOfIncome,
+    this.earningsPerKmPaise,
+    this.netAfterFuelPaise,
+    this.lifetimeAvgMileage,
+    this.last5AvgMileage,
+    this.bestMileage,
+    this.worstMileage,
+    this.lastFillMileage,
+    this.lastFillVsAvgDelta,
+    this.lastRatePerLitrePaise,
+    this.lastIsFullTank,
+    this.lastOdometerKm,
+    this.kmSinceLastFill,
+    this.validSegmentsCount,
+    this.totalFillsCount,
+    this.insights,
+  });
+
+  factory FuelSummaryOut.fromJson(Map<String, dynamic> json) {
+    return FuelSummaryOut(
+      period: (json['period'] ?? '').toString(),
+      fromDate: json['from_date']?.toString(),
+      toDate: json['to_date']?.toString(),
+      vehicle: VehicleOut.fromJson(json['vehicle'] as Map<String, dynamic>),
+      kmRidden: (json['km_ridden'] ?? '').toString(),
+      litres: (json['litres'] ?? '').toString(),
+      fuelCostPaise: MoneyFormatter.parsePaise(json['fuel_cost']),
+      fillsCount: (json['fills_count'] as num).toInt(),
+      averageMileage: json['average_mileage']?.toString(),
+      averagePricePerLitrePaise: json['average_price_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['average_price_per_litre']),
+      fuelCostPerKmPaise: json['fuel_cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost_per_km']),
+      fuelPercentOfIncome: json['fuel_percent_of_income']?.toString(),
+      earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      netAfterFuelPaise: json['net_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['net_after_fuel']),
+      lifetimeAvgMileage: json['lifetime_avg_mileage']?.toString(),
+      last5AvgMileage: json['last_5_avg_mileage']?.toString(),
+      bestMileage: json['best_mileage']?.toString(),
+      worstMileage: json['worst_mileage']?.toString(),
+      lastFillMileage: json['last_fill_mileage']?.toString(),
+      lastFillVsAvgDelta: json['last_fill_vs_avg_delta']?.toString(),
+      lastRatePerLitrePaise: json['last_rate_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['last_rate_per_litre']),
+      lastIsFullTank: json['last_is_full_tank'] as bool?,
+      lastOdometerKm: json['last_odometer_km']?.toString(),
+      kmSinceLastFill: json['km_since_last_fill']?.toString(),
+      validSegmentsCount: json['valid_segments_count'] as int?,
+      totalFillsCount: json['total_fills_count'] as int?,
+      insights: json['insights'] == null ? null : (json['insights'] as List<dynamic>).map((e) => FuelInsightOut.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'period': period,
+      if (fromDate != null) 'from_date': fromDate,
+      if (toDate != null) 'to_date': toDate,
+      'vehicle': vehicle.toJson(),
+      'km_ridden': kmRidden,
+      'litres': litres,
+      'fuel_cost': MoneyFormatter.paiseToApiString(fuelCostPaise),
+      'fills_count': fillsCount,
+      if (averageMileage != null) 'average_mileage': averageMileage,
+      if (averagePricePerLitrePaise != null) 'average_price_per_litre': MoneyFormatter.paiseToApiString(averagePricePerLitrePaise!),
+      if (fuelCostPerKmPaise != null) 'fuel_cost_per_km': MoneyFormatter.paiseToApiString(fuelCostPerKmPaise!),
+      if (fuelPercentOfIncome != null) 'fuel_percent_of_income': fuelPercentOfIncome,
+      if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (netAfterFuelPaise != null) 'net_after_fuel': MoneyFormatter.paiseToApiString(netAfterFuelPaise!),
+      if (lifetimeAvgMileage != null) 'lifetime_avg_mileage': lifetimeAvgMileage,
+      if (last5AvgMileage != null) 'last_5_avg_mileage': last5AvgMileage,
+      if (bestMileage != null) 'best_mileage': bestMileage,
+      if (worstMileage != null) 'worst_mileage': worstMileage,
+      if (lastFillMileage != null) 'last_fill_mileage': lastFillMileage,
+      if (lastFillVsAvgDelta != null) 'last_fill_vs_avg_delta': lastFillVsAvgDelta,
+      if (lastRatePerLitrePaise != null) 'last_rate_per_litre': MoneyFormatter.paiseToApiString(lastRatePerLitrePaise!),
+      if (lastIsFullTank != null) 'last_is_full_tank': lastIsFullTank,
+      if (lastOdometerKm != null) 'last_odometer_km': lastOdometerKm,
+      if (kmSinceLastFill != null) 'km_since_last_fill': kmSinceLastFill,
+      if (validSegmentsCount != null) 'valid_segments_count': validSegmentsCount,
+      if (totalFillsCount != null) 'total_fills_count': totalFillsCount,
+      if (insights != null) 'insights': insights!.map((e) => e.toJson()).toList(),
     };
   }
 }
@@ -1094,6 +1724,82 @@ class MessageResponse {
   }
 }
 
+class OdometerReadingCreate {
+  final String? vehicleId;
+  final String? readingDate;
+  final String odometerKm;
+  final String? clientId;
+
+  const OdometerReadingCreate({
+    this.vehicleId,
+    this.readingDate,
+    required this.odometerKm,
+    this.clientId,
+  });
+
+  factory OdometerReadingCreate.fromJson(Map<String, dynamic> json) {
+    return OdometerReadingCreate(
+      vehicleId: json['vehicle_id']?.toString(),
+      readingDate: json['reading_date']?.toString(),
+      odometerKm: (json['odometer_km'] ?? '').toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (vehicleId != null) 'vehicle_id': vehicleId,
+      if (readingDate != null) 'reading_date': readingDate,
+      'odometer_km': odometerKm,
+      if (clientId != null) 'client_id': clientId,
+    };
+  }
+}
+
+class OdometerReadingOut {
+  final String id;
+  final String vehicleId;
+  final String readingDate;
+  final String odometerKm;
+  final String? clientId;
+  final String createdAt;
+  final String updatedAt;
+
+  const OdometerReadingOut({
+    required this.id,
+    required this.vehicleId,
+    required this.readingDate,
+    required this.odometerKm,
+    this.clientId,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory OdometerReadingOut.fromJson(Map<String, dynamic> json) {
+    return OdometerReadingOut(
+      id: (json['id'] ?? '').toString(),
+      vehicleId: (json['vehicle_id'] ?? '').toString(),
+      readingDate: (json['reading_date'] ?? '').toString(),
+      odometerKm: (json['odometer_km'] ?? '').toString(),
+      clientId: json['client_id']?.toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+      updatedAt: (json['updated_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'vehicle_id': vehicleId,
+      'reading_date': readingDate,
+      'odometer_km': odometerKm,
+      if (clientId != null) 'client_id': clientId,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
+}
+
 class PeriodChangeOut {
   final String? incomePercent;
   final String? spendPercent;
@@ -1274,6 +1980,58 @@ class RegisterRequest {
   }
 }
 
+class ReportFuelSummary {
+  final String? kmRidden;
+  final String? litres;
+  final int? fuelCostPaise;
+  final String? averageMileage;
+  final int? averagePricePerLitrePaise;
+  final int? fuelCostPerKmPaise;
+  final int? earningsPerKmPaise;
+  final int? netAfterFuelPaise;
+  final String? fuelPercentOfIncome;
+
+  const ReportFuelSummary({
+    this.kmRidden,
+    this.litres,
+    this.fuelCostPaise,
+    this.averageMileage,
+    this.averagePricePerLitrePaise,
+    this.fuelCostPerKmPaise,
+    this.earningsPerKmPaise,
+    this.netAfterFuelPaise,
+    this.fuelPercentOfIncome,
+  });
+
+  factory ReportFuelSummary.fromJson(Map<String, dynamic> json) {
+    return ReportFuelSummary(
+      kmRidden: json['km_ridden']?.toString(),
+      litres: json['litres']?.toString(),
+      fuelCostPaise: json['fuel_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost']),
+      averageMileage: json['average_mileage']?.toString(),
+      averagePricePerLitrePaise: json['average_price_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['average_price_per_litre']),
+      fuelCostPerKmPaise: json['fuel_cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost_per_km']),
+      earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      netAfterFuelPaise: json['net_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['net_after_fuel']),
+      fuelPercentOfIncome: json['fuel_percent_of_income']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (kmRidden != null) 'km_ridden': kmRidden,
+      if (litres != null) 'litres': litres,
+      if (fuelCostPaise != null) 'fuel_cost': MoneyFormatter.paiseToApiString(fuelCostPaise!),
+      if (averageMileage != null) 'average_mileage': averageMileage,
+      if (averagePricePerLitrePaise != null) 'average_price_per_litre': MoneyFormatter.paiseToApiString(averagePricePerLitrePaise!),
+      if (fuelCostPerKmPaise != null) 'fuel_cost_per_km': MoneyFormatter.paiseToApiString(fuelCostPerKmPaise!),
+      if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (netAfterFuelPaise != null) 'net_after_fuel': MoneyFormatter.paiseToApiString(netAfterFuelPaise!),
+      if (fuelPercentOfIncome != null) 'fuel_percent_of_income': fuelPercentOfIncome,
+    };
+  }
+}
+
 class ReportSummaryOut {
   final String period;
   final String fromDate;
@@ -1292,6 +2050,7 @@ class ReportSummaryOut {
   final TopSpendCategoryOut? topSpendCategory;
   final PeriodChangeOut changeVsPrevious;
   final List<SmartInsightOut> insights;
+  final ReportFuelSummary? fuel;
 
   const ReportSummaryOut({
     required this.period,
@@ -1311,6 +2070,7 @@ class ReportSummaryOut {
     this.topSpendCategory,
     required this.changeVsPrevious,
     required this.insights,
+    this.fuel,
   });
 
   factory ReportSummaryOut.fromJson(Map<String, dynamic> json) {
@@ -1332,6 +2092,7 @@ class ReportSummaryOut {
       topSpendCategory: json['top_spend_category'] == null ? null : TopSpendCategoryOut.fromJson(json['top_spend_category'] as Map<String, dynamic>),
       changeVsPrevious: PeriodChangeOut.fromJson(json['change_vs_previous'] as Map<String, dynamic>),
       insights: json['insights'] == null ? const [] : (json['insights'] as List<dynamic>).map((e) => SmartInsightOut.fromJson(e as Map<String, dynamic>)).toList(),
+      fuel: json['fuel'] == null ? null : ReportFuelSummary.fromJson(json['fuel'] as Map<String, dynamic>),
     );
   }
 
@@ -1354,6 +2115,7 @@ class ReportSummaryOut {
       if (topSpendCategory != null) 'top_spend_category': topSpendCategory!.toJson(),
       'change_vs_previous': changeVsPrevious.toJson(),
       'insights': insights.map((e) => e.toJson()).toList(),
+      if (fuel != null) 'fuel': fuel!.toJson(),
     };
   }
 }
@@ -1561,6 +2323,7 @@ class SpendOut {
   final String? categoryIcon;
   final String? note;
   final String? clientId;
+  final String? fuelLogId;
   final String createdAt;
   final String updatedAt;
 
@@ -1575,6 +2338,7 @@ class SpendOut {
     this.categoryIcon,
     this.note,
     this.clientId,
+    this.fuelLogId,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -1591,6 +2355,7 @@ class SpendOut {
       categoryIcon: json['category_icon']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
+      fuelLogId: json['fuel_log_id']?.toString(),
       createdAt: (json['created_at'] ?? '').toString(),
       updatedAt: (json['updated_at'] ?? '').toString(),
     );
@@ -1608,6 +2373,7 @@ class SpendOut {
       if (categoryIcon != null) 'category_icon': categoryIcon,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
+      if (fuelLogId != null) 'fuel_log_id': fuelLogId,
       'created_at': createdAt,
       'updated_at': updatedAt,
     };
@@ -1974,6 +2740,86 @@ class UserOut {
       'reminder_time': reminderTime,
       'created_at': createdAt,
       'updated_at': updatedAt,
+    };
+  }
+}
+
+class VehicleOut {
+  final String id;
+  final String name;
+  final String fuelType;
+  final String? tankCapacityL;
+  final String? initialOdometerKm;
+  final String? archivedAt;
+  final String createdAt;
+  final String updatedAt;
+
+  const VehicleOut({
+    required this.id,
+    required this.name,
+    required this.fuelType,
+    this.tankCapacityL,
+    this.initialOdometerKm,
+    this.archivedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory VehicleOut.fromJson(Map<String, dynamic> json) {
+    return VehicleOut(
+      id: (json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      fuelType: (json['fuel_type'] ?? '').toString(),
+      tankCapacityL: json['tank_capacity_l']?.toString(),
+      initialOdometerKm: json['initial_odometer_km']?.toString(),
+      archivedAt: json['archived_at']?.toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+      updatedAt: (json['updated_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'name': name,
+      'fuel_type': fuelType,
+      if (tankCapacityL != null) 'tank_capacity_l': tankCapacityL,
+      if (initialOdometerKm != null) 'initial_odometer_km': initialOdometerKm,
+      if (archivedAt != null) 'archived_at': archivedAt,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
+}
+
+class VehicleUpdate {
+  final String? name;
+  final String? fuelType;
+  final String? tankCapacityL;
+  final String? initialOdometerKm;
+
+  const VehicleUpdate({
+    this.name,
+    this.fuelType,
+    this.tankCapacityL,
+    this.initialOdometerKm,
+  });
+
+  factory VehicleUpdate.fromJson(Map<String, dynamic> json) {
+    return VehicleUpdate(
+      name: json['name']?.toString(),
+      fuelType: json['fuel_type']?.toString(),
+      tankCapacityL: json['tank_capacity_l']?.toString(),
+      initialOdometerKm: json['initial_odometer_km']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (name != null) 'name': name,
+      if (fuelType != null) 'fuel_type': fuelType,
+      if (tankCapacityL != null) 'tank_capacity_l': tankCapacityL,
+      if (initialOdometerKm != null) 'initial_odometer_km': initialOdometerKm,
     };
   }
 }
