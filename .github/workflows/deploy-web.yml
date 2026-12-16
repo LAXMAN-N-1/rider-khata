@@ -1,0 +1,65 @@
+name: Deploy Safari Web PWA (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile/lib/**"
+      - "mobile/web/**"
+      - "mobile/assets/**"
+      - "mobile/pubspec.*"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.4"
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build Flutter Web PWA
+        env:
+          API_URL: ${{ vars.API_BASE_URL || 'https://rider-khata-api.onrender.com' }}
+        run: |
+          flutter build web --release \
+            --base-href="/rider-khata/" \
+            --dart-define=API_BASE_URL="$API_URL" \
+            --dart-define=APP_VERSION="1.0.1"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile/build/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

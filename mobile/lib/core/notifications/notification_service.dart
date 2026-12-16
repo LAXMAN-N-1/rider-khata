@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -81,7 +82,7 @@ class NotificationService {
   }
 
   Future<void> init() async {
-    if (_initialized) return;
+    if (kIsWeb || _initialized) return;
     tzdata.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation('Asia/Kolkata'));
 
@@ -109,6 +110,12 @@ class NotificationService {
   }
 
   Future<ReminderStatus> getStatus() async {
+    if (kIsWeb) {
+      return const ReminderStatus(
+        notificationsEnabled: false,
+        exactAlarmsEnabled: false,
+      );
+    }
     await init();
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
@@ -149,6 +156,7 @@ class NotificationService {
   }
 
   Future<bool> requestPermissionWithRationale(BuildContext context) async {
+    if (kIsWeb) return false;
     await init();
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
@@ -245,6 +253,12 @@ class NotificationService {
     required bool incomeLoggedToday,
     bool skipIfLoggedToday = true,
   }) async {
+    if (kIsWeb) {
+      return const ReminderScheduleResult(
+        scheduledAtIst: null,
+        isExact: false,
+      );
+    }
     await init();
     await _plugin.cancel(_dailyReminderId);
     if (!enabled) {
@@ -290,6 +304,7 @@ class NotificationService {
   /// Schedules a 5-second test chime through Android's exact alarm pipeline so the rider
   /// can verify both permissions and hear the gentle soft duty chime right away.
   Future<bool> scheduleTestChime() async {
+    if (kIsWeb) return false;
     await init();
     final status = await getStatus();
     if (!status.notificationsEnabled) return false;

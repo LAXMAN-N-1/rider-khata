@@ -12,7 +12,8 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
-final appDatabaseProvider = Provider<AppDatabase>((ref) {
+final appDatabaseProvider = Provider<AppDatabase?>((ref) {
+  if (kIsWeb) return null;
   final db = AppDatabase();
   ref.onDispose(db.close);
   return db;
@@ -21,7 +22,9 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 final isOfflineProvider = StateProvider<bool>((ref) => false);
 
 final syncQueueItemsProvider = StreamProvider<List<SyncQueueItem>>((ref) {
-  return ref.watch(appDatabaseProvider).watchQueueItems();
+  final db = ref.watch(appDatabaseProvider);
+  if (db == null) return Stream.value(const <SyncQueueItem>[]);
+  return db.watchQueueItems();
 });
 
 final syncServiceProvider = Provider<SyncService>((ref) {
@@ -39,7 +42,7 @@ final syncServiceProvider = Provider<SyncService>((ref) {
 final syncRevisionProvider = StateProvider<int>((ref) => 0);
 
 class SyncService {
-  final AppDatabase _db;
+  final AppDatabase? _db;
   final ApiClient _client;
   final void Function(bool offline) _setOffline;
   final VoidCallback _onSynced;
@@ -48,7 +51,7 @@ class SyncService {
   bool _flushing = false;
 
   SyncService({
-    required AppDatabase db,
+    required AppDatabase? db,
     required ApiClient client,
     required void Function(bool offline) setOffline,
     required VoidCallback onSynced,
@@ -69,16 +72,17 @@ class SyncService {
   }
 
   Future<int> flushQueue() async {
-    if (_flushing) return 0;
+    final db = _db;
+    if (db == null || _flushing) return 0;
     _flushing = true;
     var syncedCount = 0;
 
     try {
-      final items = await _db.getPendingItems();
+      final items = await db.getPendingItems();
       for (final item in items) {
         try {
           await _executeItem(item);
-          await _db.removeQueueItem(item.id);
+          await db.removeQueueItem(item.id);
           syncedCount++;
           _setOffline(false);
         } on DioException catch (e) {
@@ -89,11 +93,11 @@ class SyncService {
             break;
           }
           if (item.operation == 'delete' && apiErr.statusCode == 404) {
-            await _db.removeQueueItem(item.id);
+            await db.removeQueueItem(item.id);
             syncedCount++;
             continue;
           }
-          await _db.markFailed(item.id, apiErr.detail);
+          await db.markFailed(item.id, apiErr.detail);
         }
       }
       if (syncedCount > 0) {

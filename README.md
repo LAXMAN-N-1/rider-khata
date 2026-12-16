@@ -102,6 +102,13 @@ You can run the full backend, Postgres DB, and OTA app updates for **$0/month**:
    - Tag `v1.0.1` -> GitHub publishes the new signed APK -> bump `APP_LATEST_VERSION=1.0.1` on Render.
    - Friends see **"Update available: v1.0.1"** inside Rider Khata and tap **Download Update**.
 
+## iPhone / Safari Web App (PWA — \$0, No Cable)
+
+- **Web target configured:** `mobile/web/` (`manifest.json`, iOS Home Screen meta tags, coral-peach PWA icons), web-safe `appDatabaseProvider` (`null` on `kIsWeb`), and web-safe `NotificationService`.
+- **Auto-deploy workflow:** [deploy-web.yml](.github/workflows/deploy-web.yml) builds `flutter build web --release --base-href="/rider-khata/"` and publishes to GitHub Pages (`https://laxman-n-1.github.io/rider-khata/`).
+- **One-time GitHub repo setting:** In **Settings -> Pages -> Build and deployment -> Source**, select **GitHub Actions**.
+- **Install on iPhone:** Open `https://laxman-n-1.github.io/rider-khata/` in Safari -> tap **Share -> Add to Home Screen**.
+
 ## iOS Support (`mobile/ios/`)
 
 - **Project configured:** Bundle ID `com.riderkhata.app`, opaque AppIcon set, `ITSAppUsesNonExemptEncryption=false`, `UNUserNotificationCenter` delegate in `AppDelegate.swift`, custom soft chime `mobile/ios/Runner/duty_chime.caf`, and Darwin notification support in `NotificationService`.

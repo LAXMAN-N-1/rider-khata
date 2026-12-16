@@ -140,7 +140,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 16),
-            if (user != null) ...[
+            if (user != null && !kIsWeb) ...[
               _SectionHeading('Reminder'),
               Card(
                 child: Column(

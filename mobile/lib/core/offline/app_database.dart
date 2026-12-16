@@ -1,10 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+
+import 'package:rider_khata/core/offline/db_connection_stub.dart'
+    if (dart.library.io) 'package:rider_khata/core/offline/db_connection_io.dart'
+    if (dart.library.html) 'package:rider_khata/core/offline/db_connection_web.dart';
 
 part 'app_database.g.dart';
 
@@ -38,13 +38,7 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 1;
 
-  static LazyDatabase _openConnection() {
-    return LazyDatabase(() async {
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File(p.join(dir.path, 'rider_khata_offline.sqlite'));
-      return NativeDatabase.createInBackground(file);
-    });
-  }
+  static QueryExecutor _openConnection() => openAppConnection();
 
   Future<void> saveSnapshot(String key, Object jsonObj) async {
     final encoded = jsonEncode(jsonObj);

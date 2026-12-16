@@ -154,7 +154,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
 
     final version = ref.watch(authProvider).config?.version;
-    final updateUrl = version == null
+    final updateUrl = (version == null || kIsWeb)
         ? ''
         : (defaultTargetPlatform == TargetPlatform.iOS
             ? (version.iosUrl ?? '')
@@ -355,7 +355,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                     children: [
                       TextButton(
                         onPressed: () async {
-                          await ref.read(appDatabaseProvider).retryFailedItem(item.id);
+                          await ref.read(appDatabaseProvider)?.retryFailedItem(item.id);
                           await ref.read(syncServiceProvider).flushQueue();
                           if (ctx.mounted) Navigator.of(ctx).pop();
                         },
@@ -363,7 +363,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                       ),
                       TextButton(
                         onPressed: () async {
-                          await ref.read(appDatabaseProvider).removeQueueItem(item.id);
+                          await ref.read(appDatabaseProvider)?.removeQueueItem(item.id);
                           if (ctx.mounted) Navigator.of(ctx).pop();
                         },
                         child: const Text('Discard'),
