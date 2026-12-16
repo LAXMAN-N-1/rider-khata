@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: rider-khata-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRE_DAYS
+        value: "30"
+      - key: APP_ENV
+        value: production
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: APP_LATEST_VERSION
+        value: "1.0.0"
+      - key: APP_MIN_VERSION
+        value: "1.0.0"
+      - key: APK_URL
+        value: https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk
+      - key: SENTRY_DSN
+        value: ""

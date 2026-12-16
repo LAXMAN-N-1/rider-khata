@@ -47,14 +47,26 @@ ApiClient _dummyClient() => ApiClient(
 class _FakeAuthRepository extends AuthRepository {
   final UserOut? userToReturn;
   final bool failLogin;
+  final String latestVersion;
+  final String minVersion;
+  final String apkUrl;
 
-  _FakeAuthRepository({this.userToReturn, this.failLogin = false})
-      : super(_dummyClient());
+  _FakeAuthRepository({
+    this.userToReturn,
+    this.failLogin = false,
+    this.latestVersion = '1.0.0',
+    this.minVersion = '1.0.0',
+    this.apkUrl = '',
+  }) : super(_dummyClient());
 
   @override
   Future<AppConfigOut> fetchAppConfig() async {
-    return const AppConfigOut(
-      version: AppVersionOut(latestVersion: '1.0.0', minVersion: '1.0.0', apkUrl: ''),
+    return AppConfigOut(
+      version: AppVersionOut(
+        latestVersion: latestVersion,
+        minVersion: minVersion,
+        apkUrl: apkUrl,
+      ),
       categories: [],
       archivedCategories: [],
       categoryPalette: ['#E23744'],
@@ -343,5 +355,85 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Invalid phone number or password'), findsOneWidget);
+  });
+
+  testWidgets('shows Download Update action banner when server latestVersion is newer', (
+    tester,
+  ) async {
+    final store = _InMemoryTokenStore('saved-jwt');
+    final repo = _FakeAuthRepository(
+      userToReturn: _sampleUser(),
+      latestVersion: '1.2.0',
+      minVersion: '1.0.0',
+      apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          authRepositoryProvider.overrideWithValue(repo),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
+          targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
+          reportsRepositoryProvider.overrideWithValue(_FakeReportsRepository()),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update available: v1.2.0'), findsOneWidget);
+    expect(find.text(AppStrings.downloadUpdate), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('shows blocking Update Required screen with Download Update button below minVersion', (
+    tester,
+  ) async {
+    final store = _InMemoryTokenStore('saved-jwt');
+    final repo = _FakeAuthRepository(
+      userToReturn: _sampleUser(),
+      latestVersion: '2.0.0',
+      minVersion: '2.0.0',
+      apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          authRepositoryProvider.overrideWithValue(repo),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
+          targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
+          reportsRepositoryProvider.overrideWithValue(_FakeReportsRepository()),
+        ],
+        child: const RiderKhataApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(AppStrings.updateRequiredTitle), findsOneWidget);
+    expect(find.text(AppStrings.downloadUpdate), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
   });
 }

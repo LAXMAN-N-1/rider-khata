@@ -12,6 +12,8 @@ class AppStrings {
   static const String updateRequiredBody =
       'Please update Rider Khata to the latest version to continue.';
   static const String updateAvailableBanner = 'Update available';
+  static const String downloadUpdate = 'Download Update';
+  static const String updateLaunchError = 'Could not open the update link.';
   static const String retry = 'Retry';
 
   // Auth

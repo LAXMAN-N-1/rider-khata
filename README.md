@@ -84,6 +84,24 @@ adb reverse tcp:8000 tcp:8000
 flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000
 ```
 
+## Free Cloud Hosting + Free OTA Updates (Render + Neon + GitHub Releases)
+
+You can run the full backend, Postgres DB, and OTA app updates for **$0/month**:
+
+1. **Deploy the backend on Render Free (Docker Blueprint):**
+   - Connect `LAXMAN-N-1/rider-khata` in Render (`render.yaml` is at the repo root).
+   - Fill `DATABASE_URL` (Neon `-pooler` URL) and `DIRECT_DATABASE_URL` (Neon direct URL).
+   - Render builds `backend/Dockerfile`, binds dynamically to `${PORT:-8000}`, and serves HTTPS at `https://<your-service>.onrender.com`.
+   - Point free UptimeRobot at `https://<your-service>.onrender.com/health` every 14 minutes (keeps Render awake without waking Neon compute).
+2. **One-time signing keystore + GitHub Actions secrets:**
+   - Generate your keystore (`keytool ...`) and add 4 repository **Secrets** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`) plus 1 repository **Variable** (`API_BASE_URL=https://<your-service>.onrender.com`).
+3. **Publish APKs directly from GitHub (`v*` tag):**
+   - Run `git tag v1.0.0 && git push origin v1.0.0` (or trigger **Release Signed APK** in GitHub Actions).
+   - GitHub builds and publishes `app-arm64-v8a-release.apk` at `https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk`.
+4. **Push future updates without a USB cable:**
+   - Tag `v1.0.1` -> GitHub publishes the new signed APK -> bump `APP_LATEST_VERSION=1.0.1` on Render.
+   - Friends see **"Update available: v1.0.1"** inside Rider Khata and tap **Download Update**.
+
 ## Production Deployment (Docker Compose + Caddy)
 
 ```bash

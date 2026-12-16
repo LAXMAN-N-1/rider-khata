@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/notifications/notification_service.dart';
@@ -106,6 +108,25 @@ class _AppShellState extends ConsumerState<AppShell> {
     }
   }
 
+  Future<void> _openApkUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl.trim());
+    final validScheme = uri != null &&
+        (uri.scheme == 'https' || (!kReleaseMode && uri.scheme == 'http'));
+    var opened = false;
+    if (validScheme) {
+      try {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        opened = false;
+      }
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(AppStrings.updateLaunchError)),
+      );
+    }
+  }
+
   @override
   void dispose() {
     _lifecycleListener.dispose();
@@ -148,11 +169,19 @@ class _AppShellState extends ConsumerState<AppShell> {
                     textAlign: TextAlign.center,
                   ),
                   if (version.apkUrl.isNotEmpty) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: () => _openApkUrl(version.apkUrl),
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text(AppStrings.downloadUpdate),
+                    ),
+                    const SizedBox(height: 12),
                     SelectableText(
                       version.apkUrl,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.primaryRed),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.primaryRed,
+                          ),
                     ),
                   ],
                 ],
@@ -184,6 +213,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                 ),
                 leading: const Icon(Icons.new_releases_outlined, color: AppColors.primaryRed),
                 actions: [
+                  if (version.apkUrl.isNotEmpty)
+                    TextButton(
+                      onPressed: () => _openApkUrl(version.apkUrl),
+                      child: const Text(AppStrings.downloadUpdate),
+                    ),
                   TextButton(
                     onPressed: () => setState(() => _updateBannerDismissed = true),
                     child: const Text('Dismiss'),
