@@ -12,16 +12,65 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   return svc;
 });
 
+class ReminderStatus {
+  final bool notificationsEnabled;
+  final bool exactAlarmsEnabled;
+
+  const ReminderStatus({
+    required this.notificationsEnabled,
+    required this.exactAlarmsEnabled,
+  });
+
+  bool get allReady => notificationsEnabled && exactAlarmsEnabled;
+}
+
+class ReminderScheduleResult {
+  final DateTime? scheduledAtIst;
+  final bool isExact;
+  final bool skippedTodayBecauseLogged;
+
+  const ReminderScheduleResult({
+    required this.scheduledAtIst,
+    required this.isExact,
+    this.skippedTodayBecauseLogged = false,
+  });
+}
+
 class NotificationService {
   static const int _dailyReminderId = 1001;
-  static const String _channelId = 'daily_earnings_reminder';
-  static const String _channelName = 'Daily Earnings Reminder';
+  static const int _testChimeId = 1002;
+  // Fresh channel id so Android picks up the custom soft duty chime sound cleanly.
+  static const String _channelId = 'daily_duty_chime_v2';
+  static const String _channelName = 'Daily Duty & Earnings Reminder';
 
   final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
   final StreamController<void> _tapController = StreamController<void>.broadcast();
   bool _initialized = false;
+  bool _promptedLaunchPermissions = false;
 
   Stream<void> get onNotificationTap => _tapController.stream;
+
+  NotificationDetails _dutyChannelDetails({bool includeBigText = true}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        _channelId,
+        _channelName,
+        channelDescription:
+            'Soft chime to get ready for duty or log your shift earnings',
+        importance: Importance.high,
+        priority: Priority.high,
+        playSound: true,
+        sound: const RawResourceAndroidNotificationSound('duty_chime'),
+        audioAttributesUsage: AudioAttributesUsage.alarm,
+        enableVibration: true,
+        styleInformation: includeBigText
+            ? const BigTextStyleInformation(
+                'Gentle reminder from Rider Khata — gear up for duty or log today\'s earnings.',
+              )
+            : null,
+      ),
+    );
+  }
 
   Future<void> init() async {
     if (_initialized) return;
@@ -43,22 +92,58 @@ class NotificationService {
     _initialized = true;
   }
 
+  Future<ReminderStatus> getStatus() async {
+    await init();
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidPlugin == null) {
+      return const ReminderStatus(
+        notificationsEnabled: true,
+        exactAlarmsEnabled: true,
+      );
+    }
+    final notifEnabled = await androidPlugin.areNotificationsEnabled() ?? true;
+    final exactEnabled =
+        await androidPlugin.canScheduleExactNotifications() ?? true;
+    return ReminderStatus(
+      notificationsEnabled: notifEnabled,
+      exactAlarmsEnabled: exactEnabled,
+    );
+  }
+
+  /// Ensures Android 13+ notification & Android 12+ exact alarm permissions are requested
+  /// even when `reminderEnabled` starts `true` from account registration.
+  Future<void> ensurePermissionsOnLaunchIfNeeded(BuildContext context) async {
+    if (_promptedLaunchPermissions) return;
+    _promptedLaunchPermissions = true;
+    final status = await getStatus();
+    if (status.allReady || !context.mounted) return;
+    await requestPermissionWithRationale(context);
+  }
+
   Future<bool> requestPermissionWithRationale(BuildContext context) async {
     await init();
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin == null) return true;
 
-    final alreadyEnabled = await androidPlugin.areNotificationsEnabled() ?? true;
-    if (alreadyEnabled) return true;
+    var notifEnabled = await androidPlugin.areNotificationsEnabled() ?? true;
+    var exactEnabled =
+        await androidPlugin.canScheduleExactNotifications() ?? true;
+
+    if (notifEnabled && exactEnabled) return true;
     if (!context.mounted) return false;
 
     final proceed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Allow Daily Reminders?'),
-        content: const Text(
-          'Rider Khata sends one gentle reminder at your chosen time so you never forget to log a shift.',
+        title: const Text('Allow Soft Duty Reminders?'),
+        content: Text(
+          !notifEnabled && !exactEnabled
+              ? 'Rider Khata needs notification and exact alarm permissions so your soft duty chime rings right on time.'
+              : !notifEnabled
+                  ? 'Rider Khata plays one soft chime at your chosen time for duty & earnings.'
+                  : 'Allow "Alarms & reminders" so Android does not delay your soft duty chime.',
         ),
         actions: [
           TextButton(
@@ -72,19 +157,41 @@ class NotificationService {
         ],
       ),
     );
-    if (proceed != true) return false;
+    if (proceed != true) return notifEnabled;
 
-    return await androidPlugin.requestNotificationsPermission() ?? false;
+    if (!notifEnabled) {
+      notifEnabled = await androidPlugin.requestNotificationsPermission() ?? false;
+    }
+    if (!exactEnabled) {
+      await androidPlugin.requestExactAlarmsPermission();
+    }
+    return notifEnabled;
   }
 
-  Future<void> syncDailyReminder({
+  Future<bool> requestExactAlarmPermissionOnly() async {
+    await init();
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidPlugin == null) return true;
+    final granted = await androidPlugin.requestExactAlarmsPermission();
+    return granted ??
+        (await androidPlugin.canScheduleExactNotifications() ?? false);
+  }
+
+  Future<ReminderScheduleResult> syncDailyReminder({
     required bool enabled,
     required String reminderTime,
     required bool incomeLoggedToday,
+    bool skipIfLoggedToday = true,
   }) async {
     await init();
     await _plugin.cancel(_dailyReminderId);
-    if (!enabled) return;
+    if (!enabled) {
+      return const ReminderScheduleResult(
+        scheduledAtIst: null,
+        isExact: false,
+      );
+    }
 
     final parts = reminderTime.split(':');
     final hour = int.tryParse(parts[0]) ?? 22;
@@ -94,31 +201,90 @@ class NotificationService {
     final nowIst = tz.TZDateTime.now(ist);
     var scheduled = tz.TZDateTime(ist, nowIst.year, nowIst.month, nowIst.day, hour, minute);
 
-    if (incomeLoggedToday || !scheduled.isAfter(nowIst)) {
+    var skippedToday = false;
+    if (!scheduled.isAfter(nowIst)) {
       scheduled = scheduled.add(const Duration(days: 1));
+    } else if (skipIfLoggedToday && incomeLoggedToday) {
+      scheduled = scheduled.add(const Duration(days: 1));
+      skippedToday = true;
     }
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        _channelId,
-        _channelName,
-        channelDescription: 'Daily reminder to log your Zomato shift earnings',
-        importance: Importance.high,
-        priority: Priority.high,
-      ),
+    final status = await getStatus();
+    final usedExact = await _zonedScheduleWithFallback(
+      id: _dailyReminderId,
+      title: 'Rider Khata • Time for Duty & Earnings',
+      body: 'Soft reminder: ready for your next shift or time to log today\'s earnings.',
+      scheduledDate: scheduled,
+      preferExact: status.exactAlarmsEnabled,
+      matchDateTimeComponents: DateTimeComponents.time,
     );
 
+    return ReminderScheduleResult(
+      scheduledAtIst: scheduled,
+      isExact: usedExact,
+      skippedTodayBecauseLogged: skippedToday,
+    );
+  }
+
+  /// Schedules a 5-second test chime through Android's exact alarm pipeline so the rider
+  /// can verify both permissions and hear the gentle soft duty chime right away.
+  Future<bool> scheduleTestChime() async {
+    await init();
+    final status = await getStatus();
+    if (!status.notificationsEnabled) return false;
+
+    final ist = tz.getLocation('Asia/Kolkata');
+    final target = tz.TZDateTime.now(ist).add(const Duration(seconds: 5));
+    await _plugin.cancel(_testChimeId);
+    return _zonedScheduleWithFallback(
+      id: _testChimeId,
+      title: 'Rider Khata • Soft Duty Chime',
+      body: 'Test successful! Your gentle duty & earnings reminder is ready.',
+      scheduledDate: target,
+      preferExact: status.exactAlarmsEnabled,
+    );
+  }
+
+  Future<bool> _zonedScheduleWithFallback({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime scheduledDate,
+    required bool preferExact,
+    DateTimeComponents? matchDateTimeComponents,
+  }) async {
+    final details = _dutyChannelDetails();
+    if (preferExact) {
+      try {
+        await _plugin.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledDate,
+          details,
+          androidScheduleMode: AndroidScheduleMode.alarmClock,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          matchDateTimeComponents: matchDateTimeComponents,
+        );
+        return true;
+      } catch (_) {
+        // Fall back safely if Android revokes exact alarm privileges.
+      }
+    }
+
     await _plugin.zonedSchedule(
-      _dailyReminderId,
-      'Rider Khata',
-      'Time to log your earnings',
-      scheduled,
+      id,
+      title,
+      body,
+      scheduledDate,
       details,
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time,
+      matchDateTimeComponents: matchDateTimeComponents,
     );
+    return false;
   }
 
   void dispose() {

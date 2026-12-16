@@ -9,6 +9,7 @@ import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
@@ -76,12 +77,7 @@ class SpendsScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
             children: [
               analysisAsync.when(
-                loading: () => const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                ),
+                loading: () => const AnalyticsCardSkeleton(chartHeight: 148),
                 error: (err, _) => Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -162,10 +158,7 @@ class SpendsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 10),
               spendsAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
+                loading: () => const ListSkeletonView(count: 4),
                 error: (err, _) => Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),

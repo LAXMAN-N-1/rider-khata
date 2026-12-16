@@ -157,10 +157,9 @@ class ProfileScreen extends ConsumerWidget {
                       trailing: Switch(
                         value: user.reminderEnabled,
                         onChanged: (enabled) async {
+                          final notif = ref.read(notificationServiceProvider);
                           if (enabled) {
-                            final ok = await ref
-                                .read(notificationServiceProvider)
-                                .requestPermissionWithRationale(context);
+                            final ok = await notif.requestPermissionWithRationale(context);
                             if (!ok) return;
                           }
                           await ref.read(authProvider.notifier).updateMe(
@@ -173,19 +172,56 @@ class ProfileScreen extends ConsumerWidget {
                                       .totalPaise ??
                                   0) >
                               0;
-                          await ref.read(notificationServiceProvider).syncDailyReminder(
-                                enabled: enabled,
-                                reminderTime: user.reminderTime,
-                                incomeLoggedToday: loggedToday,
-                              );
+                          final res = await notif.syncDailyReminder(
+                            enabled: enabled,
+                            reminderTime: user.reminderTime,
+                            incomeLoggedToday: loggedToday,
+                            skipIfLoggedToday: false,
+                          );
+                          if (context.mounted && enabled && res.scheduledAtIst != null) {
+                            final whenLabel =
+                                res.scheduledAtIst!.day == IstDateHelper.nowIst().day
+                                    ? 'Today'
+                                    : 'Tomorrow';
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Soft duty reminder set for $whenLabel at ${IstDateHelper.format12Hour(user.reminderTime)}',
+                                ),
+                              ),
+                            );
+                          }
                         },
                       ),
                     ),
                     const Divider(height: 1),
                     ListTile(
+                      leading: const Icon(Icons.music_note_outlined),
+                      title: const Text('Test soft duty chime'),
+                      subtitle: const Text('Fires a gentle 5-second test notification'),
+                      trailing: const Icon(Icons.play_arrow_outlined),
+                      onTap: () async {
+                        final notif = ref.read(notificationServiceProvider);
+                        final ok = await notif.requestPermissionWithRationale(context);
+                        if (!ok) return;
+                        final scheduled = await notif.scheduleTestChime();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              scheduled
+                                  ? 'Listen for your soft duty chime in 5 seconds...'
+                                  : 'Please allow notifications first.',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
                       leading: const Icon(Icons.battery_saver_outlined),
                       title: const Text('Reminders not ringing?'),
-                      subtitle: const Text('Fix battery & autostart settings'),
+                      subtitle: const Text('Exact alarms, battery & autostart guide'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => context.push('/battery-guide'),
                     ),
@@ -317,11 +353,24 @@ class ProfileScreen extends ConsumerWidget {
           );
       final loggedToday =
           (ref.read(dashboardTodayProvider).valueOrNull?.todayIncome.totalPaise ?? 0) > 0;
-      await ref.read(notificationServiceProvider).syncDailyReminder(
+      final res = await ref.read(notificationServiceProvider).syncDailyReminder(
             enabled: user.reminderEnabled,
             reminderTime: timeStr,
             incomeLoggedToday: loggedToday,
+            skipIfLoggedToday: false,
           );
+      if (context.mounted && user.reminderEnabled && res.scheduledAtIst != null) {
+        final whenLabel = res.scheduledAtIst!.day == IstDateHelper.nowIst().day
+            ? 'Today'
+            : 'Tomorrow';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Soft duty chime set for $whenLabel at ${IstDateHelper.format12Hour(timeStr)}',
+            ),
+          ),
+        );
+      }
     }
   }
 

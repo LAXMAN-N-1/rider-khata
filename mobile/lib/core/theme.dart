@@ -3,21 +3,26 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  static const Color primaryRed = Color(0xFFE23744);
-  static const Color negativeRed = Color(0xFFD64545);
-  static const Color successGreen = Color(0xFF1F9D55);
+  // Warm joyful coral-berry primary paired with fresh mint-emerald & honey-gold
+  static const Color primaryRed = Color(0xFFEE5A61);
+  static const Color primaryRedDark = Color(0xFFF27379);
+  static const Color negativeRed = Color(0xFFDC5B66);
+  static const Color successGreen = Color(0xFF19A974);
+  static const Color warmAmber = Color(0xFFF59E0B);
 
-  static const Color lightBackground = Color(0xFFF4F4F6);
+  // Soft warm porcelain light palette
+  static const Color lightBackground = Color(0xFFFAF7F4);
   static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightText = Color(0xFF1C1C1E);
-  static const Color lightMuted = Color(0xFF80808A);
-  static const Color lightBorder = Color(0xFFE5E5EA);
+  static const Color lightText = Color(0xFF232226);
+  static const Color lightMuted = Color(0xFF78757E);
+  static const Color lightBorder = Color(0xFFEBE5DF);
 
-  static const Color darkBackground = Color(0xFF111114);
-  static const Color darkCard = Color(0xFF1C1C21);
-  static const Color darkText = Color(0xFFF2F2F5);
-  static const Color darkMuted = Color(0xFF9A9AA5);
-  static const Color darkBorder = Color(0xFF2C2C35);
+  // Lighter, pleasant twilight-slate dark palette (not harsh pitch black)
+  static const Color darkBackground = Color(0xFF1C1F2A);
+  static const Color darkCard = Color(0xFF252936);
+  static const Color darkText = Color(0xFFF3F4F8);
+  static const Color darkMuted = Color(0xFFA6ACC0);
+  static const Color darkBorder = Color(0xFF34394A);
 }
 
 class AppTheme {
@@ -33,20 +38,23 @@ class AppTheme {
 
   static ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
+    final primary = isDark ? AppColors.primaryRedDark : AppColors.primaryRed;
     final bg = isDark ? AppColors.darkBackground : AppColors.lightBackground;
     final card = isDark ? AppColors.darkCard : AppColors.lightCard;
     final text = isDark ? AppColors.darkText : AppColors.lightText;
     final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
+    final pillTint = primary.withValues(alpha: isDark ? 0.22 : 0.14);
 
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primaryRed,
       brightness: brightness,
-      primary: AppColors.primaryRed,
+      primary: primary,
       secondary: AppColors.successGreen,
+      tertiary: AppColors.warmAmber,
       surface: card,
       onSurface: text,
-      error: AppColors.primaryRed,
+      error: AppColors.negativeRed,
     );
 
     return ThemeData(
@@ -59,7 +67,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: BorderSide(color: border, width: 1),
         ),
       ),
@@ -69,6 +77,48 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: card,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: pillTint,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? primary : muted,
+          );
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? primary : muted,
+          );
+        }),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      chipTheme: ChipThemeData(
+        selectedColor: pillTint,
+        side: BorderSide(color: border),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -86,21 +136,21 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primaryRed, width: 1.8),
+          borderSide: BorderSide(color: primary, width: 1.8),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primaryRed, width: 1.5),
+          borderSide: const BorderSide(color: AppColors.negativeRed, width: 1.5),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primaryRed,
+          backgroundColor: primary,
           foregroundColor: Colors.white,
           minimumSize: const Size(48, 52),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
             fontSize: 16,
@@ -115,13 +165,13 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           side: BorderSide(color: border),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primaryRed,
+          foregroundColor: primary,
           minimumSize: const Size(48, 48),
         ),
       ),

@@ -1,12 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/theme.dart';
 
-class BatteryGuideScreen extends StatelessWidget {
+class BatteryGuideScreen extends ConsumerStatefulWidget {
   const BatteryGuideScreen({super.key});
 
   @override
+  ConsumerState<BatteryGuideScreen> createState() => _BatteryGuideScreenState();
+}
+
+class _BatteryGuideScreenState extends ConsumerState<BatteryGuideScreen> {
+  ReminderStatus? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshStatus();
+  }
+
+  Future<void> _refreshStatus() async {
+    try {
+      final status = await ref.read(notificationServiceProvider).getStatus();
+      if (mounted) setState(() => _status = status);
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final status = _status;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -17,57 +40,116 @@ class BatteryGuideScreen extends StatelessWidget {
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
-          children: const [
+          children: [
             Card(
               child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Row(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.battery_saver_outlined, color: AppColors.primaryRed, size: 28),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Budget & mid-range Android phones often stop background reminders to save battery. Follow your phone brand steps below so your 10 PM reminder always fires.',
-                      ),
+                    Row(
+                      children: [
+                        Icon(
+                          status?.allReady == true
+                              ? Icons.verified_outlined
+                              : Icons.notifications_active_outlined,
+                          color: status?.allReady == true
+                              ? AppColors.successGreen
+                              : AppColors.primaryRed,
+                          size: 28,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            status == null
+                                ? 'Checking reminder permissions...'
+                                : status.allReady
+                                    ? 'Notifications & Exact Alarms are both active!'
+                                    : !status.notificationsEnabled
+                                        ? 'Notifications permission is disabled for Rider Khata.'
+                                        : 'Exact Alarms ("Alarms & reminders") permission is off — Android may delay your duty chime.',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (status != null && !status.allReady)
+                          FilledButton.icon(
+                            onPressed: () async {
+                              final notif = ref.read(notificationServiceProvider);
+                              await notif.requestPermissionWithRationale(context);
+                              await notif.requestExactAlarmPermissionOnly();
+                              await _refreshStatus();
+                            },
+                            icon: const Icon(Icons.alarm_on_outlined),
+                            label: const Text('Grant Reminder Permissions'),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final notif = ref.read(notificationServiceProvider);
+                            final ok = await notif.requestPermissionWithRationale(context);
+                            if (!ok) return;
+                            final scheduled = await notif.scheduleTestChime();
+                            await _refreshStatus();
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  scheduled
+                                      ? 'Soft duty chime will play in 5 seconds...'
+                                      : 'Allow notifications first.',
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.music_note_outlined),
+                          label: const Text('Test 5s Duty Chime'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
-            SizedBox(height: 12),
-            _BrandGuideCard(
+            const SizedBox(height: 12),
+            const _BrandGuideCard(
+              brand: 'Nothing Phone / Pixel / Motorola / Stock Android',
+              steps: [
+                'Open Settings → Apps → Rider Khata → Alarms & reminders → enable Allow setting alarms and reminders.',
+                'Open App battery usage → choose Unrestricted (not Optimized).',
+                'Open Notifications → ensure Daily Duty & Earnings Reminder is ON with sound.',
+              ],
+            ),
+            const SizedBox(height: 10),
+            const _BrandGuideCard(
               brand: 'Xiaomi / Redmi / POCO (MIUI & HyperOS)',
               steps: [
                 'Open Settings → Apps → Manage apps → Rider Khata.',
-                'Turn ON Autostart.',
+                'Turn ON Autostart and Allow setting alarms & reminders.',
                 'Tap Battery saver → choose No restrictions.',
-                'Tap Notifications → ensure Show notifications is ON.',
+                'Tap Notifications → ensure Show notifications & Sound are ON.',
               ],
             ),
-            SizedBox(height: 10),
-            _BrandGuideCard(
-              brand: 'Realme / Oppo (Realme UI & ColorOS)',
+            const SizedBox(height: 10),
+            const _BrandGuideCard(
+              brand: 'Realme / Oppo / OnePlus (Realme UI / ColorOS / OxygenOS)',
               steps: [
                 'Open Settings → Apps → App management → Rider Khata.',
                 'Tap Battery usage → enable Allow background activity & Allow auto-launch.',
-                'Tap Manage notifications → allow all.',
+                'Enable Alarms & reminders and Manage notifications.',
               ],
             ),
-            SizedBox(height: 10),
-            _BrandGuideCard(
+            const SizedBox(height: 10),
+            const _BrandGuideCard(
               brand: 'Vivo / iQOO (FuntouchOS)',
               steps: [
                 'Open Settings → Apps → Rider Khata → Battery → choose Unrestricted.',
                 'Open iManager → App manager → Autostart → enable Rider Khata.',
-              ],
-            ),
-            SizedBox(height: 10),
-            _BrandGuideCard(
-              brand: 'Samsung / Motorola / Pixel / Stock Android',
-              steps: [
-                'Open Settings → Apps → Rider Khata → App battery usage.',
-                'Select Unrestricted (not Optimized or Restricted).',
-                'Check Notifications are enabled.',
               ],
             ),
           ],

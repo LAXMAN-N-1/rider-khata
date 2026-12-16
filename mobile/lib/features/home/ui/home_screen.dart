@@ -12,6 +12,7 @@ import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
+import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
@@ -59,7 +60,7 @@ class HomeScreen extends ConsumerWidget {
             await ref.read(dashboardTodayProvider.future);
           },
           child: dashboardAsync.when(
-            loading: () => const _HomeSkeleton(),
+            loading: () => const HomeSkeletonView(),
             error: (err, _) => ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -106,54 +107,66 @@ class HomeScreen extends ConsumerWidget {
               final showTargetWarning = dash.dailyGoalPaise > 0 &&
                   totalDailyNeeded > (dash.dailyGoalPaise * 0.75);
 
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                children: [
-                  _DailyGoalCard(
-                    dashboard: dash,
-                    onEditGoal: () => _showEditGoalDialog(context, ref, dash.dailyGoalPaise),
+              return TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutCubic,
+                builder: (context, anim, child) => Opacity(
+                  opacity: anim,
+                  child: Transform.translate(
+                    offset: Offset(0, (1 - anim) * 14),
+                    child: child,
                   ),
-                  if (showTargetWarning) ...[
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                  children: [
+                    _DailyGoalCard(
+                      dashboard: dash,
+                      onEditGoal: () => _showEditGoalDialog(context, ref, dash.dailyGoalPaise),
+                    ),
+                    if (showTargetWarning) ...[
+                      const SizedBox(height: 12),
+                      _TargetGoalWarningCard(
+                        neededPerDayPaise: totalDailyNeeded,
+                        dailyGoalPaise: dash.dailyGoalPaise,
+                      ),
+                    ],
                     const SizedBox(height: 12),
-                    _TargetGoalWarningCard(
-                      neededPerDayPaise: totalDailyNeeded,
-                      dailyGoalPaise: dash.dailyGoalPaise,
+                    _NetProfitCard(dashboard: dash),
+                    const SizedBox(height: 12),
+                    _QuickAddCard(
+                      quickAdds: quickAdds,
+                      config: auth.config,
+                      onTapQuickAdd: (qa) => _logQuickAdd(context, ref, qa),
+                      onLongPressQuickAdd: (qa) =>
+                          _showQuickAddManageDialog(context, ref, qa, auth.config),
+                      onTapNew: () => _showQuickAddFormDialog(
+                        context,
+                        ref,
+                        null,
+                        auth.config,
+                        quickAdds,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _TodayCard(dashboard: dash),
+                    if (insights.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      _HomeInsightsCard(insights: insights.take(2).toList()),
+                    ],
+                    const SizedBox(height: 12),
+                    _Last7DaysCard(summary: dash.last7Days),
+                    const SizedBox(height: 12),
+                    _TargetsPreviewCard(targets: dash.topTargets),
+                    const SizedBox(height: 12),
+                    _RecentSpendsCard(
+                      spends: recentSpends,
+                      config: auth.config,
+                      onTapSpend: (spend) => showAddEntrySheet(context, editingSpend: spend),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  _NetProfitCard(dashboard: dash),
-                  const SizedBox(height: 12),
-                  _QuickAddCard(
-                    quickAdds: quickAdds,
-                    config: auth.config,
-                    onTapQuickAdd: (qa) => _logQuickAdd(context, ref, qa),
-                    onLongPressQuickAdd: (qa) =>
-                        _showQuickAddManageDialog(context, ref, qa, auth.config),
-                    onTapNew: () => _showQuickAddFormDialog(
-                      context,
-                      ref,
-                      null,
-                      auth.config,
-                      quickAdds,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _TodayCard(dashboard: dash),
-                  if (insights.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _HomeInsightsCard(insights: insights.take(2).toList()),
-                  ],
-                  const SizedBox(height: 12),
-                  _Last7DaysCard(summary: dash.last7Days),
-                  const SizedBox(height: 12),
-                  _TargetsPreviewCard(targets: dash.topTargets),
-                  const SizedBox(height: 12),
-                  _RecentSpendsCard(
-                    spends: recentSpends,
-                    config: auth.config,
-                    onTapSpend: (spend) => showAddEntrySheet(context, editingSpend: spend),
-                  ),
-                ],
+                ),
               );
             },
           ),
@@ -668,13 +681,13 @@ class _NetProfitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPositive = dashboard.netProfitPaise >= 0;
-    final accent = isPositive ? AppColors.successGreen : AppColors.primaryRed;
+    final accent = isPositive ? AppColors.successGreen : AppColors.negativeRed;
 
     return Card(
-      color: accent.withValues(alpha: 0.12),
+      color: accent.withValues(alpha: 0.10),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: accent.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: accent.withValues(alpha: 0.30)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1181,26 +1194,6 @@ class _HomeInsightsCard extends StatelessWidget {
               );
             }),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeSkeleton extends StatelessWidget {
-  const _HomeSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: 4,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, idx) => Container(
-        height: idx == 1 ? 120 : 88,
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16),
         ),
       ),
     );

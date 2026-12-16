@@ -86,6 +86,18 @@ class _AppShellState extends ConsumerState<AppShell> {
         }
       });
       await _rescheduleReminder();
+      final user = ref.read(authProvider).user;
+      if (user != null && user.reminderEnabled) {
+        Future.delayed(const Duration(milliseconds: 900), () async {
+          if (!mounted) return;
+          try {
+            await notif.ensurePermissionsOnLaunchIfNeeded(context);
+            await _rescheduleReminder();
+          } catch (_) {
+            // Safe ignore in headless widget tests.
+          }
+        });
+      }
     } catch (_) {
       // Ignore notification initialization errors in widget test / unsupported environments.
     }

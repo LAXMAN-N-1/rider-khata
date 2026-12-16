@@ -8,6 +8,7 @@ import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 import 'package:rider_khata/features/targets/providers/targets_provider.dart';
@@ -69,7 +70,7 @@ class TargetsScreen extends ConsumerWidget {
             await ref.read(targetsListProvider.future);
           },
           child: targetsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const ListSkeletonView(count: 3, scrollable: true),
             error: (err, _) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),

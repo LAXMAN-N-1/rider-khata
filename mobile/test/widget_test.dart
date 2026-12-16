@@ -11,8 +11,10 @@ import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
 import 'package:rider_khata/core/strings.dart';
+import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/profile/ui/battery_guide_screen.dart';
 import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
@@ -435,5 +437,26 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('HomeSkeletonView and BatteryGuideScreen render cleanly', (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(body: HomeSkeletonView()),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(HomeSkeletonView), findsOneWidget);
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: BatteryGuideScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Fix Missing Reminders'), findsOneWidget);
+    expect(find.text('Test 5s Duty Chime'), findsOneWidget);
   });
 }
