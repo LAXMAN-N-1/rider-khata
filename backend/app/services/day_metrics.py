@@ -15,7 +15,7 @@ from app.core.constants import (
     today_ist,
 )
 from app.models.category import SpendCategoryModel
-from app.models.income import IncomeEntry
+from app.models.income import DuplicateIncomeBackup, IncomeEntry
 from app.models.order import Order
 from app.models.spend import SpendEntry
 from app.models.target import TargetContribution
@@ -31,6 +31,8 @@ from app.schemas.order import (
     DayFuelMetrics,
     DayMetricsOut,
     DayTallySummary,
+    DuplicateBackupItemOut,
+    DuplicateNoticeOut,
     OrderOut,
 )
 from app.schemas.report import HourlyEarningSlotOut
@@ -82,7 +84,11 @@ def get_unlinked_petrol_spends(
     )
     spends = db.scalars(
         select(SpendEntry)
-        .where(SpendEntry.user_id == user_id, SpendEntry.deleted_at.is_(None))
+        .where(
+            SpendEntry.user_id == user_id,
+            SpendEntry.deleted_at.is_(None),
+            SpendEntry.fuel_unlinked_dismissed.is_(False),
+        )
         .order_by(SpendEntry.entry_date.desc(), SpendEntry.created_at.desc())
     ).all()
 
@@ -279,16 +285,37 @@ def build_days_range(
     last_5_avg = (last_5_dist / last_5_litres) if last_5_litres > Decimal("0") else None
     last_5_cost_per_km = (last_5_cost / last_5_dist) if last_5_dist > Decimal("0") else None
 
-    all_incomes = list(
+    all_incomes_raw = list(
         db.scalars(
             select(IncomeEntry)
             .where(
                 IncomeEntry.user_id == user_id,
                 IncomeEntry.deleted_at.is_(None),
             )
-            .order_by(IncomeEntry.entry_date.asc(), IncomeEntry.created_at.asc())
+            .order_by(IncomeEntry.entry_date.asc(), IncomeEntry.updated_at.desc(), IncomeEntry.created_at.desc())
         ).all()
     )
+    # Enforce at most one canonical day entry per date (latest updated_at wins; never sum duplicates).
+    canonical_by_date: dict[date, IncomeEntry] = {}
+    for inc in all_incomes_raw:
+        if inc.entry_date not in canonical_by_date:
+            canonical_by_date[inc.entry_date] = inc
+    all_incomes = list(canonical_by_date.values())
+
+    unacked_backups_by_date: dict[date, list[DuplicateIncomeBackup]] = {}
+    if include_lists:
+        backup_rows = db.scalars(
+            select(DuplicateIncomeBackup)
+            .where(
+                DuplicateIncomeBackup.user_id == user_id,
+                DuplicateIncomeBackup.entry_date >= from_date,
+                DuplicateIncomeBackup.entry_date <= to_date,
+                DuplicateIncomeBackup.banner_acknowledged_at.is_(None),
+            )
+            .order_by(DuplicateIncomeBackup.original_updated_at.desc())
+        ).all()
+        for bk in backup_rows:
+            unacked_backups_by_date.setdefault(bk.entry_date, []).append(bk)
     all_readings = list(
         db.scalars(
             select(OdometerReading)
@@ -346,10 +373,9 @@ def build_days_range(
     for o in range_orders:
         orders_by_date.setdefault(o.order_date, []).append(o)
 
-    incomes_by_date: dict[date, list[IncomeEntry]] = {}
-    for inc in all_incomes:
-        if from_date <= inc.entry_date <= to_date:
-            incomes_by_date.setdefault(inc.entry_date, []).append(inc)
+    incomes_by_date: dict[date, IncomeEntry] = {
+        d: inc for d, inc in canonical_by_date.items() if from_date <= d <= to_date
+    }
 
     spends_by_date: dict[date, list[SpendEntry]] = {}
     for sp in range_spends:
@@ -359,13 +385,13 @@ def build_days_range(
     cursor = from_date
     while cursor <= to_date:
         day_orders = orders_by_date.get(cursor, [])
-        day_incomes = incomes_by_date.get(cursor, [])
+        day_entry = incomes_by_date.get(cursor)
+        day_incomes = [day_entry] if day_entry is not None else []
         day_spends = spends_by_date.get(cursor, [])
         day_intervals = intervals_by_date.get(cursor, [])
 
-        open_duties = [e for e in day_incomes if _is_open_duty_entry(e)]
-        closed_incomes = [e for e in day_incomes if not _is_open_duty_entry(e)]
-        has_closed_day_entry = len(closed_incomes) > 0
+        is_open_duty = day_entry is not None and _is_open_duty_entry(day_entry)
+        has_closed_day_entry = day_entry is not None and not is_open_duty
 
         orders_payout_sum = round_money(sum((o.payout for o in day_orders), Decimal("0.00")))
         orders_tip_sum = round_money(sum((o.tip for o in day_orders), Decimal("0.00")))
@@ -373,14 +399,12 @@ def build_days_range(
         orders_count_sum = sum(o.order_count for o in day_orders)
         order_km = round_1(sum((o.pickup_km + o.drop_km for o in day_orders), Decimal("0.0")))
 
-        de_order_earnings = round_money(
-            sum((e.order_earnings for e in closed_incomes), Decimal("0.00"))
-        )
-        de_incentive = round_money(sum((e.incentive for e in closed_incomes), Decimal("0.00")))
-        de_tips = round_money(sum((e.tips for e in closed_incomes), Decimal("0.00")))
+        de_order_earnings = round_money(day_entry.order_earnings) if has_closed_day_entry else Decimal("0.00")
+        de_incentive = round_money(day_entry.incentive) if has_closed_day_entry else Decimal("0.00")
+        de_tips = round_money(day_entry.tips) if has_closed_day_entry else Decimal("0.00")
         de_total = round_money(de_order_earnings + de_incentive + de_tips)
-        de_orders_count = sum(e.orders_count for e in closed_incomes)
-        de_hours = round_money(sum((e.hours_worked for e in closed_incomes), Decimal("0.00")))
+        de_orders_count = day_entry.orders_count if has_closed_day_entry else 0
+        de_hours = round_money(day_entry.hours_worked) if has_closed_day_entry else Decimal("0.00")
 
         if has_closed_day_entry:
             earnings = de_total
@@ -393,13 +417,13 @@ def build_days_range(
             earnings_source = "orders"
             orders_count = orders_count_sum
             hours_worked = Decimal("0.00")
-            duty_state = "in_progress" if open_duties else "not_started"
+            duty_state = "in_progress" if is_open_duty else "not_started"
         else:
             earnings = Decimal("0.00")
             earnings_source = "none"
             orders_count = 0
             hours_worked = Decimal("0.00")
-            duty_state = "in_progress" if open_duties else "not_started"
+            duty_state = "in_progress" if is_open_duty else "not_started"
 
         spend_total = round_money(sum((s.amount for s in day_spends), Decimal("0.00")))
         petrol_bought = round_money(
@@ -465,7 +489,7 @@ def build_days_range(
             else None
         )
 
-        # Tally calculation
+        # Tally calculation (strictly only when BOTH individual orders AND a day entry exist)
         earnings_diff = round_money(de_order_earnings - orders_payout_sum)
         tips_diff = round_money(de_tips - orders_tip_sum)
         count_diff = de_orders_count - orders_count_sum
@@ -473,20 +497,27 @@ def build_days_range(
         can_resolve_missing = False
         missing_payout = Decimal("0.00")
         missing_orders_count = 0
+        tally_note: str | None = None
+        action_label: str | None = None
+        has_any_orders = len(day_orders) > 0
 
         if not has_closed_day_entry:
-            if orders_count_sum > 0:
+            if has_any_orders:
                 tally_status = "open"
                 badge_label = "Close day to tally"
+                tally_note = "Close your day to compare with Zomato's total."
             else:
                 tally_status = "no_data"
                 badge_label = "No entries"
-        elif orders_count_sum == 0 and de_orders_count == 0:
-            tally_status = "matched"
+        elif not has_any_orders:
+            # Rule 1: Only a day entry exists -> no tally, no Missing badge, no Add missing button.
+            tally_status = "day_entry_only"
             badge_label = "Day entry"
+            tally_note = "Using your day entry. Add orders to compare."
         elif earnings_diff < Decimal("-1.00") or count_diff < 0 or km_status == "check":
             tally_status = "check"
             badge_label = "Check"
+            tally_note = "Orders total exceeds your day entry or order km exceeds day km."
         elif earnings_diff > Decimal("1.00") or count_diff > 0:
             tally_status = "missing"
             missing_payout = max(Decimal("0.00"), earnings_diff)
@@ -495,11 +526,18 @@ def build_days_range(
             if missing_orders_count > 0:
                 noun = "order" if missing_orders_count == 1 else "orders"
                 badge_label = f"Missing ₹{missing_payout:.0f} ({missing_orders_count} {noun})"
+                if can_resolve_missing:
+                    action_label = f"Add the missing {missing_orders_count} {noun} (₹{missing_payout:.0f})"
+                tally_note = "Your day entry is higher than logged orders."
             else:
                 badge_label = f"Missing ₹{missing_payout:.0f}"
+                if can_resolve_missing:
+                    action_label = f"Add adjustment (₹{missing_payout:.0f})"
+                tally_note = "Order counts match; day entry payout is higher."
         else:
             tally_status = "matched"
             badge_label = "Matched"
+            tally_note = "Orders match your day entry."
 
         earnings_per_km = (
             round_money(earnings / day_km)
@@ -578,6 +616,29 @@ def build_days_range(
             [IncomeOut.model_validate(e) for e in day_incomes] if include_lists else []
         )
 
+        dup_rows = unacked_backups_by_date.get(cursor, [])
+        dup_notice: DuplicateNoticeOut | None = None
+        if dup_rows:
+            friendly = cursor.strftime("%-d %b")
+            dup_notice = DuplicateNoticeOut(
+                entry_date=cursor,
+                removed_count=len(dup_rows),
+                message=f"We found duplicate entries on {friendly} and kept the latest. Tap to review or restore.",
+                items=[
+                    DuplicateBackupItemOut(
+                        backup_id=bk.backup_id,
+                        order_earnings=bk.order_earnings,
+                        incentive=bk.incentive,
+                        tips=bk.tips,
+                        total=round_money(bk.order_earnings + bk.incentive + bk.tips),
+                        orders_count=bk.orders_count,
+                        hours_worked=bk.hours_worked,
+                        archived_at=bk.archived_at,
+                    )
+                    for bk in dup_rows
+                ],
+            )
+
         days_out.append(
             DayMetricsOut(
                 date=cursor,
@@ -603,9 +664,14 @@ def build_days_range(
                 odometer_end_km=odo_ends[-1] if odo_ends else None,
                 duty_started_at=started_ats[0] if started_ats else None,
                 duty_ended_at=ended_ats[-1] if ended_ats else None,
+                day_entry_id=day_entry.id if day_entry is not None else None,
+                day_entry_client_id=day_entry.client_id if day_entry is not None else None,
+                duplicate_notice=dup_notice,
                 tally=DayTallySummary(
                     status=tally_status,  # type: ignore[arg-type]
                     badge_label=badge_label,
+                    tally_note=tally_note,
+                    action_label=action_label,
                     earnings_diff=earnings_diff,
                     tips_diff=tips_diff,
                     count_diff=count_diff,

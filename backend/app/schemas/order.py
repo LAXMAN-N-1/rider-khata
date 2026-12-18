@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.constants import (
     MAX_DAY_KM,
+    MAX_HOURS_WORKED,
     MAX_ODOMETER_KM,
     MAX_ORDER_KM,
     MAX_ORDER_PAYOUT,
@@ -17,7 +18,7 @@ from app.schemas.fuel import round_1
 from app.schemas.income import IncomeOut
 
 OrderKind = Literal["delivered", "cancelled_paid", "other", "bulk"]
-TallyStatus = Literal["no_data", "open", "matched", "missing", "check"]
+TallyStatus = Literal["no_data", "open", "day_entry_only", "matched", "missing", "check"]
 KmTallyStatus = Literal["ok", "check", "no_km"]
 
 
@@ -28,7 +29,7 @@ class OrderCreate(BaseModel):
     tip: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
     pickup_km: Decimal = Field(default=Decimal("0.0"), ge=0, le=MAX_ORDER_KM)
     drop_km: Decimal = Field(default=Decimal("0.0"), ge=0, le=MAX_ORDER_KM)
-    order_count: int = Field(default=1, ge=1, le=500)
+    order_count: int = Field(default=1, ge=0, le=500)
     kind: OrderKind = "delivered"
     restaurant: str | None = Field(default=None, max_length=100)
     note: str | None = None
@@ -91,7 +92,7 @@ class OrderUpdate(BaseModel):
     tip: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     pickup_km: Decimal | None = Field(default=None, ge=0, le=MAX_ORDER_KM)
     drop_km: Decimal | None = Field(default=None, ge=0, le=MAX_ORDER_KM)
-    order_count: int | None = Field(default=None, ge=1, le=500)
+    order_count: int | None = Field(default=None, ge=0, le=500)
     kind: OrderKind | None = None
     restaurant: str | None = Field(default=None, max_length=100)
     note: str | None = None
@@ -183,7 +184,7 @@ class DutyEndRequest(BaseModel):
     incentive: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
     tips: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
     orders_count: int = Field(default=0, ge=0, le=9999)
-    hours_worked: Decimal = Field(default=Decimal("0.00"), ge=0, le=Decimal("99.99"))
+    hours_worked: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_HOURS_WORKED)
     odometer_start_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
     odometer_end_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
     duty_started_at: datetime | None = None
@@ -225,6 +226,66 @@ class DutyEndRequest(BaseModel):
         return self
 
 
+class DayEntryUpsertRequest(BaseModel):
+    order_earnings: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
+    incentive: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
+    tips: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
+    orders_count: int = Field(default=0, ge=0, le=9999)
+    hours_worked: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_HOURS_WORKED)
+    odometer_start_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
+    odometer_end_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
+    duty_started_at: datetime | None = None
+    duty_ended_at: datetime | None = None
+    note: str | None = None
+    client_id: UUID | None = None
+
+    @field_validator("order_earnings", "incentive", "tips", "hours_worked")
+    @classmethod
+    def quantize_money_fields(cls, v: Decimal) -> Decimal:
+        return round_money(v)
+
+    @field_validator("odometer_start_km", "odometer_end_km")
+    @classmethod
+    def quantize_odo(cls, v: Decimal | None) -> Decimal | None:
+        return round_1(v) if v is not None else None
+
+    @field_validator("note")
+    @classmethod
+    def sanitize_note(cls, v: str | None) -> str | None:
+        return clean_optional_note(v)
+
+    @model_validator(mode="after")
+    def validate_day_entry(self) -> "DayEntryUpsertRequest":
+        if (self.order_earnings + self.incentive + self.tips) <= Decimal("0.00") and (
+            self.hours_worked <= Decimal("0.00")
+        ):
+            raise ValueError("Enter earnings above 0, or log hours worked")
+        if self.odometer_start_km is not None and self.odometer_end_km is not None:
+            if self.odometer_end_km <= self.odometer_start_km:
+                raise ValueError("End odometer must be greater than start odometer")
+            if (self.odometer_end_km - self.odometer_start_km) > MAX_DAY_KM:
+                raise ValueError(f"Day km cannot exceed {MAX_DAY_KM:.0f} km")
+        return self
+
+
+class DuplicateBackupItemOut(BaseModel):
+    backup_id: UUID
+    order_earnings: Decimal
+    incentive: Decimal
+    tips: Decimal
+    total: Decimal
+    orders_count: int
+    hours_worked: Decimal
+    archived_at: datetime
+
+
+class DuplicateNoticeOut(BaseModel):
+    entry_date: date
+    removed_count: int
+    message: str
+    items: list[DuplicateBackupItemOut] = Field(default_factory=list)
+
+
 class BulkMissingRequest(BaseModel):
     client_id: UUID | None = None
 
@@ -232,6 +293,8 @@ class BulkMissingRequest(BaseModel):
 class DayTallySummary(BaseModel):
     status: TallyStatus = "no_data"
     badge_label: str = "No entries"
+    tally_note: str | None = None
+    action_label: str | None = None
     earnings_diff: Decimal = Decimal("0.00")
     tips_diff: Decimal = Decimal("0.00")
     count_diff: int = 0
@@ -283,6 +346,9 @@ class DayMetricsOut(BaseModel):
     odometer_end_km: Decimal | None = None
     duty_started_at: datetime | None = None
     duty_ended_at: datetime | None = None
+    day_entry_id: UUID | None = None
+    day_entry_client_id: UUID | None = None
+    duplicate_notice: DuplicateNoticeOut | None = None
     tally: DayTallySummary
     fuel: DayFuelMetrics
     warnings: list[str] = Field(default_factory=list)

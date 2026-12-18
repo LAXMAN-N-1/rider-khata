@@ -127,6 +127,11 @@ class SyncService {
         await _runCrud(ApiPaths.odometerReadings, item, payload);
       case 'order':
         await _runCrud(ApiPaths.orders, item, payload);
+      case 'day_entry':
+        await _client.dio.put<Map<String, dynamic>>(
+          '${ApiPaths.days}/${item.parentId}/entry',
+          data: payload,
+        );
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -699,4 +700,213 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pumpAndSettle();
   });
+
+  test('ApiException.fromDio hides raw Dio validateStatus text on 500 HTML/text body', () {
+    final dioErr = DioException(
+      requestOptions: RequestOptions(path: '/api/v1/home'),
+      response: Response(
+        requestOptions: RequestOptions(path: '/api/v1/home'),
+        statusCode: 500,
+        data: '<html>500 Internal Server Error</html>',
+      ),
+      type: DioExceptionType.badResponse,
+      message: 'This exception was thrown because the response has a status code of 500 and RequestOptions.validateStatus...',
+    );
+    final apiErr = ApiException.fromDio(dioErr);
+    expect(apiErr.detail.contains('validateStatus'), isFalse);
+    expect(apiErr.statusCode, 500);
+  });
+
+  testWidgets('Home shows day_entry_only note and hides Missing badge when only day entry exists', (
+    tester,
+  ) async {
+    final fakeOrders = _SpyOrdersRepo(onUpsert: (_, _) {});
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(_MemTokenStore()),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          ordersRepositoryProvider.overrideWithValue(fakeOrders),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo()),
+          fuelRepositoryProvider.overrideWithValue(_FakeUncalibratedFuelRepo()),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncRepo()),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo()),
+          targetsRepositoryProvider.overrideWithValue(_FakeTgtRepo()),
+          reportsRepositoryProvider.overrideWithValue(_FakeRepRepo()),
+        ],
+        child: const MaterialApp(
+          home: _BootstrapHost(child: HomeScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Using your day entry. Add orders to compare.'), findsOneWidget);
+    expect(find.textContaining('Missing'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Edit day total uses upsertDayEntry, preserves clientId, and rejects >24h', (
+    tester,
+  ) async {
+    String? savedClientId;
+    int? savedOrderEarningsPaise;
+
+    final fakeOrders = _SpyOrdersRepo(
+      onUpsert: (date, payload) {
+        savedClientId = payload.clientId;
+        savedOrderEarningsPaise = payload.orderEarningsPaise;
+      },
+    );
+
+    const dayEntryOnly = DayMetricsOut(
+      date: '2026-12-18',
+      dutyState: 'ended',
+      earningsPaise: 101000,
+      earningsSource: 'day_entry',
+      spendPaise: 0,
+      netProfitPaise: 101000,
+      ordersCount: 24,
+      hoursWorked: '8.00',
+      dayEntryId: 'inc-1',
+      dayEntryClientId: 'cid-existing-123',
+      fuel: DayFuelMetrics(),
+      tally: DayTallySummary(
+        status: 'day_entry_only',
+        badgeLabel: 'Day Summary',
+        tallyNote: 'Using your day entry. Add orders to compare.',
+        dayEntryOrderEarningsPaise: 101000,
+        dayEntryOrdersCount: 24,
+      ),
+      orders: [],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(_MemTokenStore()),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          ordersRepositoryProvider.overrideWithValue(fakeOrders),
+        ],
+        child: MaterialApp(
+          home: _BootstrapHost(
+            child: Builder(
+              builder: (ctx) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => showEndDutySheet(ctx, day: dayEntryOnly),
+                  child: const Text('Edit Day Total'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Edit Day Total'));
+    await tester.pumpAndSettle();
+
+    // Entering 27 hours must fail validation and NOT save
+    await tester.ensureVisible(find.widgetWithText(TextField, 'Hours'));
+    await tester.enterText(find.widgetWithText(TextField, 'Hours'), '27');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Close Day & Save'));
+    await tester.tap(find.text('Close Day & Save'));
+    await tester.pumpAndSettle();
+    expect(savedOrderEarningsPaise, isNull);
+    expect(find.text('Hours worked cannot exceed 24 hours in a day'), findsOneWidget);
+
+    // Valid hours (8.0) + edited amount (1200) -> saves via upsertDayEntry with existing clientId
+    await tester.ensureVisible(find.widgetWithText(TextField, 'Hours'));
+    await tester.enterText(find.widgetWithText(TextField, 'Hours'), '8');
+    await tester.ensureVisible(find.widgetWithText(TextField, AppStrings.orderEarningsLabel));
+    await tester.enterText(find.widgetWithText(TextField, AppStrings.orderEarningsLabel), '1200');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Close Day & Save'));
+    await tester.tap(find.text('Close Day & Save'));
+    await tester.pumpAndSettle();
+
+    expect(savedOrderEarningsPaise, 120000);
+    expect(savedClientId, 'cid-existing-123');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+  });
+}
+
+class _SpyOrdersRepo extends _FakeOrdersRepo {
+  final void Function(String date, DayEntryUpsertRequest payload) onUpsert;
+  _SpyOrdersRepo({required this.onUpsert});
+
+  @override
+  Future<HomeMoneyOut> getHomeMoney({
+    required String period,
+    required String metric,
+    String? date,
+  }) async =>
+      const HomeMoneyOut(
+        period: 'today',
+        metric: 'profit',
+        fromDate: '2026-12-18',
+        toDate: '2026-12-18',
+        prevFromDate: '2026-12-17',
+        prevToDate: '2026-12-17',
+        headlineAmountPaise: 101000,
+        earnedPaise: 101000,
+        spentPaise: 0,
+        netProfitPaise: 101000,
+        keepPercent: '100.00',
+        previousHeadlineAmountPaise: 0,
+        dailyGoalPaise: 120000,
+        goalTargetForPeriodPaise: 120000,
+        goalProgressPercent: '84.17',
+        goalReached: false,
+        daysElapsed: 1,
+        totalDaysInPeriod: 1,
+        ordersCount: 24,
+        hoursWorked: '8.00',
+        todayDutyState: 'ended',
+        todayTallyStatus: 'day_entry_only',
+        todayTallyLabel: 'Day Summary',
+        todayTallyNote: 'Using your day entry. Add orders to compare.',
+        todayEarningsSource: 'day_entry',
+        todayOrdersCount: 24,
+        todayHoursWorked: '8.00',
+      );
+
+  @override
+  Future<DayMetricsOut> upsertDayEntry(String date, DayEntryUpsertRequest payload) async {
+    onUpsert(date, payload);
+    return DayMetricsOut(
+      date: date,
+      dutyState: 'ended',
+      earningsPaise: payload.orderEarningsPaise ?? 0,
+      earningsSource: 'day_entry',
+      spendPaise: 0,
+      netProfitPaise: payload.orderEarningsPaise ?? 0,
+      ordersCount: payload.ordersCount ?? 0,
+      hoursWorked: payload.hoursWorked ?? '0.00',
+      dayEntryId: 'inc-1',
+      dayEntryClientId: payload.clientId,
+      fuel: const DayFuelMetrics(),
+      tally: const DayTallySummary(status: 'day_entry_only', badgeLabel: 'Day Summary'),
+      orders: const [],
+    );
+  }
 }

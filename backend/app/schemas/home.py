@@ -40,8 +40,17 @@ class HomeMoneyOut(BaseModel):
     km_coverage_days: int = 0
     total_logged_days: int = 0
     today_duty_state: Literal["not_started", "in_progress", "closed"] = "not_started"
-    today_tally_status: Literal["no_data", "open", "matched", "missing", "check"] = "no_data"
+    today_tally_status: Literal[
+        "no_data",
+        "open",
+        "day_entry_only",
+        "matched",
+        "missing",
+        "check",
+    ] = "no_data"
     today_tally_label: str = "No entries"
+    today_tally_note: str | None = None
+    today_earnings_source: Literal["day_entry", "orders", "none"] = "none"
     today_orders_count: int = 0
     today_hours_worked: Decimal = Decimal("0.00")
     today_day_km: Decimal | None = None

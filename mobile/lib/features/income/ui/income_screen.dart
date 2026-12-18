@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
@@ -368,7 +369,7 @@ class IncomeScreen extends ConsumerWidget {
   }
 }
 
-class _DayViewBody extends ConsumerWidget {
+class _DayViewBody extends ConsumerStatefulWidget {
   final String selectedDate;
   final AsyncValue<DayMetricsOut> dayAsync;
   final AsyncValue<DayMetricsListOut> recentDaysAsync;
@@ -384,7 +385,118 @@ class _DayViewBody extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_DayViewBody> createState() => _DayViewBodyState();
+}
+
+class _DayViewBodyState extends ConsumerState<_DayViewBody> {
+  static const _uuid = Uuid();
+  final _ordersSectionKey = GlobalKey();
+  bool _resolvingMissing = false;
+  String? _resolveDate;
+  String? _resolveClientId;
+
+  String _clientIdForDate(String date) {
+    if (_resolveDate != date || _resolveClientId == null) {
+      _resolveDate = date;
+      _resolveClientId = _uuid.v4();
+    }
+    return _resolveClientId!;
+  }
+
+  Future<void> _showDuplicateReviewSheet(
+    BuildContext context,
+    DayMetricsOut day,
+    DuplicateNoticeOut notice,
+  ) async {
+    final t = day.tally;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Duplicate entries on ${IstDateHelper.formatFriendlyDate(notice.entryDate)}',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Kept latest: ${MoneyFormatter.formatInr(day.earningsPaise ?? 0)} (${t.dayEntryOrdersCount ?? 0} orders, ${day.hoursWorked ?? '0'}h)',
+                style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.successGreen),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Archived older copies (tap one to switch back if needed):',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              ...(notice.items ?? const []).map(
+                (item) => Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    title: Text(
+                      MoneyFormatter.formatInr(item.totalPaise),
+                      style: AppTheme.tabularAmountStyle,
+                    ),
+                    subtitle: Text('${item.ordersCount} orders • ${item.hoursWorked}h'),
+                    trailing: OutlinedButton(
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        try {
+                          await ref
+                              .read(ordersRepositoryProvider)
+                              .useArchivedDuplicate(notice.entryDate, item.backupId);
+                          refreshAllLedgerData(ref);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Restored selected day entry')),
+                            );
+                          }
+                        } on ApiException catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(e.detail)),
+                            );
+                          }
+                        }
+                      },
+                      child: const Text('Use this'),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  try {
+                    await ref.read(ordersRepositoryProvider).acknowledgeDuplicateBanner(
+                          notice.entryDate,
+                        );
+                    refreshAllLedgerData(ref);
+                  } catch (_) {}
+                },
+                child: const Text('Keep current & dismiss'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedDate = widget.selectedDate;
+    final dayAsync = widget.dayAsync;
+    final recentDaysAsync = widget.recentDaysAsync;
+    final queueItems = widget.queueItems;
+    final onSelectDate = widget.onSelectDate;
     final todayStr = IstDateHelper.todayIstString();
     final curDt = DateTime.tryParse(selectedDate) ?? IstDateHelper.nowIst();
     final prevStr = IstDateHelper.formatYyyyMmDd(curDt.subtract(const Duration(days: 1)));
@@ -460,16 +572,64 @@ class _DayViewBody extends ConsumerWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (day.duplicateNotice != null) ...[
+                  Card(
+                    color: Colors.amber.withValues(alpha: 0.14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(color: Colors.amber.shade700.withValues(alpha: 0.45)),
+                    ),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _showDuplicateReviewSheet(context, day, day.duplicateNotice!),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.info_outline, color: Colors.amber.shade800),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                day.duplicateNotice!.message,
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Text('Review', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 // 1. Tally card
                 _DayTallyCard(
                   day: day,
+                  resolvingMissing: _resolvingMissing,
+                  onReviewOrders: () {
+                    final ctx = _ordersSectionKey.currentContext;
+                    if (ctx != null) {
+                      Scrollable.ensureVisible(
+                        ctx,
+                        duration: const Duration(milliseconds: 240),
+                      );
+                    }
+                  },
                   onResolveBulk: () async {
+                    if (_resolvingMissing) return;
+                    setState(() => _resolvingMissing = true);
+                    final cid = _clientIdForDate(day.date);
                     try {
-                      await ref.read(ordersRepositoryProvider).resolveMissing(day.date);
+                      await ref.read(ordersRepositoryProvider).resolveMissing(
+                            day.date,
+                            clientId: cid,
+                          );
+                      _resolveClientId = null;
                       refreshAllLedgerData(ref);
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Added missing payout as bulk entry')),
+                          const SnackBar(content: Text('Reconciled missing payout with day entry')),
                         );
                       }
                     } on ApiException catch (e) {
@@ -478,6 +638,8 @@ class _DayViewBody extends ConsumerWidget {
                           SnackBar(content: Text(e.detail)),
                         );
                       }
+                    } finally {
+                      if (mounted) setState(() => _resolvingMissing = false);
                     }
                   },
                   onEditDayTotal: () => showEndDutySheet(context, day: day),
@@ -491,6 +653,7 @@ class _DayViewBody extends ConsumerWidget {
                 _DayFuelCard(day: day),
                 const SizedBox(height: 14),
                 Row(
+                  key: _ordersSectionKey,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
@@ -590,13 +753,17 @@ class _DayViewBody extends ConsumerWidget {
 
 class _DayTallyCard extends StatelessWidget {
   final DayMetricsOut day;
+  final bool resolvingMissing;
   final VoidCallback onResolveBulk;
+  final VoidCallback onReviewOrders;
   final VoidCallback onEditDayTotal;
   final VoidCallback onAddDayEntry;
 
   const _DayTallyCard({
     required this.day,
+    required this.resolvingMissing,
     required this.onResolveBulk,
+    required this.onReviewOrders,
     required this.onEditDayTotal,
     required this.onAddDayEntry,
   });
@@ -604,6 +771,7 @@ class _DayTallyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = day.tally;
+    final showBadge = t.status != 'day_entry_only' && t.status != 'no_data';
     final badgeColor = switch (t.status) {
       'matched' => AppColors.successGreen,
       'missing' => Colors.amber.shade800,
@@ -624,7 +792,10 @@ class _DayTallyCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Day Tally', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      Text(
+                        t.status == 'day_entry_only' ? 'Day Summary' : 'Day Tally',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         '${MoneyFormatter.formatInr(day.earningsPaise ?? 0)} (${day.earningsSource == 'day_entry' ? 'Zomato day entry' : (day.earningsSource == 'orders' ? 'from live orders' : 'no earnings yet')})',
@@ -633,25 +804,36 @@ class _DayTallyCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
+                if (showBadge)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      t.badgeLabel ?? 'No entries',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: badgeColor),
+                    ),
                   ),
-                  child: Text(
-                    t.badgeLabel ?? 'No entries',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: badgeColor),
-                  ),
-                ),
               ],
             ),
+            if (t.tallyNote != null && t.tallyNote!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(t.tallyNote!, style: Theme.of(context).textTheme.bodySmall),
+            ],
             const SizedBox(height: 10),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Orders logged: ${t.ordersCountSum ?? 0} (${MoneyFormatter.formatInr(t.ordersPayoutSumPaise ?? 0)})'),
-                Text('Day entry: ${t.dayEntryOrdersCount ?? 0} (${MoneyFormatter.formatInr(t.dayEntryOrderEarningsPaise ?? 0)})'),
+                if (t.status == 'day_entry_only')
+                  Text(
+                    'Day entry: ${t.dayEntryOrdersCount ?? 0} orders (${MoneyFormatter.formatInr(t.dayEntryOrderEarningsPaise ?? 0)})',
+                  )
+                else ...[
+                  Text('Orders logged: ${t.ordersCountSum ?? 0} (${MoneyFormatter.formatInr(t.ordersPayoutSumPaise ?? 0)})'),
+                  Text('Day entry: ${t.dayEntryOrdersCount ?? 0} (${MoneyFormatter.formatInr(t.dayEntryOrderEarningsPaise ?? 0)})'),
+                ],
               ],
             ),
             if (t.status == 'open') ...[
@@ -661,19 +843,42 @@ class _DayTallyCard extends StatelessWidget {
                 icon: const Icon(Icons.stop_circle_outlined, size: 18),
                 label: const Text('Close day to compare with Zomato total'),
               ),
+            ] else if (t.status == 'day_entry_only' || t.status == 'matched') ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: onEditDayTotal,
+                  icon: const Icon(Icons.edit_outlined, size: 17),
+                  label: const Text('Edit day total'),
+                ),
+              ),
             ] else if ((t.canResolveMissing == true) || t.status == 'check' || t.status == 'missing') ...[
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  if (t.canResolveMissing == true)
+                  if (t.canResolveMissing == true && t.status == 'missing')
                     FilledButton.tonalIcon(
-                      onPressed: onResolveBulk,
-                      icon: const Icon(Icons.auto_fix_high_outlined, size: 17),
+                      onPressed: resolvingMissing ? null : onResolveBulk,
+                      icon: resolvingMissing
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.auto_fix_high_outlined, size: 17),
                       label: Text(
-                        'Add missing (${MoneyFormatter.formatInr(t.missingPayoutPaise ?? 0)})',
+                        t.actionLabel ??
+                            'Add missing (${MoneyFormatter.formatInr(t.missingPayoutPaise ?? 0)})',
                       ),
+                    ),
+                  if (t.status == 'check')
+                    OutlinedButton.icon(
+                      onPressed: onReviewOrders,
+                      icon: const Icon(Icons.list_alt_outlined, size: 17),
+                      label: const Text('Review orders'),
                     ),
                   OutlinedButton.icon(
                     onPressed: onEditDayTotal,

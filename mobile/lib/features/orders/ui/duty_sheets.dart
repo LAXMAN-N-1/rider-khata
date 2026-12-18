@@ -174,6 +174,7 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
   late final TextEditingController _hoursCtrl;
   late final TextEditingController _startOdoCtrl;
   late final TextEditingController _endOdoCtrl;
+  late final String _actionClientId;
   bool _submitting = false;
   String? _error;
 
@@ -181,6 +182,7 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
   void initState() {
     super.initState();
     final day = widget.day;
+    _actionClientId = day.dayEntryClientId ?? _uuid.v4();
     final t = day.tally;
     final hasClosed = day.dutyState == 'closed';
 
@@ -253,7 +255,29 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
     super.dispose();
   }
 
+  Future<bool> _confirmWarn(String title, String body) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Save anyway'),
+          ),
+        ],
+      ),
+    );
+    return res == true;
+  }
+
   Future<void> _submit() async {
+    if (_submitting) return;
     final oe = MoneyFormatter.parsePaise(_orderEarningsCtrl.text);
     final inc = MoneyFormatter.parsePaise(_incentiveCtrl.text);
     final tips = MoneyFormatter.parsePaise(_tipsCtrl.text);
@@ -264,6 +288,10 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
 
     if (oe + inc + tips <= 0 && hrs <= 0) {
       setState(() => _error = AppStrings.errIncomeZero);
+      return;
+    }
+    if (hrs > 24.0) {
+      setState(() => _error = 'Hours worked cannot exceed 24 hours in a day');
       return;
     }
     if (startOdo != null && endOdo != null) {
@@ -277,15 +305,30 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
       }
     }
 
+    if (hrs > 16.0) {
+      final ok = await _confirmWarn(
+        'Check hours worked',
+        'You entered ${hrs.toStringAsFixed(1)} hours for one day. Save anyway?',
+      );
+      if (!ok || !mounted) return;
+    }
+    if (orders > 45) {
+      final ok = await _confirmWarn(
+        'Check order count',
+        'You entered $orders orders for one day. Save anyway?',
+      );
+      if (!ok || !mounted) return;
+    }
+
     setState(() {
       _submitting = true;
       _error = null;
     });
 
     try {
-      final res = await ref.read(ordersRepositoryProvider).endDuty(
-            DutyEndRequest(
-              entryDate: widget.day.date,
+      final res = await ref.read(ordersRepositoryProvider).upsertDayEntry(
+            widget.day.date,
+            DayEntryUpsertRequest(
               orderEarningsPaise: oe,
               incentivePaise: inc,
               tipsPaise: tips,
@@ -294,15 +337,15 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
               odometerStartKm: startOdo?.toStringAsFixed(1),
               odometerEndKm: endOdo?.toStringAsFixed(1),
               dutyStartedAt: widget.day.dutyStartedAt,
-              dutyEndedAt: DateTime.now().toUtc().toIso8601String(),
-              clientId: _uuid.v4(),
+              dutyEndedAt: widget.day.dutyEndedAt ?? DateTime.now().toUtc().toIso8601String(),
+              clientId: _actionClientId,
             ),
           );
       refreshAllLedgerData(ref);
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Day closed • ${res.tally.badgeLabel}')),
+          SnackBar(content: Text('Day saved • ${res.tally.badgeLabel ?? 'Updated'}')),
         );
       }
     } on ApiException catch (e) {
@@ -329,7 +372,7 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
     String previewStatus;
     Color previewColor;
     if (ordersCountSum == 0) {
-      previewStatus = 'Will close day summary';
+      previewStatus = 'Using your day entry. Add orders to compare.';
       previewColor = AppColors.successGreen;
     } else if (diff < -100 || countDiff < 0) {
       previewStatus = 'Check: logged orders exceed day total';
@@ -358,7 +401,7 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              AppStrings.endDutyTitle,
+              widget.day.dutyState == 'closed' ? 'Edit Day Total' : AppStrings.endDutyTitle,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 4),

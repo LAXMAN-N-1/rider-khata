@@ -335,4 +335,76 @@ class OrdersRepository {
       throw ApiException.fromDio(e);
     }
   }
+
+  Future<DayMetricsOut> upsertDayEntry(
+    String date,
+    DayEntryUpsertRequest payload,
+  ) async {
+    try {
+      final res = await _client.dio.put<Map<String, dynamic>>(
+        '${ApiPaths.days}/$date/entry',
+        data: payload.toJson(),
+      );
+      _setOffline?.call(false);
+      return DayMetricsOut.fromJson(res.data!);
+    } on DioException catch (e) {
+      final apiErr = ApiException.fromDio(e);
+      if (apiErr.code == 'network_error' && _db != null) {
+        _setOffline?.call(true);
+        await _db.enqueueCreate(
+          entityType: 'day_entry',
+          clientId: payload.clientId ?? 'day-$date',
+          parentId: date,
+          payload: payload.toJson(),
+        );
+        final oe = payload.orderEarningsPaise ?? 0;
+        final inc = payload.incentivePaise ?? 0;
+        final tips = payload.tipsPaise ?? 0;
+        return DayMetricsOut(
+          date: date,
+          earningsPaise: oe + inc + tips,
+          earningsSource: 'day_entry',
+          spendPaise: 0,
+          netProfitPaise: oe + inc + tips,
+          ordersCount: payload.ordersCount ?? 0,
+          hoursWorked: payload.hoursWorked ?? '0.00',
+          orderKm: '0.0',
+          dutyState: 'closed',
+          odometerStartKm: payload.odometerStartKm,
+          odometerEndKm: payload.odometerEndKm,
+          fuel: const DayFuelMetrics(),
+          tally: DayTallySummary(
+            status: 'day_entry_only',
+            badgeLabel: 'Day entry',
+            dayEntryOrderEarningsPaise: oe,
+            dayEntryIncentivePaise: inc,
+            dayEntryTipsPaise: tips,
+            dayEntryOrdersCount: payload.ordersCount ?? 0,
+          ),
+        );
+      }
+      throw apiErr;
+    }
+  }
+
+  Future<void> acknowledgeDuplicateBanner(String date) async {
+    try {
+      await _client.dio.post<void>('${ApiPaths.days}/$date/duplicates/acknowledge');
+      _setOffline?.call(false);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<DayMetricsOut> useArchivedDuplicate(String date, String backupId) async {
+    try {
+      final res = await _client.dio.post<Map<String, dynamic>>(
+        '${ApiPaths.days}/$date/duplicates/$backupId/use',
+      );
+      _setOffline?.call(false);
+      return DayMetricsOut.fromJson(res.data!);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
 }

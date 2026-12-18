@@ -1,7 +1,11 @@
+import logging
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
+
+logger = logging.getLogger("rider_khata.errors")
 
 
 class AppError(Exception):
@@ -59,4 +63,13 @@ def register_exception_handlers(app: FastAPI) -> None:
             429,
             "Too many attempts. Please wait a minute and try again.",
             "rate_limited",
+        )
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, exc)
+        return error_response(
+            500,
+            "Something went wrong on the server. Please retry.",
+            "internal_error",
         )

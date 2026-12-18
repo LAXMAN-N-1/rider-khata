@@ -1,5 +1,5 @@
 from app.models.category import SpendCategoryModel
-from app.models.income import IncomeEntry
+from app.models.income import DuplicateIncomeBackup, IncomeEntry
 from app.models.order import Order
 from app.models.quick_add import QuickAdd
 from app.models.spend import SpendEntry
@@ -8,6 +8,7 @@ from app.models.user import User
 from app.models.vehicle import FuelLog, OdometerReading, Vehicle
 
 __all__ = [
+    "DuplicateIncomeBackup",
     "FuelLog",
     "IncomeEntry",
     "OdometerReading",

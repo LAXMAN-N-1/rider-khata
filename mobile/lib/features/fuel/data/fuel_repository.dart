@@ -287,6 +287,15 @@ class FuelRepository {
     }
   }
 
+  Future<void> dismissUnlinkedPetrolSpend(String spendId) async {
+    try {
+      await _client.dio.post<void>('${ApiPaths.spends}/$spendId/dismiss-fuel');
+      _setOffline?.call(false);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
+  }
+
   Future<FuelSummaryOut> getSummary({
     required String period,
     String? date,

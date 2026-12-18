@@ -40,33 +40,18 @@ def test_dashboard_today_calculations_and_last_7_days(client: TestClient) -> Non
     headers = _auth_headers(client, "9876530002")
     today = today_ist()
 
-    # Two shifts today: (500+100+50=650) + (350+50+0=400) => 1050 total (goal 1000 reached!)
+    # Single day entry today: 850 + 150 + 50 => 1050 total (goal 1000 reached!)
     assert (
         client.post(
             "/api/v1/income",
             headers=headers,
             json={
                 "entry_date": today.isoformat(),
-                "order_earnings": 500,
-                "incentive": 100,
+                "order_earnings": 850,
+                "incentive": 150,
                 "tips": 50,
-                "orders_count": 10,
-                "hours_worked": 5,
-            },
-        ).status_code
-        == 201
-    )
-    assert (
-        client.post(
-            "/api/v1/income",
-            headers=headers,
-            json={
-                "entry_date": today.isoformat(),
-                "order_earnings": 350,
-                "incentive": 50,
-                "tips": 0,
-                "orders_count": 8,
-                "hours_worked": 4,
+                "orders_count": 18,
+                "hours_worked": 9,
             },
         ).status_code
         == 201

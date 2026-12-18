@@ -1023,7 +1023,7 @@
           "orders_and_days"
         ],
         "summary": "Start Duty",
-        "description": "Record start odometer and clock timestamp for the day's duty.",
+        "description": "Record start odometer and clock timestamp for the day's single duty entry.",
         "operationId": "start_duty_api_v1_duty_start_post",
         "requestBody": {
           "content": {
@@ -1070,7 +1070,7 @@
           "orders_and_days"
         ],
         "summary": "End Duty",
-        "description": "Close the day's duty with Zomato totals and end odometer, returning full tally & fuel metrics.",
+        "description": "Close or replace the single day's duty/Zomato summary, never creating a duplicate row.",
         "operationId": "end_duty_api_v1_duty_end_post",
         "requestBody": {
           "content": {
@@ -1109,6 +1109,65 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/days/{target_date}/entry": {
+      "put": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Upsert Day Entry",
+        "description": "Idempotent day-entry upsert: create or replace all fields of the date's single entry.",
+        "operationId": "upsert_day_entry_api_v1_days__target_date__entry_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Target Date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayEntryUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/days": {
@@ -1239,7 +1298,7 @@
           "orders_and_days"
         ],
         "summary": "Resolve Missing Orders",
-        "description": "Create one bulk catch-up order entry matching the missing payout and count for a date.",
+        "description": "Create one bulk catch-up/adjustment order matching the missing payout and count for a date.",
         "operationId": "resolve_missing_orders_api_v1_days__target_date__resolve_missing_post",
         "security": [
           {
@@ -1275,6 +1334,107 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/days/{target_date}/duplicates/acknowledge": {
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Acknowledge Day Duplicates",
+        "description": "Dismiss the one-time duplicate-cleanup banner for this user and date.",
+        "operationId": "acknowledge_day_duplicates_api_v1_days__target_date__duplicates_acknowledge_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Target Date"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/days/{target_date}/duplicates/{backup_id}/use": {
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Use Archived Duplicate Entry",
+        "description": "Replace a date's current single day entry with values from an archived duplicate backup row.",
+        "operationId": "use_archived_duplicate_entry_api_v1_days__target_date__duplicates__backup_id__use_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Target Date"
+            }
+          },
+          {
+            "name": "backup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Backup Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1739,6 +1899,48 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/spends/{spend_id}/dismiss-fuel": {
+      "post": {
+        "tags": [
+          "spends"
+        ],
+        "summary": "Dismiss Unlinked Fuel Prompt",
+        "description": "Dismiss the unlinked-fuel odometer prompt for a petrol spend without deleting the spend.",
+        "operationId": "dismiss_unlinked_fuel_prompt_api_v1_spends__spend_id__dismiss_fuel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "spend_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Spend Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -4821,6 +5023,154 @@
         ],
         "title": "DashboardTodayOut"
       },
+      "DayEntryUpsertRequest": {
+        "properties": {
+          "order_earnings": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Order Earnings",
+            "default": "0.00"
+          },
+          "incentive": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Incentive",
+            "default": "0.00"
+          },
+          "tips": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tips",
+            "default": "0.00"
+          },
+          "orders_count": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Orders Count",
+            "default": 0
+          },
+          "hours_worked": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 24.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Hours Worked",
+            "default": "0.00"
+          },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometer_end_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer End Km"
+          },
+          "duty_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Started At"
+          },
+          "duty_ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Ended At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "type": "object",
+        "title": "DayEntryUpsertRequest"
+      },
       "DayFuelMetrics": {
         "properties": {
           "litres": {
@@ -5135,6 +5485,40 @@
             ],
             "title": "Duty Ended At"
           },
+          "day_entry_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Entry Id"
+          },
+          "day_entry_client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Entry Client Id"
+          },
+          "duplicate_notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateNoticeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tally": {
             "$ref": "#/components/schemas/DayTallySummary"
           },
@@ -5178,6 +5562,7 @@
             "enum": [
               "no_data",
               "open",
+              "day_entry_only",
               "matched",
               "missing",
               "check"
@@ -5189,6 +5574,28 @@
             "type": "string",
             "title": "Badge Label",
             "default": "No entries"
+          },
+          "tally_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tally Note"
+          },
+          "action_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Label"
           },
           "earnings_diff": {
             "type": "string",
@@ -5284,6 +5691,87 @@
         ],
         "title": "DeleteMeRequest"
       },
+      "DuplicateBackupItemOut": {
+        "properties": {
+          "backup_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Backup Id"
+          },
+          "order_earnings": {
+            "type": "string",
+            "title": "Order Earnings"
+          },
+          "incentive": {
+            "type": "string",
+            "title": "Incentive"
+          },
+          "tips": {
+            "type": "string",
+            "title": "Tips"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count"
+          },
+          "hours_worked": {
+            "type": "string",
+            "title": "Hours Worked"
+          },
+          "archived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Archived At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "backup_id",
+          "order_earnings",
+          "incentive",
+          "tips",
+          "total",
+          "orders_count",
+          "hours_worked",
+          "archived_at"
+        ],
+        "title": "DuplicateBackupItemOut"
+      },
+      "DuplicateNoticeOut": {
+        "properties": {
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "removed_count": {
+            "type": "integer",
+            "title": "Removed Count"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateBackupItemOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry_date",
+          "removed_count",
+          "message"
+        ],
+        "title": "DuplicateNoticeOut"
+      },
       "DutyEndRequest": {
         "properties": {
           "entry_date": {
@@ -5344,7 +5832,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 99.99,
+                "maximum": 24.0,
                 "minimum": 0.0
               },
               {
@@ -6772,6 +7260,7 @@
             "enum": [
               "no_data",
               "open",
+              "day_entry_only",
               "matched",
               "missing",
               "check"
@@ -6783,6 +7272,27 @@
             "type": "string",
             "title": "Today Tally Label",
             "default": "No entries"
+          },
+          "today_tally_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Tally Note"
+          },
+          "today_earnings_source": {
+            "type": "string",
+            "enum": [
+              "day_entry",
+              "orders",
+              "none"
+            ],
+            "title": "Today Earnings Source",
+            "default": "none"
           },
           "today_orders_count": {
             "type": "integer",
@@ -7161,7 +7671,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 99.99,
+                "maximum": 24.0,
                 "minimum": 0.0
               },
               {
@@ -7548,7 +8058,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 99.99,
+                "maximum": 24.0,
                 "minimum": 0.0
               },
               {
@@ -7875,7 +8385,7 @@
           "order_count": {
             "type": "integer",
             "maximum": 500.0,
-            "minimum": 1.0,
+            "minimum": 0.0,
             "title": "Order Count",
             "default": 1
           },
@@ -8217,7 +8727,7 @@
               {
                 "type": "integer",
                 "maximum": 500.0,
-                "minimum": 1.0
+                "minimum": 0.0
               },
               {
                 "type": "null"

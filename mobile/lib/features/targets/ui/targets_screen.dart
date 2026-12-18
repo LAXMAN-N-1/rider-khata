@@ -661,6 +661,7 @@ class _SetAsideDialog extends ConsumerStatefulWidget {
 class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
   final _ctrl = TextEditingController();
   late DateTime _selectedDate;
+  late final String _actionClientId;
   String? _error;
   bool _submitting = false;
 
@@ -668,6 +669,7 @@ class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
   void initState() {
     super.initState();
     _selectedDate = IstDateHelper.nowIst();
+    _actionClientId = _uuid.v4();
   }
 
   @override
@@ -701,7 +703,7 @@ class _SetAsideDialogState extends ConsumerState<_SetAsideDialog> {
             ContributionCreate(
               amountPaise: paise,
               contributionDate: IstDateHelper.formatYyyyMmDd(_selectedDate),
-              clientId: _uuid.v4(),
+              clientId: _actionClientId,
             ),
           );
       if (mounted) {

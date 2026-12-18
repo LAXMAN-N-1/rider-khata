@@ -798,6 +798,66 @@ class DashboardTodayOut {
   }
 }
 
+class DayEntryUpsertRequest {
+  final int? orderEarningsPaise;
+  final int? incentivePaise;
+  final int? tipsPaise;
+  final int? ordersCount;
+  final String? hoursWorked;
+  final String? odometerStartKm;
+  final String? odometerEndKm;
+  final String? dutyStartedAt;
+  final String? dutyEndedAt;
+  final String? note;
+  final String? clientId;
+
+  const DayEntryUpsertRequest({
+    this.orderEarningsPaise,
+    this.incentivePaise,
+    this.tipsPaise,
+    this.ordersCount,
+    this.hoursWorked,
+    this.odometerStartKm,
+    this.odometerEndKm,
+    this.dutyStartedAt,
+    this.dutyEndedAt,
+    this.note,
+    this.clientId,
+  });
+
+  factory DayEntryUpsertRequest.fromJson(Map<String, dynamic> json) {
+    return DayEntryUpsertRequest(
+      orderEarningsPaise: json['order_earnings'] == null ? null : MoneyFormatter.parsePaise(json['order_earnings']),
+      incentivePaise: json['incentive'] == null ? null : MoneyFormatter.parsePaise(json['incentive']),
+      tipsPaise: json['tips'] == null ? null : MoneyFormatter.parsePaise(json['tips']),
+      ordersCount: json['orders_count'] as int?,
+      hoursWorked: json['hours_worked']?.toString(),
+      odometerStartKm: json['odometer_start_km']?.toString(),
+      odometerEndKm: json['odometer_end_km']?.toString(),
+      dutyStartedAt: json['duty_started_at']?.toString(),
+      dutyEndedAt: json['duty_ended_at']?.toString(),
+      note: json['note']?.toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (orderEarningsPaise != null) 'order_earnings': MoneyFormatter.paiseToApiString(orderEarningsPaise!),
+      if (incentivePaise != null) 'incentive': MoneyFormatter.paiseToApiString(incentivePaise!),
+      if (tipsPaise != null) 'tips': MoneyFormatter.paiseToApiString(tipsPaise!),
+      if (ordersCount != null) 'orders_count': ordersCount,
+      if (hoursWorked != null) 'hours_worked': hoursWorked,
+      if (odometerStartKm != null) 'odometer_start_km': odometerStartKm,
+      if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
+      if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
+      if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
+      if (note != null) 'note': note,
+      if (clientId != null) 'client_id': clientId,
+    };
+  }
+}
+
 class DayFuelMetrics {
   final String? litres;
   final int? fuelUsedCostPaise;
@@ -898,6 +958,9 @@ class DayMetricsOut {
   final String? odometerEndKm;
   final String? dutyStartedAt;
   final String? dutyEndedAt;
+  final String? dayEntryId;
+  final String? dayEntryClientId;
+  final DuplicateNoticeOut? duplicateNotice;
   final DayTallySummary tally;
   final DayFuelMetrics fuel;
   final List<String>? warnings;
@@ -928,6 +991,9 @@ class DayMetricsOut {
     this.odometerEndKm,
     this.dutyStartedAt,
     this.dutyEndedAt,
+    this.dayEntryId,
+    this.dayEntryClientId,
+    this.duplicateNotice,
     required this.tally,
     required this.fuel,
     this.warnings,
@@ -960,6 +1026,9 @@ class DayMetricsOut {
       odometerEndKm: json['odometer_end_km']?.toString(),
       dutyStartedAt: json['duty_started_at']?.toString(),
       dutyEndedAt: json['duty_ended_at']?.toString(),
+      dayEntryId: json['day_entry_id']?.toString(),
+      dayEntryClientId: json['day_entry_client_id']?.toString(),
+      duplicateNotice: json['duplicate_notice'] == null ? null : DuplicateNoticeOut.fromJson(json['duplicate_notice'] as Map<String, dynamic>),
       tally: DayTallySummary.fromJson(json['tally'] as Map<String, dynamic>),
       fuel: DayFuelMetrics.fromJson(json['fuel'] as Map<String, dynamic>),
       warnings: json['warnings'] == null ? null : (json['warnings'] as List<dynamic>).map((e) => e.toString()).toList(),
@@ -993,6 +1062,9 @@ class DayMetricsOut {
       if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
       if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
       if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
+      if (dayEntryId != null) 'day_entry_id': dayEntryId,
+      if (dayEntryClientId != null) 'day_entry_client_id': dayEntryClientId,
+      if (duplicateNotice != null) 'duplicate_notice': duplicateNotice!.toJson(),
       'tally': tally.toJson(),
       'fuel': fuel.toJson(),
       if (warnings != null) 'warnings': warnings,
@@ -1005,6 +1077,8 @@ class DayMetricsOut {
 class DayTallySummary {
   final String? status;
   final String? badgeLabel;
+  final String? tallyNote;
+  final String? actionLabel;
   final int? earningsDiffPaise;
   final int? tipsDiffPaise;
   final int? countDiff;
@@ -1023,6 +1097,8 @@ class DayTallySummary {
   const DayTallySummary({
     this.status,
     this.badgeLabel,
+    this.tallyNote,
+    this.actionLabel,
     this.earningsDiffPaise,
     this.tipsDiffPaise,
     this.countDiff,
@@ -1043,6 +1119,8 @@ class DayTallySummary {
     return DayTallySummary(
       status: json['status']?.toString(),
       badgeLabel: json['badge_label']?.toString(),
+      tallyNote: json['tally_note']?.toString(),
+      actionLabel: json['action_label']?.toString(),
       earningsDiffPaise: json['earnings_diff'] == null ? null : MoneyFormatter.parsePaise(json['earnings_diff']),
       tipsDiffPaise: json['tips_diff'] == null ? null : MoneyFormatter.parsePaise(json['tips_diff']),
       countDiff: json['count_diff'] as int?,
@@ -1064,6 +1142,8 @@ class DayTallySummary {
     return <String, dynamic>{
       if (status != null) 'status': status,
       if (badgeLabel != null) 'badge_label': badgeLabel,
+      if (tallyNote != null) 'tally_note': tallyNote,
+      if (actionLabel != null) 'action_label': actionLabel,
       if (earningsDiffPaise != null) 'earnings_diff': MoneyFormatter.paiseToApiString(earningsDiffPaise!),
       if (tipsDiffPaise != null) 'tips_diff': MoneyFormatter.paiseToApiString(tipsDiffPaise!),
       if (countDiff != null) 'count_diff': countDiff,
@@ -1098,6 +1178,86 @@ class DeleteMeRequest {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'password': password,
+    };
+  }
+}
+
+class DuplicateBackupItemOut {
+  final String backupId;
+  final int orderEarningsPaise;
+  final int incentivePaise;
+  final int tipsPaise;
+  final int totalPaise;
+  final int ordersCount;
+  final String hoursWorked;
+  final String archivedAt;
+
+  const DuplicateBackupItemOut({
+    required this.backupId,
+    required this.orderEarningsPaise,
+    required this.incentivePaise,
+    required this.tipsPaise,
+    required this.totalPaise,
+    required this.ordersCount,
+    required this.hoursWorked,
+    required this.archivedAt,
+  });
+
+  factory DuplicateBackupItemOut.fromJson(Map<String, dynamic> json) {
+    return DuplicateBackupItemOut(
+      backupId: (json['backup_id'] ?? '').toString(),
+      orderEarningsPaise: MoneyFormatter.parsePaise(json['order_earnings']),
+      incentivePaise: MoneyFormatter.parsePaise(json['incentive']),
+      tipsPaise: MoneyFormatter.parsePaise(json['tips']),
+      totalPaise: MoneyFormatter.parsePaise(json['total']),
+      ordersCount: (json['orders_count'] as num).toInt(),
+      hoursWorked: (json['hours_worked'] ?? '').toString(),
+      archivedAt: (json['archived_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'backup_id': backupId,
+      'order_earnings': MoneyFormatter.paiseToApiString(orderEarningsPaise),
+      'incentive': MoneyFormatter.paiseToApiString(incentivePaise),
+      'tips': MoneyFormatter.paiseToApiString(tipsPaise),
+      'total': MoneyFormatter.paiseToApiString(totalPaise),
+      'orders_count': ordersCount,
+      'hours_worked': hoursWorked,
+      'archived_at': archivedAt,
+    };
+  }
+}
+
+class DuplicateNoticeOut {
+  final String entryDate;
+  final int removedCount;
+  final String message;
+  final List<DuplicateBackupItemOut>? items;
+
+  const DuplicateNoticeOut({
+    required this.entryDate,
+    required this.removedCount,
+    required this.message,
+    this.items,
+  });
+
+  factory DuplicateNoticeOut.fromJson(Map<String, dynamic> json) {
+    return DuplicateNoticeOut(
+      entryDate: (json['entry_date'] ?? '').toString(),
+      removedCount: (json['removed_count'] as num).toInt(),
+      message: (json['message'] ?? '').toString(),
+      items: json['items'] == null ? null : (json['items'] as List<dynamic>).map((e) => DuplicateBackupItemOut.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'entry_date': entryDate,
+      'removed_count': removedCount,
+      'message': message,
+      if (items != null) 'items': items!.map((e) => e.toJson()).toList(),
     };
   }
 }
@@ -1848,6 +2008,8 @@ class HomeMoneyOut {
   final String? todayDutyState;
   final String? todayTallyStatus;
   final String? todayTallyLabel;
+  final String? todayTallyNote;
+  final String? todayEarningsSource;
   final int? todayOrdersCount;
   final String? todayHoursWorked;
   final String? todayDayKm;
@@ -1890,6 +2052,8 @@ class HomeMoneyOut {
     this.todayDutyState,
     this.todayTallyStatus,
     this.todayTallyLabel,
+    this.todayTallyNote,
+    this.todayEarningsSource,
     this.todayOrdersCount,
     this.todayHoursWorked,
     this.todayDayKm,
@@ -1934,6 +2098,8 @@ class HomeMoneyOut {
       todayDutyState: json['today_duty_state']?.toString(),
       todayTallyStatus: json['today_tally_status']?.toString(),
       todayTallyLabel: json['today_tally_label']?.toString(),
+      todayTallyNote: json['today_tally_note']?.toString(),
+      todayEarningsSource: json['today_earnings_source']?.toString(),
       todayOrdersCount: json['today_orders_count'] as int?,
       todayHoursWorked: json['today_hours_worked']?.toString(),
       todayDayKm: json['today_day_km']?.toString(),
@@ -1979,6 +2145,8 @@ class HomeMoneyOut {
       if (todayDutyState != null) 'today_duty_state': todayDutyState,
       if (todayTallyStatus != null) 'today_tally_status': todayTallyStatus,
       if (todayTallyLabel != null) 'today_tally_label': todayTallyLabel,
+      if (todayTallyNote != null) 'today_tally_note': todayTallyNote,
+      if (todayEarningsSource != null) 'today_earnings_source': todayEarningsSource,
       if (todayOrdersCount != null) 'today_orders_count': todayOrdersCount,
       if (todayHoursWorked != null) 'today_hours_worked': todayHoursWorked,
       if (todayDayKm != null) 'today_day_km': todayDayKm,

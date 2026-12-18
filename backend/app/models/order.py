@@ -30,7 +30,10 @@ class Order(Base):
         CheckConstraint("tip >= 0", name="ck_orders_tip_non_negative"),
         CheckConstraint("pickup_km >= 0", name="ck_orders_pickup_km_non_negative"),
         CheckConstraint("drop_km >= 0", name="ck_orders_drop_km_non_negative"),
-        CheckConstraint("order_count >= 1", name="ck_orders_count_positive"),
+        CheckConstraint(
+            "order_count >= 0 AND (order_count >= 1 OR kind = 'bulk')",
+            name="ck_orders_count_positive",
+        ),
         CheckConstraint(
             "kind IN ('delivered', 'cancelled_paid', 'other', 'bulk')",
             name="ck_orders_kind_valid",

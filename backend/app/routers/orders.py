@@ -12,17 +12,18 @@ from app.core.constants import MAX_DAY_KM, today_ist
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.errors import AppError
-from app.models.income import IncomeEntry
+from app.models.income import DuplicateIncomeBackup, IncomeEntry
 from app.models.order import Order
 from app.models.spend import SpendEntry
 from app.models.user import User
 from app.models.vehicle import FuelLog
 from app.routers.income import sync_duty_odometer_readings
-from app.schemas.common import round_money
+from app.schemas.common import round_money, validate_not_future_date
 from app.schemas.dashboard import DashboardFuelSummary
 from app.schemas.home import HomeMetric, HomeMoneyOut, HomePeriod
 from app.schemas.order import (
     BulkMissingRequest,
+    DayEntryUpsertRequest,
     DayMetricsListOut,
     DayMetricsOut,
     DutyEndRequest,
@@ -36,7 +37,6 @@ from app.schemas.report import SmartInsightOut
 from app.services.categories import build_category_lookup, spend_to_out
 from app.services.crud import get_owned_or_404, soft_delete_owned
 from app.services.day_metrics import (
-    _is_open_duty_entry,
     build_days_range,
     build_period_metrics,
 )
@@ -261,20 +261,17 @@ def start_duty(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DayMetricsOut:
-    """Record start odometer and clock timestamp for the day's duty."""
-    existing_rows = list(
-        db.scalars(
-            select(IncomeEntry)
-            .where(
-                IncomeEntry.user_id == current_user.id,
-                IncomeEntry.deleted_at.is_(None),
-                IncomeEntry.entry_date == payload.entry_date,
-            )
-            .order_by(IncomeEntry.created_at.desc())
-        ).all()
+    """Record start odometer and clock timestamp for the day's single duty entry."""
+    existing = db.scalar(
+        select(IncomeEntry)
+        .where(
+            IncomeEntry.user_id == current_user.id,
+            IncomeEntry.deleted_at.is_(None),
+            IncomeEntry.entry_date == payload.entry_date,
+        )
+        .order_by(IncomeEntry.updated_at.desc(), IncomeEntry.created_at.desc())
     )
-    open_row = next((e for e in existing_rows if _is_open_duty_entry(e)), None)
-    if open_row is None:
+    if existing is None:
         entry = IncomeEntry(
             user_id=current_user.id,
             entry_date=payload.entry_date,
@@ -289,9 +286,10 @@ def start_duty(
         )
         db.add(entry)
     else:
-        entry = open_row
+        entry = existing
         entry.odometer_start_km = payload.odometer_start_km
-        entry.duty_started_at = payload.started_at
+        if entry.duty_started_at is None:
+            entry.duty_started_at = payload.started_at
         db.add(entry)
 
     db.flush()
@@ -307,19 +305,27 @@ def end_duty(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DayMetricsOut:
-    """Close the day's duty with Zomato totals and end odometer, returning full tally & fuel metrics."""
-    existing_rows = list(
-        db.scalars(
-            select(IncomeEntry)
-            .where(
-                IncomeEntry.user_id == current_user.id,
-                IncomeEntry.deleted_at.is_(None),
-                IncomeEntry.entry_date == payload.entry_date,
-            )
-            .order_by(IncomeEntry.created_at.desc())
-        ).all()
+    """Close or replace the single day's duty/Zomato summary, never creating a duplicate row."""
+    target = db.scalar(
+        select(IncomeEntry)
+        .where(
+            IncomeEntry.user_id == current_user.id,
+            IncomeEntry.deleted_at.is_(None),
+            IncomeEntry.entry_date == payload.entry_date,
+        )
+        .order_by(IncomeEntry.updated_at.desc(), IncomeEntry.created_at.desc())
     )
-    target = next((e for e in existing_rows if _is_open_duty_entry(e)), None)
+    if target is None and payload.client_id is not None:
+        by_cid = db.scalar(
+            select(IncomeEntry).where(
+                IncomeEntry.user_id == current_user.id,
+                IncomeEntry.client_id == payload.client_id,
+            )
+        )
+        if by_cid is not None:
+            days, _ = build_days_range(db, current_user.id, by_cid.entry_date, by_cid.entry_date)
+            return days[0]
+
     if target is None:
         target = IncomeEntry(
             user_id=current_user.id,
@@ -365,6 +371,55 @@ def end_duty(
     return days[0]
 
 
+@router.put("/days/{target_date}/entry", response_model=DayMetricsOut)
+def upsert_day_entry(
+    target_date: date,
+    payload: DayEntryUpsertRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DayMetricsOut:
+    """Idempotent day-entry upsert: create or replace all fields of the date's single entry."""
+    validate_not_future_date(target_date)
+
+    target = db.scalar(
+        select(IncomeEntry)
+        .where(
+            IncomeEntry.user_id == current_user.id,
+            IncomeEntry.deleted_at.is_(None),
+            IncomeEntry.entry_date == target_date,
+        )
+        .order_by(IncomeEntry.updated_at.desc(), IncomeEntry.created_at.desc())
+    )
+
+    if target is None:
+        target = IncomeEntry(
+            user_id=current_user.id,
+            entry_date=target_date,
+            client_id=payload.client_id,
+        )
+    elif payload.client_id is not None and target.client_id is None:
+        target.client_id = payload.client_id
+
+    target.order_earnings = payload.order_earnings
+    target.incentive = payload.incentive
+    target.tips = payload.tips
+    target.orders_count = payload.orders_count
+    target.hours_worked = payload.hours_worked
+    target.odometer_start_km = payload.odometer_start_km
+    target.odometer_end_km = payload.odometer_end_km
+    if payload.duty_started_at is not None:
+        target.duty_started_at = payload.duty_started_at
+    target.duty_ended_at = payload.duty_ended_at or target.duty_ended_at or datetime.now(UTC)
+    target.note = payload.note
+
+    db.add(target)
+    db.flush()
+    sync_duty_odometer_readings(db, current_user.id, target)
+    db.commit()
+    days, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
+    return days[0]
+
+
 @router.get("/days", response_model=DayMetricsListOut)
 def list_days_metrics(
     from_date: date | None = Query(default=None, alias="from"),
@@ -406,9 +461,27 @@ def resolve_missing_orders(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DayMetricsOut:
-    """Create one bulk catch-up order entry matching the missing payout and count for a date."""
-    days, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=False)
+    """Create one bulk catch-up/adjustment order matching the missing payout and count for a date."""
+    cid = payload.client_id if payload is not None else None
+    if cid is not None:
+        existing_order = db.scalar(
+            select(Order).where(
+                Order.user_id == current_user.id,
+                Order.client_id == cid,
+            )
+        )
+        if existing_order is not None:
+            updated, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
+            return updated[0]
+
+    days, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
     day_m = days[0]
+    if not day_m.orders:
+        raise AppError(
+            status_code=422,
+            detail="Log at least one order before reconciling missing orders",
+            code="nothing_to_resolve",
+        )
     if not day_m.tally.can_resolve_missing or day_m.tally.missing_payout <= Decimal("0.00"):
         raise AppError(
             status_code=422,
@@ -416,7 +489,7 @@ def resolve_missing_orders(
             code="nothing_to_resolve",
         )
 
-    cid = payload.client_id if payload is not None else None
+    miss_count = max(0, day_m.tally.missing_orders_count)
     bulk = Order(
         user_id=current_user.id,
         order_date=target_date,
@@ -425,15 +498,116 @@ def resolve_missing_orders(
         tip=Decimal("0.00"),
         pickup_km=Decimal("0.0"),
         drop_km=Decimal("0.0"),
-        order_count=max(1, day_m.tally.missing_orders_count),
+        order_count=miss_count,
         kind="bulk",
-        note="Bulk catch-up entry",
+        note="Bulk catch-up entry" if miss_count > 0 else "Payout adjustment",
         client_id=cid,
     )
     db.add(bulk)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if cid is not None:
+            existing_order = db.scalar(
+                select(Order).where(
+                    Order.user_id == current_user.id,
+                    Order.client_id == cid,
+                )
+            )
+            if existing_order is not None:
+                updated, _ = build_days_range(
+                    db, current_user.id, target_date, target_date, include_lists=True
+                )
+                return updated[0]
+        raise
     updated, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
     return updated[0]
+
+
+@router.post("/days/{target_date}/duplicates/acknowledge", status_code=status.HTTP_204_NO_CONTENT)
+def acknowledge_day_duplicates(
+    target_date: date,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Dismiss the one-time duplicate-cleanup banner for this user and date."""
+    now = datetime.now(UTC)
+    rows = db.scalars(
+        select(DuplicateIncomeBackup).where(
+            DuplicateIncomeBackup.user_id == current_user.id,
+            DuplicateIncomeBackup.entry_date == target_date,
+            DuplicateIncomeBackup.banner_acknowledged_at.is_(None),
+        )
+    ).all()
+    for row in rows:
+        row.banner_acknowledged_at = now
+        db.add(row)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/days/{target_date}/duplicates/{backup_id}/use", response_model=DayMetricsOut)
+def use_archived_duplicate_entry(
+    target_date: date,
+    backup_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DayMetricsOut:
+    """Replace a date's current single day entry with values from an archived duplicate backup row."""
+    bk = db.scalar(
+        select(DuplicateIncomeBackup).where(
+            DuplicateIncomeBackup.backup_id == backup_id,
+            DuplicateIncomeBackup.user_id == current_user.id,
+            DuplicateIncomeBackup.entry_date == target_date,
+        )
+    )
+    if bk is None:
+        raise AppError(status_code=404, detail="Backup entry not found", code="not_found")
+
+    current = db.scalar(
+        select(IncomeEntry)
+        .where(
+            IncomeEntry.user_id == current_user.id,
+            IncomeEntry.entry_date == target_date,
+            IncomeEntry.deleted_at.is_(None),
+        )
+        .order_by(IncomeEntry.updated_at.desc(), IncomeEntry.created_at.desc())
+    )
+    if current is None:
+        current = IncomeEntry(
+            user_id=current_user.id,
+            entry_date=target_date,
+        )
+    current.order_earnings = bk.order_earnings
+    current.incentive = bk.incentive
+    current.tips = bk.tips
+    current.orders_count = bk.orders_count
+    current.hours_worked = bk.hours_worked
+    current.odometer_start_km = bk.odometer_start_km
+    current.odometer_end_km = bk.odometer_end_km
+    current.duty_started_at = bk.duty_started_at
+    current.duty_ended_at = bk.duty_ended_at
+    current.note = bk.note
+    db.add(current)
+
+    now = datetime.now(UTC)
+    all_bks = db.scalars(
+        select(DuplicateIncomeBackup).where(
+            DuplicateIncomeBackup.user_id == current_user.id,
+            DuplicateIncomeBackup.entry_date == target_date,
+            DuplicateIncomeBackup.banner_acknowledged_at.is_(None),
+        )
+    ).all()
+    for row in all_bks:
+        row.banner_acknowledged_at = now
+        db.add(row)
+
+    db.flush()
+    sync_duty_odometer_readings(db, current_user.id, current)
+    db.commit()
+    days, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
+    return days[0]
 
 
 @router.get("/home", response_model=HomeMoneyOut)
@@ -622,6 +796,8 @@ def get_home_money(
         today_duty_state=today_m.duty_state,
         today_tally_status=today_m.tally.status,
         today_tally_label=today_m.tally.badge_label,
+        today_tally_note=today_m.tally.tally_note,
+        today_earnings_source=today_m.earnings_source,
         today_orders_count=today_m.orders_count,
         today_hours_worked=today_m.hours_worked,
         today_day_km=today_m.day_km,

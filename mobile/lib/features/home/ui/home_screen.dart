@@ -137,6 +137,16 @@ class HomeScreen extends ConsumerWidget {
                           lastOdometerKm: home.fuel?.lastOdometerKm,
                         );
                       },
+                      onEditDayTotal: () async {
+                        final todayStr = IstDateHelper.todayIstString();
+                        final day = await ref.read(ordersRepositoryProvider).getDayMetrics(todayStr);
+                        if (!context.mounted) return;
+                        await showEndDutySheet(
+                          context,
+                          day: day,
+                          lastOdometerKm: home.fuel?.lastOdometerKm,
+                        );
+                      },
                       onTapTargetsBadge: () => DefaultTabController.maybeOf(context),
                     ),
                     const SizedBox(height: 12),
@@ -799,6 +809,7 @@ class _TodayDutyCard extends StatelessWidget {
   final VoidCallback onAddOrder;
   final VoidCallback onStartDuty;
   final VoidCallback onEndDuty;
+  final VoidCallback onEditDayTotal;
   final VoidCallback onTapTargetsBadge;
 
   const _TodayDutyCard({
@@ -806,6 +817,7 @@ class _TodayDutyCard extends StatelessWidget {
     required this.onAddOrder,
     required this.onStartDuty,
     required this.onEndDuty,
+    required this.onEditDayTotal,
     required this.onTapTargetsBadge,
   });
 
@@ -813,7 +825,12 @@ class _TodayDutyCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dutyOpen = home.todayDutyState == 'in_progress';
     final dutyClosed = home.todayDutyState == 'closed';
-    final tallyColor = switch (home.todayTallyStatus) {
+    final tallyStatus = home.todayTallyStatus ?? 'no_data';
+    final showTallyBadge = tallyStatus == 'matched' ||
+        tallyStatus == 'missing' ||
+        tallyStatus == 'check' ||
+        tallyStatus == 'open';
+    final tallyColor = switch (tallyStatus) {
       'matched' => AppColors.successGreen,
       'missing' => Colors.amber.shade800,
       'check' => AppColors.negativeRed,
@@ -858,23 +875,43 @@ class _TodayDutyCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: tallyColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    home.todayTallyLabel ?? 'No entries',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: tallyColor,
+                if (showTallyBadge)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: tallyColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
                     ),
+                    child: Text(
+                      home.todayTallyLabel ?? 'No entries',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: tallyColor,
+                      ),
+                    ),
+                  )
+                else if (dutyClosed)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                    ),
+                    onPressed: onEditDayTotal,
+                    child: const Text('Edit day total', style: TextStyle(fontSize: 12)),
                   ),
-                ),
               ],
             ),
+            if (home.todayTallyNote != null &&
+                home.todayTallyNote!.isNotEmpty &&
+                tallyStatus == 'day_entry_only') ...[
+              const SizedBox(height: 4),
+              Text(
+                home.todayTallyNote!,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             const SizedBox(height: 10),
             Row(
               children: [
@@ -907,20 +944,33 @@ class _TodayDutyCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: (dutyOpen || dutyClosed) ? onEndDuty : onStartDuty,
+                    onPressed: dutyOpen ? onEndDuty : onStartDuty,
                     icon: Icon(
                       dutyOpen ? Icons.stop_circle_outlined : Icons.play_circle_outline,
                       size: 18,
                     ),
                     label: Text(
-                      dutyOpen
-                          ? AppStrings.endDutyTitle
-                          : (dutyClosed ? 'Edit Day Total' : AppStrings.startDutyTitle),
+                      dutyOpen ? AppStrings.endDutyTitle : AppStrings.startDutyTitle,
                     ),
                   ),
                 ),
               ],
             ),
+            if (dutyClosed && showTallyBadge) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: onEditDayTotal,
+                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  label: const Text('Edit day total', style: TextStyle(fontSize: 12.5)),
+                ),
+              ),
+            ],
           ],
         ),
       ),

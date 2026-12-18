@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.constants import MAX_DAY_KM, MAX_ODOMETER_KM, today_ist
+from app.core.constants import MAX_DAY_KM, MAX_HOURS_WORKED, MAX_ODOMETER_KM, today_ist
 from app.schemas.common import MAX_MONEY, clean_optional_note, round_money, validate_not_future_date
 from app.schemas.fuel import round_1
 
@@ -15,7 +15,7 @@ class IncomeCreate(BaseModel):
     incentive: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
     tips: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
     orders_count: int = Field(default=0, ge=0, le=9999)
-    hours_worked: Decimal = Field(default=Decimal("0.00"), ge=0, le=Decimal("99.99"))
+    hours_worked: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_HOURS_WORKED)
     odometer_start_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
     odometer_end_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
     duty_started_at: datetime | None = None
@@ -62,7 +62,7 @@ class IncomeUpdate(BaseModel):
     incentive: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     tips: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     orders_count: int | None = Field(default=None, ge=0, le=9999)
-    hours_worked: Decimal | None = Field(default=None, ge=0, le=Decimal("99.99"))
+    hours_worked: Decimal | None = Field(default=None, ge=0, le=MAX_HOURS_WORKED)
     odometer_start_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
     odometer_end_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
     duty_started_at: datetime | None = None

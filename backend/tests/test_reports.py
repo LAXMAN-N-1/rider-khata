@@ -80,7 +80,7 @@ def test_reports_hand_calculated_week_comparison_and_insights(client: TestClient
         == 201
     )
 
-    # Current week (curr_mon): two shifts on curr_mon totaling 1500 (orders=15, hours=10)
+    # Current week (curr_mon): single day entry totaling 1500 (orders=15, hours=10)
     # -> per_order = 100.00, per_hour = 150.00
     # Spends: 300 petrol (+50% vs last week!), 100 food -> total 400 -> net 1100
     # Income change: (1500 - 1000)/1000 = +50.00%
@@ -92,26 +92,11 @@ def test_reports_hand_calculated_week_comparison_and_insights(client: TestClient
             headers=headers,
             json={
                 "entry_date": curr_mon.isoformat(),
-                "order_earnings": 700,
-                "incentive": 100,
+                "order_earnings": 1250,
+                "incentive": 200,
                 "tips": 50,
-                "orders_count": 8,
-                "hours_worked": 5,
-            },
-        ).status_code
-        == 201
-    )
-    assert (
-        client.post(
-            "/api/v1/income",
-            headers=headers,
-            json={
-                "entry_date": curr_mon.isoformat(),
-                "order_earnings": 550,
-                "incentive": 100,
-                "tips": 0,
-                "orders_count": 7,
-                "hours_worked": 5,
+                "orders_count": 15,
+                "hours_worked": 10,
             },
         ).status_code
         == 201

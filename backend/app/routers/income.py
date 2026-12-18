@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.constants import MAX_DAY_KM
+from app.core.constants import MAX_DAY_KM, MAX_HOURS_WORKED
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.errors import AppError
@@ -116,6 +116,39 @@ def create_income(
             response.status_code = status.HTTP_200_OK
             return IncomeOut.model_validate(existing)
 
+    # One day entry per user and date: replace existing active row instead of inserting a duplicate.
+    existing_for_date = db.scalar(
+        select(IncomeEntry)
+        .where(
+            IncomeEntry.user_id == current_user.id,
+            IncomeEntry.entry_date == payload.entry_date,
+            IncomeEntry.deleted_at.is_(None),
+        )
+        .order_by(IncomeEntry.updated_at.desc(), IncomeEntry.created_at.desc())
+    )
+    if existing_for_date is not None:
+        existing_for_date.order_earnings = payload.order_earnings
+        existing_for_date.incentive = payload.incentive
+        existing_for_date.tips = payload.tips
+        existing_for_date.orders_count = payload.orders_count
+        existing_for_date.hours_worked = payload.hours_worked
+        if payload.odometer_start_km is not None:
+            existing_for_date.odometer_start_km = payload.odometer_start_km
+        if payload.odometer_end_km is not None:
+            existing_for_date.odometer_end_km = payload.odometer_end_km
+        if payload.duty_started_at is not None:
+            existing_for_date.duty_started_at = payload.duty_started_at
+        if payload.duty_ended_at is not None:
+            existing_for_date.duty_ended_at = payload.duty_ended_at
+        existing_for_date.note = payload.note
+        db.add(existing_for_date)
+        db.flush()
+        sync_duty_odometer_readings(db, current_user.id, existing_for_date)
+        db.commit()
+        db.refresh(existing_for_date)
+        response.status_code = status.HTTP_200_OK
+        return IncomeOut.model_validate(existing_for_date)
+
     entry = IncomeEntry(
         user_id=current_user.id,
         entry_date=payload.entry_date,
@@ -178,6 +211,12 @@ def update_income(
     for field, value in updates.items():
         setattr(entry, field, value)
 
+    if entry.hours_worked > MAX_HOURS_WORKED:
+        raise AppError(
+            status_code=422,
+            detail=f"Hours worked cannot exceed {MAX_HOURS_WORKED:.0f} hours in a day",
+            code="validation_error",
+        )
     if (
         entry.order_earnings + entry.incentive + entry.tips <= Decimal("0.00")
         and entry.hours_worked <= Decimal("0.00")
@@ -202,9 +241,17 @@ def update_income(
             )
 
     db.add(entry)
-    db.flush()
-    sync_duty_odometer_readings(db, current_user.id, entry)
-    db.commit()
+    try:
+        db.flush()
+        sync_duty_odometer_readings(db, current_user.id, entry)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(
+            status_code=409,
+            detail="Another day entry already exists for that date. Edit that date's entry instead.",
+            code="duplicate_day_entry",
+        ) from exc
     db.refresh(entry)
     return IncomeOut.model_validate(entry)
 
@@ -258,6 +305,20 @@ def restore_income(
         include_deleted=True,
     )
     if entry.deleted_at is not None:
+        conflict = db.scalar(
+            select(IncomeEntry).where(
+                IncomeEntry.user_id == current_user.id,
+                IncomeEntry.entry_date == entry.entry_date,
+                IncomeEntry.deleted_at.is_(None),
+                IncomeEntry.id != entry.id,
+            )
+        )
+        if conflict is not None:
+            raise AppError(
+                status_code=409,
+                detail="This date already has an active day entry.",
+                code="duplicate_day_entry",
+            )
         entry.deleted_at = None
         db.add(entry)
     linked_readings = db.scalars(

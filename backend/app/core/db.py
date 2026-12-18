@@ -12,7 +12,13 @@ class Base(DeclarativeBase):
 
 def _create_engine():
     settings = get_settings()
-    connect_args: dict[str, object] = {"connect_timeout": 10}
+    connect_args: dict[str, object] = {
+        "connect_timeout": 10,
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
+    }
     # Disable psycopg3 auto-prepared statements behind PgBouncer (-pooler endpoints).
     if "-pooler." in settings.database_url:
         connect_args["prepare_threshold"] = None

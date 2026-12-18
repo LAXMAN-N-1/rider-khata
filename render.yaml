@@ -24,7 +24,7 @@ services:
       - key: CORS_ORIGINS
         value: "*"
       - key: APP_LATEST_VERSION
-        value: "1.2.0"
+        value: "1.2.1"
       - key: APP_MIN_VERSION
         value: "1.0.0"
       - key: APK_URL

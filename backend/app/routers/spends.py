@@ -280,3 +280,18 @@ def restore_spend(
         db, current_user.id, [entry.id]
     ).get(entry.id)
     return spend_to_out(entry, by_id, by_slug, fuel_log_id=active_log_id)
+
+
+@router.post("/{spend_id}/dismiss-fuel", status_code=status.HTTP_204_NO_CONTENT)
+def dismiss_unlinked_fuel_prompt(
+    spend_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Dismiss the unlinked-fuel odometer prompt for a petrol spend without deleting the spend."""
+    entry = get_owned_or_404(db, SpendEntry, spend_id, current_user.id, "Spend entry")
+    if not entry.fuel_unlinked_dismissed:
+        entry.fuel_unlinked_dismissed = True
+        db.add(entry)
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

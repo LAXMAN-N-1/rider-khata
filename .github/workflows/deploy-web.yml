@@ -46,7 +46,7 @@ jobs:
           flutter build web --release \
             --base-href="/rider-khata/" \
             --dart-define=API_BASE_URL="$API_URL" \
-            --dart-define=APP_VERSION="1.2.0"
+            --dart-define=APP_VERSION="1.2.1"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

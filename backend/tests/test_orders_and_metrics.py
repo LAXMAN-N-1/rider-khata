@@ -329,3 +329,169 @@ def test_day_crossing_fill_and_hourly_slots_and_isolation(client):
     # Isolation: user B gets 404 on user A's order
     assert client.get(f"/api/v1/orders/{o1['id']}", headers=h_b).status_code == 404
     assert client.delete(f"/api/v1/orders/{o1['id']}", headers=h_b).status_code == 404
+
+
+def test_v121_day_entry_only_replaces_edits_and_never_duplicates(client):
+    """Day entry only -> day_entry_only (no Missing), edits replace instead of summing, hours > 24 rejected."""
+    headers = _auth(client, phone="9876590010")
+    d = today_ist().isoformat()
+
+    # Reject impossible hours (> 24)
+    bad = client.put(
+        f"/api/v1/days/{d}/entry",
+        headers=headers,
+        json={"order_earnings": "1010.00", "orders_count": 24, "hours_worked": "27.00"},
+    )
+    assert bad.status_code == 422
+
+    # Save day entry only -> status must be 'day_entry_only', never 'missing'
+    up1 = client.put(
+        f"/api/v1/days/{d}/entry",
+        headers=headers,
+        json={
+            "order_earnings": "1010.00",
+            "orders_count": 24,
+            "hours_worked": "8.00",
+            "client_id": "11111111-1111-4111-8111-111111111101",
+        },
+    )
+    assert up1.status_code == 200, up1.text
+    day1 = up1.json()
+    assert day1["earnings"] == "1010.00"
+    assert day1["orders_count"] == 24
+    assert day1["hours_worked"] == "8.00"
+    assert day1["tally"]["status"] == "day_entry_only"
+    assert day1["tally"]["action_label"] is None
+
+    # Save 3 more times unchanged -> values never add up
+    for i in range(3):
+        rep = client.put(
+            f"/api/v1/days/{d}/entry",
+            headers=headers,
+            json={
+                "order_earnings": "1010.00",
+                "orders_count": 24,
+                "hours_worked": "8.00",
+                "client_id": f"11111111-1111-4111-8111-11111111110{i + 2}",
+            },
+        )
+        assert rep.status_code == 200
+        assert rep.json()["earnings"] == "1010.00"
+        assert rep.json()["orders_count"] == 24
+        assert len(rep.json()["day_entries"]) == 1
+
+    # Edit to 1200 -> replaces 1010 (never 2210)
+    edited = client.put(
+        f"/api/v1/days/{d}/entry",
+        headers=headers,
+        json={"order_earnings": "1200.00", "orders_count": 25, "hours_worked": "9.00"},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["earnings"] == "1200.00"
+    assert edited.json()["orders_count"] == 25
+    assert edited.json()["hours_worked"] == "9.00"
+
+    # Legacy POST /income on same date replaces rather than creating a second row
+    legacy = client.post(
+        "/api/v1/income",
+        headers=headers,
+        json={"entry_date": d, "order_earnings": "1300.00", "orders_count": 26, "hours_worked": "9.50"},
+    )
+    assert legacy.status_code == 200
+    assert legacy.json()["total"] == "1300.00"
+    assert client.get(f"/api/v1/income?from={d}&to={d}", headers=headers).json()["total"] == 1
+
+    # resolve-missing is forbidden when no orders are logged
+    assert client.post(f"/api/v1/days/{d}/resolve-missing", headers=headers).status_code == 422
+
+
+def test_v121_orders_only_mismatch_amount_only_and_idempotency(client):
+    """Orders only -> running total; both with amount-only diff creates 0-order bulk adjustment idempotently."""
+    headers = _auth(client, phone="9876590011")
+    d = (today_ist() - timedelta(days=1)).isoformat()
+
+    for p in ("62.00", "48.00", "90.00"):
+        assert (
+            client.post(
+                "/api/v1/orders",
+                headers=headers,
+                json={"order_date": d, "payout": p, "pickup_km": "1.0", "drop_km": "2.0"},
+            ).status_code
+            == 201
+        )
+    only_orders = client.get(f"/api/v1/days/{d}", headers=headers).json()
+    assert only_orders["earnings"] == "200.00"
+    assert only_orders["orders_count"] == 3
+    assert only_orders["tally"]["status"] == "open"
+
+    # Same 3 orders vs day entry of 210.00 (count matches = 3, payout differs by 10.00)
+    mismatch = client.put(
+        f"/api/v1/days/{d}/entry",
+        headers=headers,
+        json={"order_earnings": "210.00", "orders_count": 3, "hours_worked": "3.00"},
+    ).json()
+    assert mismatch["tally"]["status"] == "missing"
+    assert mismatch["tally"]["missing_orders_count"] == 0
+    assert mismatch["earnings"] == "210.00"
+
+    # Idempotent resolve with client_id creates 1 bulk adjustment (order_count=0)
+    cid = "22222222-2222-4222-8222-222222222201"
+    r1 = client.post(f"/api/v1/days/{d}/resolve-missing", headers=headers, json={"client_id": cid})
+    assert r1.status_code == 200, r1.text
+    assert r1.json()["tally"]["status"] == "matched"
+    assert r1.json()["earnings"] == "210.00"
+    bulk_orders = [o for o in r1.json()["orders"] if o["kind"] == "bulk"]
+    assert len(bulk_orders) == 1
+    assert bulk_orders[0]["order_count"] == 0
+    assert bulk_orders[0]["payout"] == "10.00"
+
+    # Repeating with same client_id returns 200 without duplicating; a second call without missing -> 422
+    r2 = client.post(f"/api/v1/days/{d}/resolve-missing", headers=headers, json={"client_id": cid})
+    assert r2.status_code == 200
+    assert len([o for o in r2.json()["orders"] if o["kind"] == "bulk"]) == 1
+    assert client.post(f"/api/v1/days/{d}/resolve-missing", headers=headers).status_code == 422
+
+
+def test_v121_dismiss_unlinked_petrol_and_cross_endpoint_consistency(client):
+    """Dismissed petrol spend disappears from /fuel/unlinked while staying in spends/reports; totals match across Home, Day, Report."""
+    headers = _auth(client, phone="9876590012")
+    d = today_ist().isoformat()
+
+    petrol = client.post(
+        "/api/v1/spends",
+        headers=headers,
+        json={"entry_date": d, "amount": "250.00", "category": "petrol", "note": "Quick fill"},
+    )
+    assert petrol.status_code == 201
+    spend_id = petrol.json()["id"]
+    assert client.get("/api/v1/fuel/unlinked", headers=headers).json()["total"] == 1
+
+    dismiss = client.post(f"/api/v1/spends/{spend_id}/dismiss-fuel", headers=headers)
+    assert dismiss.status_code == 204
+    assert client.get("/api/v1/fuel/unlinked", headers=headers).json()["total"] == 0
+
+    client.put(
+        f"/api/v1/days/{d}/entry",
+        headers=headers,
+        json={
+            "order_earnings": "800.00",
+            "incentive": "100.00",
+            "tips": "50.00",
+            "orders_count": 10,
+            "hours_worked": "5.00",
+            "odometer_start_km": "5000.0",
+            "odometer_end_km": "5050.0",
+        },
+    )
+
+    home = client.get(f"/api/v1/home?period=today&metric=earnings&date={d}", headers=headers).json()
+    day = client.get(f"/api/v1/days/{d}", headers=headers).json()
+    rep = client.get(f"/api/v1/reports/summary?from={d}&to={d}", headers=headers).json()
+
+    assert home["earned"] == day["earnings"] == rep["income"]["total"] == "950.00"
+    assert home["spent"] == day["spend"] == rep["spend_total"] == "250.00"
+    assert rep["fuel"]["petrol_bought"] == "250.00"
+    assert home["today_orders_count"] == day["orders_count"] == rep["orders_count"] == 10
+    assert home["today_per_order"] == day["per_order"] == rep["per_order"] == "95.00"
+    assert home["today_tally_status"] == "day_entry_only"
+    assert home["today_earnings_source"] == "day_entry"

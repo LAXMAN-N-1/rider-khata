@@ -23,6 +23,11 @@ MAX_ORDER_KM = Decimal("60.0")
 MAX_DAY_KM = Decimal("400.0")
 WARN_DAY_KM = Decimal("250.0")
 ORDER_KM_CHECK_TOLERANCE = Decimal("2.0")
+MAX_HOURS_WORKED = Decimal("24.00")
+WARN_HOURS_WORKED = Decimal("16.00")
+WARN_ORDERS_PER_DAY = 45
+WARN_MIN_ORDER_PAYOUT = Decimal("10.00")
+WARN_MAX_ORDER_PAYOUT = Decimal("400.00")
 
 # 20 distinct hues so categories & donut slices never visually collide
 CATEGORY_COLOR_PALETTE: tuple[str, ...] = (

@@ -65,10 +65,12 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
   String? _lastDropKm;
   int _sessionAddedCount = 0;
   int _sessionAddedPaise = 0;
+  late String _actionClientId;
 
   @override
   void initState() {
     super.initState();
+    _actionClientId = widget.editingOrder?.clientId ?? _uuid.v4();
     final e = widget.editingOrder;
     if (e != null) {
       _selectedDate = DateTime.parse(e.orderDate);
@@ -159,6 +161,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
   }
 
   Future<void> _save({required bool addAnother}) async {
+    if (_submitting) return;
     final payout = MoneyFormatter.parsePaise(_payoutCtrl.text);
     final tip = MoneyFormatter.parsePaise(_tipCtrl.text);
     if (payout + tip <= 0) {
@@ -174,6 +177,29 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     if (pKm < 0 || pKm > 60 || dKm < 0 || dKm > 60) {
       setState(() => _fieldError = 'Pickup & drop km must be 0 to 60 km each');
       return;
+    }
+
+    if (_kind != 'bulk' && payout > 0 && (payout < 1000 || payout > 40000)) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Check order payout'),
+          content: Text(
+            'Order payout is ${MoneyFormatter.formatInr(payout)} (usually ₹10–₹400). Save anyway?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text(AppStrings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Save anyway'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
     }
 
     setState(() {
@@ -203,7 +229,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
             restaurant: rest,
             note: note,
           ),
-          clientId: widget.editingOrder!.clientId,
+          clientId: _actionClientId,
         );
       } else {
         await repo.createOrder(
@@ -218,7 +244,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
             kind: _kind,
             restaurant: rest,
             note: note,
-            clientId: _uuid.v4(),
+            clientId: _actionClientId,
           ),
         );
         if (pKm > 0 || dKm > 0) {
@@ -232,6 +258,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
       if (addAnother && widget.editingOrder == null) {
         _sessionAddedCount += 1;
         _sessionAddedPaise += payout + tip;
+        _actionClientId = _uuid.v4();
         setState(() {
           _submitting = false;
           _payoutCtrl.clear();

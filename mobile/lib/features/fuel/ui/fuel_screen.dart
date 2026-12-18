@@ -33,6 +33,33 @@ class FuelScreen extends ConsumerWidget {
     final unlinkedAsync = ref.watch(unlinkedPetrolProvider);
     final queueItems =
         ref.watch(syncQueueItemsProvider).valueOrNull ?? const <SyncQueueItem>[];
+    final deletedSpendIds = queueItems
+        .where((q) => q.entityType == 'spend' && q.operation == 'delete' && q.serverId != null)
+        .map((q) => q.serverId!)
+        .toSet();
+    final linkedOfflineSpendIds = queueItems
+        .where((q) => q.entityType == 'fuel_log' && q.operation == 'create')
+        .map((q) {
+          try {
+            final map = jsonDecode(q.payloadJson) as Map<String, dynamic>;
+            return map['spend_entry_id']?.toString();
+          } catch (_) {
+            return null;
+          }
+        })
+        .whereType<String>()
+        .toSet();
+    final rawUnlinked = unlinkedAsync.valueOrNull;
+    final visibleUnlinkedItems = (rawUnlinked?.items ?? const <UnlinkedPetrolSpendOut>[])
+        .where(
+          (sp) => !deletedSpendIds.contains(sp.id) && !linkedOfflineSpendIds.contains(sp.id),
+        )
+        .toList();
+    final visibleUnlinked = UnlinkedPetrolSpendListOut(
+      items: visibleUnlinkedItems,
+      total: visibleUnlinkedItems.length,
+      totalAmountPaise: visibleUnlinkedItems.fold<int>(0, (sum, sp) => sum + sp.amountPaise),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -98,11 +125,45 @@ class FuelScreen extends ConsumerWidget {
                 AppStrings.fuelMethodExplanation,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              if ((unlinkedAsync.valueOrNull?.total ?? 0) > 0) ...[
+              if (visibleUnlinked.items.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 _UnlinkedPetrolBanner(
-                  unlinked: unlinkedAsync.valueOrNull!,
+                  unlinked: visibleUnlinked,
                   onFixSpend: (sp) => showAddEntrySheet(context, linkingUnlinkedSpend: sp),
+                  onDismissSpend: (sp) async {
+                    try {
+                      await ref.read(fuelRepositoryProvider).dismissUnlinkedPetrolSpend(sp.id);
+                      refreshAllLedgerData(ref);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Dismissed odometer prompt (spend kept)')),
+                        );
+                      }
+                    } on ApiException catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.detail)),
+                        );
+                      }
+                    }
+                  },
+                  onDeleteSpend: (sp) async {
+                    try {
+                      await ref.read(spendsRepositoryProvider).deleteSpend(sp.id);
+                      refreshAllLedgerData(ref);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Deleted petrol spend')),
+                        );
+                      }
+                    } on ApiException catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(e.detail)),
+                        );
+                      }
+                    }
+                  },
                 ),
               ],
               const SizedBox(height: 12),
@@ -929,10 +990,14 @@ class _FuelLogTile extends StatelessWidget {
 class _UnlinkedPetrolBanner extends StatelessWidget {
   final UnlinkedPetrolSpendListOut unlinked;
   final void Function(UnlinkedPetrolSpendOut spend) onFixSpend;
+  final void Function(UnlinkedPetrolSpendOut spend) onDismissSpend;
+  final void Function(UnlinkedPetrolSpendOut spend) onDeleteSpend;
 
   const _UnlinkedPetrolBanner({
     required this.unlinked,
     required this.onFixSpend,
+    required this.onDismissSpend,
+    required this.onDeleteSpend,
   });
 
   @override
@@ -962,7 +1027,7 @@ class _UnlinkedPetrolBanner extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'These are counted in fuel cost, but excluded from mileage until litres & odometer are added.',
+              'Tap to add odometer & litres, or tap × to dismiss if you don\'t want to log mileage for it.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -970,12 +1035,45 @@ class _UnlinkedPetrolBanner extends StatelessWidget {
               spacing: 8,
               runSpacing: 6,
               children: unlinked.items.take(5).map((sp) {
-                return ActionChip(
+                return InputChip(
                   avatar: const Icon(Icons.add_road_outlined, size: 16),
                   label: Text(
                     '${IstDateHelper.formatFriendlyDate(sp.entryDate)} • ${MoneyFormatter.formatInr(sp.amountPaise)}',
                   ),
                   onPressed: () => onFixSpend(sp),
+                  deleteIcon: const Icon(Icons.close, size: 16),
+                  deleteButtonTooltipMessage: 'Dismiss or delete',
+                  onDeleted: () async {
+                    final action = await showModalBottomSheet<String>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (ctx) => SafeArea(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.visibility_off_outlined),
+                              title: const Text('Dismiss prompt (keep petrol spend)'),
+                              onTap: () => Navigator.of(ctx).pop('dismiss'),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.delete_outline, color: AppColors.negativeRed),
+                              title: const Text(
+                                'Delete petrol spend',
+                                style: TextStyle(color: AppColors.negativeRed),
+                              ),
+                              onTap: () => Navigator.of(ctx).pop('delete'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (action == 'dismiss') {
+                      onDismissSpend(sp);
+                    } else if (action == 'delete') {
+                      onDeleteSpend(sp);
+                    }
+                  },
                 );
               }).toList(),
             ),

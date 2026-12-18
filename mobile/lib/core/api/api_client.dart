@@ -15,7 +15,7 @@ class AppEnv {
 
   static const String appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.2.0',
+    defaultValue: '1.2.1',
   );
 }
 
@@ -50,6 +50,13 @@ class ApiException implements Exception {
         statusCode: res.statusCode,
         detail: (map['detail'] ?? 'Request failed').toString(),
         code: (map['code'] ?? 'http_error').toString(),
+      );
+    }
+    if (res?.statusCode != null && res!.statusCode! >= 500) {
+      return ApiException(
+        statusCode: res.statusCode,
+        detail: 'Server is waking up or temporarily busy (${res.statusCode}). Please tap Retry.',
+        code: 'server_error',
       );
     }
     if (err.type == DioExceptionType.connectionTimeout ||

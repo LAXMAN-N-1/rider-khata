@@ -116,6 +116,8 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   String? _spendFieldError;
   String? _categoryFieldError;
   String? _fuelFieldError;
+  late final String _actionClientId;
+  late final String _extraClientId;
 
   final _incomeErrKey = GlobalKey();
   final _spendErrKey = GlobalKey();
@@ -131,6 +133,11 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     super.initState();
     _segment = widget.initialTab;
     _selectedDate = IstDateHelper.nowIst();
+    _actionClientId = widget.editingIncome?.clientId ??
+        widget.editingSpend?.clientId ??
+        widget.editingFuelLog?.clientId ??
+        _uuid.v4();
+    _extraClientId = _uuid.v4();
 
     final inc = widget.editingIncome;
     if (inc != null) {
@@ -365,6 +372,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   }
 
   Future<void> _saveIncome() async {
+    if (_submitting) return;
     final orderPaise = MoneyFormatter.parsePaise(_ordersAmountCtrl.text);
     final incentivePaise = MoneyFormatter.parsePaise(_incentiveCtrl.text);
     final tipsPaise = MoneyFormatter.parsePaise(_tipsCtrl.text);
@@ -376,6 +384,35 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       setState(() => _incomeFieldError = AppStrings.errIncomeZero);
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollErrorIntoView(_incomeErrKey));
       return;
+    }
+    if (hoursInt > 24) {
+      setState(() => _incomeFieldError = 'Hours worked cannot exceed 24 hours in a day');
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollErrorIntoView(_incomeErrKey));
+      return;
+    }
+    if (hoursInt > 16 || ordersCount > 45) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Check day entry numbers'),
+          content: Text(
+            ordersCount > 45
+                ? 'You entered $ordersCount orders for one day. Save anyway?'
+                : 'You entered $hoursInt hours for one day. Save anyway?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text(AppStrings.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Save anyway'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
     }
 
     final maxPaise =
@@ -438,7 +475,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             ordersCount: ordersCount,
             hoursWorked: hoursStr,
             note: note,
-            clientId: _uuid.v4(),
+            clientId: _actionClientId,
           ),
         );
         if (setAsideTarget != null && setAsidePaise > 0) {
@@ -448,7 +485,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                   amountPaise: setAsidePaise,
                   contributionDate: dateStr,
                   incomeEntryId: createdIncome.id,
-                  clientId: _uuid.v4(),
+                  clientId: _extraClientId,
                 ),
               );
         }
@@ -461,7 +498,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
               OdometerReadingCreate(
                 readingDate: dateStr,
                 odometerKm: odoVal.toStringAsFixed(1),
-                clientId: _uuid.v4(),
+                clientId: _extraClientId,
               ),
             );
       }
@@ -542,7 +579,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                 amountPaise: amountPaise,
                 isFullTank: _spendFullTank,
                 note: note,
-                clientId: _uuid.v4(),
+                clientId: _actionClientId,
               ),
             );
         refreshAllLedgerData(ref);
@@ -592,7 +629,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                 ? matchedCat.id
                 : null,
             note: note,
-            clientId: _uuid.v4(),
+            clientId: _actionClientId,
           ),
         );
       }
@@ -687,7 +724,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             spendEntryId: widget.linkingUnlinkedSpend?.id,
             note: note,
             pump: pump,
-            clientId: _uuid.v4(),
+            clientId: _actionClientId,
           ),
         );
       }

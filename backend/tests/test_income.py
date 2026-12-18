@@ -23,6 +23,7 @@ def _auth_headers(client: TestClient, phone: str) -> dict[str, str]:
 def test_income_crud_soft_delete_idempotent_and_restore(client: TestClient) -> None:
     headers = _auth_headers(client, "9876500001")
     today = today_ist().isoformat()
+    yesterday = (today_ist() - timedelta(days=1)).isoformat()
 
     morning = client.post(
         "/api/v1/income",
@@ -48,7 +49,7 @@ def test_income_crud_soft_delete_idempotent_and_restore(client: TestClient) -> N
         "/api/v1/income",
         headers=headers,
         json={
-            "entry_date": today,
+            "entry_date": yesterday,
             "order_earnings": 600,
             "incentive": 50,
             "tips": 0,
