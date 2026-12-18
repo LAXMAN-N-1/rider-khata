@@ -17,6 +17,8 @@ import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/orders/data/orders_repository.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/reports/data/reports_repository.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
@@ -106,6 +108,62 @@ class _FakeStateRepo {
   final List<IncomeOut> incomes = [];
   SpendCreate? lastCreatedSpend;
   IncomeCreate? lastCreatedIncome;
+}
+
+class _FakeOrdersRepo extends OrdersRepository {
+  final _FakeStateRepo state;
+  _FakeOrdersRepo(this.state) : super(_dummyClient());
+
+  @override
+  Future<HomeMoneyOut> getHomeMoney({
+    required String period,
+    required String metric,
+    String? date,
+  }) async {
+    final net = state.incomeTotalPaise - state.spendTotalPaise;
+    final headline = metric == 'earnings' ? state.incomeTotalPaise : net;
+    final keep = state.incomeTotalPaise == 0
+        ? '0.00'
+        : ((net * 100) / state.incomeTotalPaise).toStringAsFixed(2);
+    return HomeMoneyOut(
+      period: period,
+      metric: metric,
+      fromDate: '2026-12-16',
+      toDate: '2026-12-16',
+      prevFromDate: '2026-12-15',
+      prevToDate: '2026-12-15',
+      headlineAmountPaise: headline,
+      earnedPaise: state.incomeTotalPaise,
+      spentPaise: state.spendTotalPaise,
+      netProfitPaise: net,
+      keepPercent: keep,
+      previousHeadlineAmountPaise: 0,
+      dailyGoalPaise: 100000,
+      goalTargetForPeriodPaise: 100000,
+      goalProgressPercent: '65.00',
+      goalReached: false,
+      daysElapsed: 1,
+      totalDaysInPeriod: 1,
+      ordersCount: 10,
+      hoursWorked: '5.00',
+    );
+  }
+
+  @override
+  Future<DayMetricsOut> getDayMetrics(String date) async => DayMetricsOut(
+        date: date,
+        dutyState: 'closed',
+        earningsPaise: state.incomeTotalPaise,
+        earningsSource: 'day_entry',
+        spendPaise: state.spendTotalPaise,
+        netProfitPaise: state.incomeTotalPaise - state.spendTotalPaise,
+        ordersCount: 10,
+        hoursWorked: '5.00',
+        orderKm: '0.0',
+        fuel: const DayFuelMetrics(),
+        tally: const DayTallySummary(status: 'matched', badgeLabel: 'Matched'),
+        orders: const [],
+      );
 }
 
 class _FakeDashRepo extends DashboardRepository {
@@ -339,6 +397,7 @@ void main() {
             return db;
           }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo(fakeState)),
+          ordersRepositoryProvider.overrideWithValue(_FakeOrdersRepo(fakeState)),
           incomeRepositoryProvider.overrideWithValue(_FakeIncRepo(fakeState)),
           spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo(fakeState)),
           targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepo()),
@@ -349,11 +408,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('₹650 of ₹1,000'), findsOneWidget);
-    expect(find.text('₹350 to go'), findsOneWidget);
+    expect(find.text('Net Profit Today'), findsOneWidget);
+    expect(find.text('+₹650'), findsOneWidget);
+    expect(find.text('Goal ₹1,000'), findsOneWidget);
 
-    // One-tap Quick Add logs Petrol ₹250 and shows Undo snackbar
+    // One-tap Quick Add Petrol opens optional odometer prompt; skip saves spend with Undo snackbar
+    await tester.drag(find.byType(ListView), const Offset(0, -180));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Petrol ₹250'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Skip odometer'));
     await tester.pumpAndSettle();
 
     expect(fakeState.lastCreatedSpend?.amountPaise, 25000);
@@ -365,12 +429,12 @@ void main() {
     ScaffoldMessenger.of(tester.element(find.byType(Scaffold).first)).hideCurrentSnackBar();
     await tester.pumpAndSettle();
 
-    // Tap global + FAB, switch to Spend segment, enter ₹120 Food, and Save
+    // Tap global + FAB -> Add Spend quick action menu button, enter ₹120 Food, and Save
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
 
-    expect(find.text(AppStrings.addSpendTab), findsOneWidget);
-    await tester.tap(find.text(AppStrings.addSpendTab));
+    expect(find.text('Add Spend'), findsOneWidget);
+    await tester.tap(find.text('Add Spend'));
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, '120');
@@ -403,6 +467,7 @@ void main() {
             return db;
           }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo(fakeState)),
+          ordersRepositoryProvider.overrideWithValue(_FakeOrdersRepo(fakeState)),
           incomeRepositoryProvider.overrideWithValue(_FakeIncRepo(fakeState)),
           spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo(fakeState)),
           targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepo()),

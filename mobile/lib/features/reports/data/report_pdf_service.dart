@@ -14,6 +14,11 @@ class DailyReportRow {
   final double hours;
   final int incomePaise;
   final int spendPaise;
+  final String? dayKm;
+  final String? orderKm;
+  final String? deadKm;
+  final String? mileage;
+  final String? tallyLabel;
 
   const DailyReportRow({
     required this.date,
@@ -21,6 +26,11 @@ class DailyReportRow {
     required this.hours,
     required this.incomePaise,
     required this.spendPaise,
+    this.dayKm,
+    this.orderKm,
+    this.deadKm,
+    this.mileage,
+    this.tallyLabel,
   });
 
   int get netPaise => incomePaise - spendPaise;
@@ -36,6 +46,8 @@ class ReportExportPayload {
   final List<IncomeOut> incomes;
   final List<SpendOut> spends;
   final List<TargetOut> targets;
+  final List<DayMetricsOut> days;
+  final List<OrderOut> orders;
   final bool includeSpendList;
 
   const ReportExportPayload({
@@ -48,6 +60,8 @@ class ReportExportPayload {
     required this.incomes,
     required this.spends,
     required this.targets,
+    this.days = const [],
+    this.orders = const [],
     required this.includeSpendList,
   });
 
@@ -73,8 +87,37 @@ class ReportPdfService {
 
   static List<DailyReportRow> buildDailyRows(
     List<IncomeOut> incomes,
-    List<SpendOut> spends,
-  ) {
+    List<SpendOut> spends, {
+    List<DayMetricsOut> days = const [],
+  }) {
+    if (days.isNotEmpty) {
+      final activeDays = days
+          .where(
+            (d) =>
+                (d.earningsPaise ?? 0) > 0 ||
+                (d.spendPaise ?? 0) > 0 ||
+                (d.ordersCount ?? 0) > 0 ||
+                d.dayKm != null,
+          )
+          .toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
+      return activeDays
+          .map(
+            (d) => DailyReportRow(
+              date: d.date,
+              orders: d.ordersCount ?? 0,
+              hours: double.tryParse(d.hoursWorked ?? '0.00') ?? 0.0,
+              incomePaise: d.earningsPaise ?? 0,
+              spendPaise: d.spendPaise ?? 0,
+              dayKm: d.dayKm,
+              orderKm: d.orderKm,
+              deadKm: d.deadKm,
+              mileage: d.fuel.dayMileageKmL,
+              tallyLabel: d.tally.badgeLabel,
+            ),
+          )
+          .toList();
+    }
     final byDate = <String, ({int orders, double hours, int inc, int spd})>{};
     for (final inc in incomes) {
       final cur = byDate[inc.entryDate] ?? (orders: 0, hours: 0.0, inc: 0, spd: 0);
@@ -123,7 +166,7 @@ class ReportPdfService {
     final keptPercent = summary.income.totalPaise > 0
         ? ((summary.netProfitPaise * 100) / summary.income.totalPaise).round()
         : 0;
-    final dailyRows = buildDailyRows(data.incomes, data.spends);
+    final dailyRows = buildDailyRows(data.incomes, data.spends, days: data.days);
     final generatedStr =
         generatedOnDate ?? IstDateHelper.formatFriendlyDate(IstDateHelper.todayIstString());
 
@@ -357,17 +400,22 @@ class ReportPdfService {
                     _kv('KM Ridden', '${fuel.kmRidden ?? '0.0'} km'),
                     _kv('Fuel Bought', '${fuel.litres ?? '0.00'} L'),
                     _kv(
-                      'Fuel Cost',
-                      MoneyFormatter.formatInr(fuel.fuelCostPaise ?? 0),
+                      'Petrol Bought',
+                      MoneyFormatter.formatInr(fuel.petrolBoughtPaise ?? fuel.fuelCostPaise ?? 0),
                       color: brandRed,
                     ),
+                    if (fuel.fuelUsedCostPaise != null)
+                      _kv(
+                        'Fuel Used (${fuel.fuelConfidence == 'verified' ? 'Verified' : 'Est.'})',
+                        '${MoneyFormatter.formatInr(fuel.fuelUsedCostPaise!)} (${fuel.fuelUsedLitres ?? '0'} L)',
+                      ),
                     _kv(
                       'Average Mileage',
                       fuel.averageMileage != null ? '${fuel.averageMileage} km/l' : '-',
                       color: brandGreen,
                     ),
                     _kv(
-                      'Earnings / km',
+                      'Earnings / km (${fuel.kmCoverageDays ?? 0} of ${fuel.totalLoggedDays ?? 0} days)',
                       fuel.earningsPerKmPaise != null
                           ? MoneyFormatter.formatInr(
                               fuel.earningsPerKmPaise!,
@@ -375,6 +423,12 @@ class ReportPdfService {
                             )
                           : '-',
                     ),
+                    if (fuel.incomeAfterFuelPaise != null)
+                      _kv(
+                        'Income after fuel (est.)',
+                        MoneyFormatter.formatInr(fuel.incomeAfterFuelPaise!, showPlusSign: true),
+                        color: brandGreen,
+                      ),
                   ],
                 ),
               ),
@@ -403,16 +457,18 @@ class ReportPdfService {
                   4: pw.Alignment.centerRight,
                   5: pw.Alignment.centerRight,
                 },
-                headers: const ['Date', 'Orders', 'Hours', 'Income', 'Spend', 'Net'],
+                headers: const ['Date', 'Orders', 'KM', 'km/l', 'Income', 'Spend', 'Net', 'Tally'],
                 data: dailyRows
                     .map(
                       (r) => [
                         IstDateHelper.formatFriendlyDate(r.date),
                         '${r.orders}',
-                        r.hours.toStringAsFixed(1),
+                        r.dayKm ?? (r.orderKm ?? '-'),
+                        r.mileage ?? '-',
                         MoneyFormatter.formatInr(r.incomePaise),
                         MoneyFormatter.formatInr(r.spendPaise),
                         MoneyFormatter.formatInr(r.netPaise, showPlusSign: true),
+                        r.tallyLabel ?? 'Day entry',
                       ],
                     )
                     .toList(),
@@ -583,6 +639,18 @@ class ReportPdfService {
       final name = style.name.replaceAll('"', '""');
       buf.writeln(
         'Spend,${spd.entryDate},"$name",-${MoneyFormatter.paiseToApiString(spd.amountPaise)},,,"$note"',
+      );
+    }
+    for (final ord in data.orders) {
+      final note = (ord.note ?? '').replaceAll('"', '""');
+      buf.writeln(
+        'Order,${ord.orderDate},${ord.kind},${MoneyFormatter.paiseToApiString(ord.totalPaise)},${ord.orderCount},${ord.orderKm},"$note"',
+      );
+    }
+    for (final d in data.days) {
+      if (d.dayKm == null && d.fuel.fuelUsedCostPaise == null) continue;
+      buf.writeln(
+        'DayMetrics,${d.date},"${d.tally.badgeLabel ?? ''}",${MoneyFormatter.paiseToApiString(d.earningsPaise ?? 0)},${d.ordersCount ?? 0},${d.dayKm ?? ''},"Fuel used: ${d.fuel.litres ?? ''} L (${d.fuel.dayMileageKmL ?? ''} km/l)"',
       );
     }
     return buf.toString();

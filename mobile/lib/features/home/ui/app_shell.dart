@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
@@ -17,6 +18,9 @@ import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/home/ui/home_screen.dart';
 import 'package:rider_khata/features/income/ui/income_screen.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
+import 'package:rider_khata/features/orders/ui/add_order_sheet.dart';
+import 'package:rider_khata/features/orders/ui/duty_sheets.dart';
 import 'package:rider_khata/features/profile/ui/profile_screen.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 import 'package:rider_khata/features/spends/ui/spends_screen.dart';
@@ -108,13 +112,36 @@ class _AppShellState extends ConsumerState<AppShell> {
     final user = ref.read(authProvider).user;
     if (user == null) return;
     final dash = ref.read(dashboardTodayProvider).valueOrNull;
-    final loggedToday = (dash?.todayIncome.totalPaise ?? 0) > 0;
+    final todayStr = IstDateHelper.todayIstString();
+    final todayMetrics = ref.read(dayMetricsProvider(todayStr)).valueOrNull;
+    final loggedToday = todayMetrics != null
+        ? todayMetrics.dutyState == 'closed'
+        : (dash?.todayIncome.totalPaise ?? 0) > 0;
+
+    final todayOrdersCount = todayMetrics?.tally.ordersCountSum ?? 0;
+    final todayEarningsPaise = todayMetrics?.earningsPaise ?? 0;
+    final todayMissingPaise = todayMetrics?.tally.missingPayoutPaise ?? 0;
+
+    String? customBody;
+    if (todayMetrics != null &&
+        todayOrdersCount > 0 &&
+        todayMetrics.dutyState != 'closed') {
+      customBody =
+          '$todayOrdersCount orders logged (${MoneyFormatter.formatInr(todayEarningsPaise)}). Close your day?';
+    } else if (todayMetrics != null &&
+        todayMetrics.tally.status == 'missing' &&
+        todayMissingPaise > 0) {
+      customBody =
+          '$todayOrdersCount orders logged, ${MoneyFormatter.formatInr(todayMissingPaise)} missing. Close your day?';
+    }
+
     try {
       final notif = ref.read(notificationServiceProvider);
       await notif.syncDailyReminder(
             enabled: user.reminderEnabled,
             reminderTime: user.reminderTime,
             incomeLoggedToday: loggedToday,
+            customBody: customBody,
           );
       final fuel = dash?.fuel;
       if (fuel != null && fuel.lowRangeWarning == true) {
@@ -285,10 +312,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   heroTag: 'global_add_fab',
                   backgroundColor: AppColors.primaryRed,
                   foregroundColor: Colors.white,
-                  onPressed: () => showAddEntrySheet(
-                    context,
-                    initialTab: _tabIndex == 2 ? 1 : 0,
-                  ),
+                  onPressed: () => _showQuickActionMenu(context),
                   child: const Icon(Icons.add, size: 28),
                 ),
       bottomNavigationBar: NavigationBar(
@@ -321,6 +345,105 @@ class _AppShellState extends ConsumerState<AppShell> {
             label: AppStrings.navProfile,
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showQuickActionMenu(BuildContext context) async {
+    final todayStr = IstDateHelper.todayIstString();
+    final day = ref.read(dayMetricsProvider(todayStr)).valueOrNull;
+    final home = ref.read(homeMoneyProvider).valueOrNull;
+    final isDutyOpen = (day?.dutyState ?? home?.todayDutyState) == 'in_progress';
+    final lastOdo = home?.fuel?.lastOdometerKm;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'What do you want to log?',
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ActionTileButton(
+                      icon: Icons.delivery_dining_outlined,
+                      color: AppColors.successGreen,
+                      label: AppStrings.addOrderTitle,
+                      subtitle: 'Under 10s',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        showAddOrderSheet(context);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ActionTileButton(
+                      icon: Icons.receipt_long_outlined,
+                      color: AppColors.negativeRed,
+                      label: 'Add Spend',
+                      subtitle: 'Every rupee',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        showAddEntrySheet(context, initialTab: 1);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ActionTileButton(
+                      icon: Icons.local_gas_station_outlined,
+                      color: AppColors.warmAmber,
+                      label: 'Fuel Fill',
+                      subtitle: 'Auto mileage',
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        showAddEntrySheet(context, initialTab: 2);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ActionTileButton(
+                      icon: isDutyOpen ? Icons.stop_circle_outlined : Icons.play_circle_outline,
+                      color: AppColors.primaryRed,
+                      label: isDutyOpen ? AppStrings.endDutyTitle : AppStrings.startDutyTitle,
+                      subtitle: isDutyOpen ? 'Close & tally' : 'Log start odo',
+                      onTap: () async {
+                        Navigator.of(ctx).pop();
+                        if (isDutyOpen || day != null) {
+                          final resolvedDay = day ??
+                              await ref.read(ordersRepositoryProvider).getDayMetrics(todayStr);
+                          if (!context.mounted) return;
+                          if (isDutyOpen) {
+                            await showEndDutySheet(context, day: resolvedDay, lastOdometerKm: lastOdo);
+                          } else {
+                            await showStartDutySheet(context, date: todayStr, lastOdometerKm: lastOdo);
+                          }
+                        } else {
+                          await showStartDutySheet(context, date: todayStr, lastOdometerKm: lastOdo);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -450,6 +573,54 @@ class _SyncStatusBanner extends StatelessWidget {
             Text(
               isError ? 'Review' : 'Sync now',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: fg),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionTileButton extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ActionTileButton({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.28)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 26),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),

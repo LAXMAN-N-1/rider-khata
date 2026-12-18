@@ -4,8 +4,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.core.constants import today_ist
+from app.core.constants import MAX_DAY_KM, MAX_ODOMETER_KM, today_ist
 from app.schemas.common import MAX_MONEY, clean_optional_note, round_money, validate_not_future_date
+from app.schemas.fuel import round_1
 
 
 class IncomeCreate(BaseModel):
@@ -15,6 +16,10 @@ class IncomeCreate(BaseModel):
     tips: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
     orders_count: int = Field(default=0, ge=0, le=9999)
     hours_worked: Decimal = Field(default=Decimal("0.00"), ge=0, le=Decimal("99.99"))
+    odometer_start_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
+    odometer_end_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
+    duty_started_at: datetime | None = None
+    duty_ended_at: datetime | None = None
     note: str | None = None
     client_id: UUID | None = None
 
@@ -28,6 +33,11 @@ class IncomeCreate(BaseModel):
     def quantize_decimals(cls, v: Decimal) -> Decimal:
         return round_money(v)
 
+    @field_validator("odometer_start_km", "odometer_end_km")
+    @classmethod
+    def quantize_odo(cls, v: Decimal | None) -> Decimal | None:
+        return round_1(v) if v is not None else None
+
     @field_validator("note")
     @classmethod
     def sanitize_note(cls, v: str | None) -> str | None:
@@ -38,6 +48,11 @@ class IncomeCreate(BaseModel):
         total_income = self.order_earnings + self.incentive + self.tips
         if total_income <= Decimal("0.00") and self.hours_worked <= Decimal("0.00"):
             raise ValueError("Enter earnings above 0, or log hours worked")
+        if self.odometer_start_km is not None and self.odometer_end_km is not None:
+            if self.odometer_end_km <= self.odometer_start_km:
+                raise ValueError("End odometer must be greater than start odometer")
+            if (self.odometer_end_km - self.odometer_start_km) > MAX_DAY_KM:
+                raise ValueError(f"Day km cannot exceed {MAX_DAY_KM:.0f} km")
         return self
 
 
@@ -48,6 +63,10 @@ class IncomeUpdate(BaseModel):
     tips: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     orders_count: int | None = Field(default=None, ge=0, le=9999)
     hours_worked: Decimal | None = Field(default=None, ge=0, le=Decimal("99.99"))
+    odometer_start_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
+    odometer_end_km: Decimal | None = Field(default=None, ge=0, le=MAX_ODOMETER_KM)
+    duty_started_at: datetime | None = None
+    duty_ended_at: datetime | None = None
     note: str | None = None
 
     @field_validator("entry_date")
@@ -59,6 +78,11 @@ class IncomeUpdate(BaseModel):
     @classmethod
     def quantize_decimals(cls, v: Decimal | None) -> Decimal | None:
         return round_money(v) if v is not None else None
+
+    @field_validator("odometer_start_km", "odometer_end_km")
+    @classmethod
+    def quantize_odo(cls, v: Decimal | None) -> Decimal | None:
+        return round_1(v) if v is not None else None
 
     @field_validator("note")
     @classmethod
@@ -77,6 +101,10 @@ class IncomeOut(BaseModel):
     total: Decimal
     orders_count: int
     hours_worked: Decimal
+    odometer_start_km: Decimal | None = None
+    odometer_end_km: Decimal | None = None
+    duty_started_at: datetime | None = None
+    duty_ended_at: datetime | None = None
     note: str | None
     client_id: UUID | None
     created_at: datetime

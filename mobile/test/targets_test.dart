@@ -17,6 +17,8 @@ import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/orders/data/orders_repository.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/reports/data/reports_repository.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
@@ -315,6 +317,59 @@ class _FakeReportsRepo extends ReportsRepository {
       );
 }
 
+class _FakeOrdersRepo extends OrdersRepository {
+  _FakeOrdersRepo() : super(_dummyClient());
+
+  @override
+  Future<HomeMoneyOut> getHomeMoney({
+    required String period,
+    required String metric,
+    String? date,
+  }) async =>
+      const HomeMoneyOut(
+        period: 'today',
+        metric: 'profit',
+        fromDate: '2026-12-15',
+        toDate: '2026-12-15',
+        prevFromDate: '2026-12-14',
+        prevToDate: '2026-12-14',
+        headlineAmountPaise: 0,
+        earnedPaise: 0,
+        spentPaise: 0,
+        netProfitPaise: 0,
+        keepPercent: '0.00',
+        previousHeadlineAmountPaise: 0,
+        dailyGoalPaise: 100000,
+        goalTargetForPeriodPaise: 100000,
+        goalProgressPercent: '0.00',
+        goalReached: false,
+        daysElapsed: 1,
+        totalDaysInPeriod: 1,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+      );
+
+  @override
+  Future<DayMetricsOut> getDayMetrics(String date) async => DayMetricsOut(
+        date: date,
+        dutyState: 'not_started',
+        earningsPaise: 0,
+        earningsSource: 'none',
+        spendPaise: 0,
+        netProfitPaise: 0,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+        orderKm: '0.0',
+        fuel: const DayFuelMetrics(),
+        tally: const DayTallySummary(status: 'no_data', badgeLabel: 'No entries'),
+        orders: const [],
+      );
+
+  @override
+  Future<DayMetricsListOut> listDays({String? from, String? to}) async =>
+      const DayMetricsListOut(items: [], fromDate: '2026-12-09', toDate: '2026-12-15');
+}
+
 void main() {
   setUpAll(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -337,6 +392,7 @@ void main() {
             return db;
           }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo(ledger)),
+          ordersRepositoryProvider.overrideWithValue(_FakeOrdersRepo()),
           incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepo()),
           spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepo()),
           targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepo(ledger)),
@@ -347,8 +403,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Open Add Sheet, enter ₹200 order earnings, set aside ₹300 (warns > net profit but allows!)
-    await tester.tap(find.byType(FloatingActionButton));
+    // Open Add Day Entry from Earnings Week view, enter ₹200 order earnings, set aside ₹300 (warns > net profit but allows!)
+    await tester.tap(find.text(AppStrings.navIncome));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Week').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -450));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add day entry').first);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, '200');

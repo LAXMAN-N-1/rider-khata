@@ -7,9 +7,10 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.constants import MIN_DAYS_FOR_BEST_WEEKDAY_INSIGHT, today_ist
+from app.core.constants import MIN_DAYS_FOR_BEST_WEEKDAY_INSIGHT
 from app.models.category import SpendCategoryModel
 from app.models.income import IncomeEntry
+from app.models.order import Order
 from app.models.spend import SpendEntry
 from app.models.target import TargetContribution
 from app.models.user import User
@@ -32,6 +33,7 @@ from app.schemas.report import (
     TopSpendCategoryOut,
 )
 from app.services.categories import build_category_lookup
+from app.services.day_metrics import build_days_range, build_period_metrics
 from app.services.fuel import build_fuel_summary
 
 _WEEKDAY_NAMES = (
@@ -90,45 +92,6 @@ def _pct_change(current: Decimal, previous: Decimal) -> Decimal | None:
     if previous == Decimal("0.00"):
         return None
     return round_money(((current - previous) / abs(previous)) * Decimal("100"))
-
-
-def _income_totals_for_range(
-    db: Session,
-    user_id: UUID,
-    from_date: date,
-    to_date: date,
-) -> tuple[IncomeSplitTotals, int, Decimal]:
-    row = db.execute(
-        select(
-            func.coalesce(func.sum(IncomeEntry.order_earnings), 0),
-            func.coalesce(func.sum(IncomeEntry.incentive), 0),
-            func.coalesce(func.sum(IncomeEntry.tips), 0),
-            func.coalesce(func.sum(IncomeEntry.orders_count), 0),
-            func.coalesce(func.sum(IncomeEntry.hours_worked), 0),
-        ).where(
-            IncomeEntry.user_id == user_id,
-            IncomeEntry.deleted_at.is_(None),
-            IncomeEntry.entry_date >= from_date,
-            IncomeEntry.entry_date <= to_date,
-        )
-    ).one()
-
-    order_earnings = round_money(Decimal(row[0]))
-    incentive = round_money(Decimal(row[1]))
-    tips = round_money(Decimal(row[2]))
-    total = round_money(order_earnings + incentive + tips)
-    orders_count = int(row[3])
-    hours_worked = round_money(Decimal(row[4]))
-    return (
-        IncomeSplitTotals(
-            order_earnings=order_earnings,
-            incentive=incentive,
-            tips=tips,
-            total=total,
-        ),
-        orders_count,
-        hours_worked,
-    )
 
 
 def _spend_total_for_range(
@@ -231,44 +194,39 @@ def _compute_best_weekday_8w(
     user_id: UUID,
     ref_date: date,
 ) -> tuple[BestWeekdayOut | None, bool]:
-    """Return (best_weekday_over_last_8w, has_enough_history_for_insight)."""
-    earliest_date = db.scalar(
+    """Return (best_weekday_over_last_8w, has_enough_history_for_insight) using canonical day earnings."""
+    earliest_inc = db.scalar(
         select(func.min(IncomeEntry.entry_date)).where(
             IncomeEntry.user_id == user_id,
             IncomeEntry.deleted_at.is_(None),
             IncomeEntry.entry_date <= ref_date,
         )
     )
+    earliest_ord = db.scalar(
+        select(func.min(Order.order_date)).where(
+            Order.user_id == user_id,
+            Order.deleted_at.is_(None),
+            Order.order_date <= ref_date,
+        )
+    )
+    candidates = [d for d in (earliest_inc, earliest_ord) if d is not None]
+    earliest_date = min(candidates) if candidates else None
     has_three_weeks = (
         earliest_date is not None
         and (ref_date - earliest_date).days >= (MIN_DAYS_FOR_BEST_WEEKDAY_INSIGHT - 1)
     )
 
     window_start = ref_date - timedelta(days=55)
-    daily_rows = db.execute(
-        select(
-            IncomeEntry.entry_date,
-            func.coalesce(
-                func.sum(IncomeEntry.order_earnings + IncomeEntry.incentive + IncomeEntry.tips),
-                0,
-            ).label("day_total"),
-        )
-        .where(
-            IncomeEntry.user_id == user_id,
-            IncomeEntry.deleted_at.is_(None),
-            IncomeEntry.entry_date >= window_start,
-            IncomeEntry.entry_date <= ref_date,
-        )
-        .group_by(IncomeEntry.entry_date)
-    ).all()
-
-    if not daily_rows:
-        return None, False
+    days, _ = build_days_range(db, user_id, window_start, ref_date, include_lists=False)
 
     totals_by_wd: dict[int, list[Decimal]] = {}
-    for entry_date, day_total in daily_rows:
-        wd = entry_date.weekday()
-        totals_by_wd.setdefault(wd, []).append(round_money(Decimal(day_total)))
+    for d in days:
+        if d.earnings > Decimal("0.00"):
+            wd = d.date.weekday()
+            totals_by_wd.setdefault(wd, []).append(d.earnings)
+
+    if not totals_by_wd:
+        return None, False
 
     best_wd = -1
     best_avg = Decimal("-1")
@@ -325,14 +283,19 @@ def build_report_summary(
         custom_from=custom_from,
         custom_to=custom_to,
     )
-    income_split, orders_count, hours_worked = _income_totals_for_range(
-        db,
-        user.id,
-        from_date,
-        to_date,
+    pm = build_period_metrics(db, user.id, from_date, to_date)
+    prev_pm = build_period_metrics(db, user.id, prev_from, prev_to)
+
+    income_split = IncomeSplitTotals(
+        order_earnings=pm.order_earnings_total,
+        incentive=pm.incentive_total,
+        tips=pm.tips_total,
+        total=pm.earnings_total,
     )
-    spend_total = _spend_total_for_range(db, user.id, from_date, to_date)
-    net_profit = round_money(income_split.total - spend_total)
+    orders_count = pm.orders_count
+    hours_worked = pm.hours_worked
+    spend_total = pm.spend_total
+    net_profit = pm.net_profit
 
     contrib_raw = db.scalar(
         select(func.coalesce(func.sum(TargetContribution.amount), 0)).where(
@@ -353,30 +316,15 @@ def build_report_summary(
         else None
     )
 
-    best_day_row = db.execute(
-        select(
-            IncomeEntry.entry_date,
-            func.coalesce(
-                func.sum(IncomeEntry.order_earnings + IncomeEntry.incentive + IncomeEntry.tips),
-                0,
-            ).label("day_total"),
-        )
-        .where(
-            IncomeEntry.user_id == user.id,
-            IncomeEntry.deleted_at.is_(None),
-            IncomeEntry.entry_date >= from_date,
-            IncomeEntry.entry_date <= to_date,
-        )
-        .group_by(IncomeEntry.entry_date)
-        .order_by(
-            func.sum(IncomeEntry.order_earnings + IncomeEntry.incentive + IncomeEntry.tips).desc(),
-            IncomeEntry.entry_date.desc(),
-        )
-        .limit(1)
-    ).first()
+    earning_days = [d for d in pm.days if d.earnings > Decimal("0.00")]
+    best_day_metric = (
+        max(earning_days, key=lambda d: (d.earnings, d.date))
+        if earning_days
+        else None
+    )
     best_day = (
-        BestDayOut(date=best_day_row[0], income=round_money(Decimal(best_day_row[1])))
-        if best_day_row is not None
+        BestDayOut(date=best_day_metric.date, income=best_day_metric.earnings)
+        if best_day_metric is not None
         else None
     )
 
@@ -398,12 +346,7 @@ def build_report_summary(
             percent=round_money((top_agg.amount / spend_total) * Decimal("100")),
         )
 
-    prev_income, _, _ = _income_totals_for_range(db, user.id, prev_from, prev_to)
-    prev_spend = _spend_total_for_range(db, user.id, prev_from, prev_to)
-    prev_net = round_money(prev_income.total - prev_spend)
-
     insights: list[SmartInsightOut] = []
-    # Highlight fuel/top category trend using stable system_key or renamed category label
     if top_agg is not None:
         prev_cat = prev_cat_map.get(top_agg.key)
         prev_cat_amt = prev_cat.amount if prev_cat is not None else Decimal("0.00")
@@ -441,18 +384,7 @@ def build_report_summary(
             )
         )
 
-    today = today_ist()
-    if ref_date == today and user.daily_goal > Decimal("0.00"):
-        today_inc, _, _ = _income_totals_for_range(db, user.id, today, today)
-        shortfall = round_money(user.daily_goal - today_inc.total)
-        if shortfall > Decimal("0.00"):
-            insights.append(
-                SmartInsightOut(
-                    code="daily_goal_gap",
-                    title=f"You're {_format_inr_plain(shortfall)} short of today's goal",
-                    tone="info",
-                )
-            )
+    # Note: today's goal insight (daily_goal_gap) intentionally stays on Home only, not weekly/monthly reports!
 
     fuel_summary = build_fuel_summary(
         db,
@@ -469,12 +401,23 @@ def build_report_summary(
         km_ridden=fuel_summary.km_ridden,
         litres=fuel_summary.litres,
         fuel_cost=fuel_summary.fuel_cost,
+        petrol_bought=fuel_summary.petrol_bought,
+        fuel_log_cost=fuel_summary.fuel_log_cost,
+        fuel_used_litres=fuel_summary.fuel_used_litres,
+        fuel_used_cost=fuel_summary.fuel_used_cost,
+        fuel_confidence=fuel_summary.fuel_confidence,
         average_mileage=fuel_summary.average_mileage,
         average_price_per_litre=fuel_summary.average_price_per_litre,
         fuel_cost_per_km=fuel_summary.fuel_cost_per_km,
         earnings_per_km=fuel_summary.earnings_per_km,
-        net_after_fuel=fuel_summary.net_after_fuel,
+        income_after_fuel=fuel_summary.income_after_fuel,
+        net_after_fuel=fuel_summary.income_after_fuel,
         fuel_percent_of_income=fuel_summary.fuel_percent_of_income,
+        km_coverage_days=fuel_summary.km_coverage_days,
+        total_logged_days=fuel_summary.total_logged_days,
+        unlinked_petrol_count=fuel_summary.unlinked_petrol_count,
+        full_fills_count=fuel_summary.full_fills_count,
+        calibration_status=fuel_summary.calibration_status,
     )
 
     return ReportSummaryOut(
@@ -494,9 +437,9 @@ def build_report_summary(
         best_day=best_day,
         top_spend_category=top_spend_category,
         change_vs_previous=PeriodChangeOut(
-            income_percent=_pct_change(income_split.total, prev_income.total),
-            spend_percent=_pct_change(spend_total, prev_spend),
-            net_percent=_pct_change(net_profit, prev_net),
+            income_percent=_pct_change(income_split.total, prev_pm.earnings_total),
+            spend_percent=_pct_change(spend_total, prev_pm.spend_total),
+            net_percent=_pct_change(net_profit, prev_pm.net_profit),
         ),
         insights=insights,
         fuel=fuel_block,
@@ -518,71 +461,40 @@ def build_income_analysis(
         custom_from=custom_from,
         custom_to=custom_to,
     )
-    income_split, orders_count, hours_worked = _income_totals_for_range(
-        db,
-        user_id,
-        from_date,
-        to_date,
-    )
-    prev_income, _, _ = _income_totals_for_range(db, user_id, prev_from, prev_to)
-
-    daily_rows = db.execute(
-        select(
-            IncomeEntry.entry_date,
-            func.coalesce(func.sum(IncomeEntry.order_earnings), 0),
-            func.coalesce(func.sum(IncomeEntry.incentive), 0),
-            func.coalesce(func.sum(IncomeEntry.tips), 0),
-            func.coalesce(func.sum(IncomeEntry.orders_count), 0),
-            func.coalesce(func.sum(IncomeEntry.hours_worked), 0),
-        )
-        .where(
-            IncomeEntry.user_id == user_id,
-            IncomeEntry.deleted_at.is_(None),
-            IncomeEntry.entry_date >= from_date,
-            IncomeEntry.entry_date <= to_date,
-        )
-        .group_by(IncomeEntry.entry_date)
-    ).all()
-
-    by_date: dict[date, DailyIncomePoint] = {}
-    for d, oe, inc, tips, orders, hrs in daily_rows:
-        oe_d = round_money(Decimal(oe))
-        inc_d = round_money(Decimal(inc))
-        tips_d = round_money(Decimal(tips))
-        by_date[d] = DailyIncomePoint(
-            date=d,
-            order_earnings=oe_d,
-            incentive=inc_d,
-            tips=tips_d,
-            total=round_money(oe_d + inc_d + tips_d),
-            orders_count=int(orders),
-            hours_worked=round_money(Decimal(hrs)),
-        )
+    pm = build_period_metrics(db, user_id, from_date, to_date)
+    prev_pm = build_period_metrics(db, user_id, prev_from, prev_to)
 
     series: list[DailyIncomePoint] = []
-    cursor = from_date
-    while cursor <= to_date:
+    for d in pm.days:
+        if d.earnings_source == "day_entry":
+            oe = d.tally.day_entry_order_earnings
+            inc = d.tally.day_entry_incentive
+            tips = d.tally.day_entry_tips
+        elif d.earnings_source == "orders":
+            oe = d.tally.orders_payout_sum
+            inc = Decimal("0.00")
+            tips = d.tally.orders_tip_sum
+        else:
+            oe = Decimal("0.00")
+            inc = Decimal("0.00")
+            tips = Decimal("0.00")
         series.append(
-            by_date.get(
-                cursor,
-                DailyIncomePoint(
-                    date=cursor,
-                    order_earnings=Decimal("0.00"),
-                    incentive=Decimal("0.00"),
-                    tips=Decimal("0.00"),
-                    total=Decimal("0.00"),
-                    orders_count=0,
-                    hours_worked=Decimal("0.00"),
-                ),
+            DailyIncomePoint(
+                date=d.date,
+                order_earnings=oe,
+                incentive=inc,
+                tips=tips,
+                total=d.earnings,
+                orders_count=d.orders_count,
+                hours_worked=d.hours_worked,
             )
         )
-        cursor += timedelta(days=1)
 
-    if income_split.total > Decimal("0.00"):
+    if pm.earnings_total > Decimal("0.00"):
         split_pct = IncomeSplitPercentages(
-            order_earnings=round_money((income_split.order_earnings / income_split.total) * Decimal("100")),
-            incentive=round_money((income_split.incentive / income_split.total) * Decimal("100")),
-            tips=round_money((income_split.tips / income_split.total) * Decimal("100")),
+            order_earnings=round_money((pm.order_earnings_total / pm.earnings_total) * Decimal("100")),
+            incentive=round_money((pm.incentive_total / pm.earnings_total) * Decimal("100")),
+            tips=round_money((pm.tips_total / pm.earnings_total) * Decimal("100")),
         )
     else:
         split_pct = IncomeSplitPercentages(
@@ -597,18 +509,28 @@ def build_income_analysis(
         period=period,
         from_date=from_date,
         to_date=to_date,
-        total_income=income_split.total,
+        total_income=pm.earnings_total,
         daily_series=series,
         split_percentages=split_pct,
         best_weekday=best_wd,
-        per_order=round_money(income_split.total / Decimal(orders_count)) if orders_count > 0 else None,
+        per_order=round_money(pm.earnings_total / Decimal(pm.orders_count)) if pm.orders_count > 0 else None,
         per_hour=(
-            round_money(income_split.total / hours_worked)
-            if hours_worked > Decimal("0.00")
+            round_money(pm.earnings_total / pm.hours_worked)
+            if pm.hours_worked > Decimal("0.00")
             else None
         ),
-        previous_income_total=prev_income.total,
-        change_percent=_pct_change(income_split.total, prev_income.total),
+        previous_income_total=prev_pm.earnings_total,
+        change_percent=_pct_change(pm.earnings_total, prev_pm.earnings_total),
+        order_km=pm.order_km,
+        day_km=pm.day_km,
+        dead_km=pm.dead_km,
+        productive_km_percent=pm.productive_km_percent,
+        pay_per_order_km=pm.pay_per_order_km,
+        earnings_per_km=pm.earnings_per_km,
+        km_coverage_days=pm.km_coverage_days,
+        total_logged_days=pm.total_logged_days,
+        best_time_slot=pm.best_time_slot,
+        hourly_slots=pm.hourly_slots,
     )
 
 

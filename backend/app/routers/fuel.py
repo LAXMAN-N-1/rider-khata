@@ -29,12 +29,14 @@ from app.schemas.fuel import (
     FuelSummaryOut,
     OdometerReadingCreate,
     OdometerReadingOut,
+    UnlinkedPetrolSpendListOut,
     VehicleOut,
     VehicleUpdate,
     round_2,
 )
 from app.schemas.spend import round_money
 from app.services.crud import get_owned_or_404
+from app.services.day_metrics import get_unlinked_petrol_spends
 from app.services.fuel import (
     build_fuel_estimate,
     build_fuel_mileage_series,
@@ -144,19 +146,44 @@ def create_fuel_log(
     )
 
     petrol_cat = resolve_petrol_category(db, current_user.id)
-    spend_note = payload.note
-    if not spend_note:
-        spend_note = f"{payload.litres:.2f} L @ {payload.odometer_km:.1f} km"
-    spend = SpendEntry(
-        user_id=current_user.id,
-        entry_date=payload.log_date,
-        amount=payload.amount,
-        category=petrol_cat.slug,
-        category_id=petrol_cat.id if petrol_cat.user_id is not None else None,
-        note=spend_note,
-    )
-    db.add(spend)
-    db.flush()
+    spend_note = payload.note or f"{payload.litres:.2f} L @ {payload.odometer_km:.1f} km"
+
+    if payload.spend_entry_id is not None:
+        spend = get_owned_or_404(
+            db,
+            SpendEntry,
+            payload.spend_entry_id,
+            current_user.id,
+            "Spend entry",
+        )
+        already_linked = db.scalar(
+            select(FuelLog).where(
+                FuelLog.user_id == current_user.id,
+                FuelLog.spend_entry_id == spend.id,
+                FuelLog.deleted_at.is_(None),
+            )
+        )
+        if already_linked is not None:
+            raise AppError(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This petrol spend is already linked to a fuel log",
+                code="spend_already_linked",
+            )
+        spend.entry_date = payload.log_date
+        spend.amount = payload.amount
+        spend.note = payload.note or spend.note or spend_note
+        db.add(spend)
+    else:
+        spend = SpendEntry(
+            user_id=current_user.id,
+            entry_date=payload.log_date,
+            amount=payload.amount,
+            category=petrol_cat.slug,
+            category_id=petrol_cat.id if petrol_cat.user_id is not None else None,
+            note=spend_note,
+        )
+        db.add(spend)
+        db.flush()
 
     log = FuelLog(
         user_id=current_user.id,
@@ -369,6 +396,21 @@ def restore_fuel_log(
     vehicle = resolve_user_vehicle(db, current_user.id, log.vehicle_id)
     _, meta_by_id, _ = compute_vehicle_fuel_analytics(db, current_user.id, vehicle)
     return fuel_log_to_out(log, meta_by_id.get(log.id))
+
+
+@router.get("/fuel/unlinked", response_model=UnlinkedPetrolSpendListOut)
+def list_unlinked_petrol(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UnlinkedPetrolSpendListOut:
+    """List Petrol spends that do not yet have linked odometer/litres fuel logs."""
+    items = get_unlinked_petrol_spends(db, current_user.id)
+    total_amount = round_money(sum((x.amount for x in items), Decimal("0.00")))
+    return UnlinkedPetrolSpendListOut(
+        items=items,
+        total=len(items),
+        total_amount=total_amount,
+    )
 
 
 @router.get("/fuel/summary", response_model=FuelSummaryOut)

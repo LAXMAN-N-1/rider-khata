@@ -7,6 +7,7 @@ import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
 import 'package:rider_khata/features/targets/providers/targets_provider.dart';
@@ -57,6 +58,9 @@ final spendsListProvider = FutureProvider<SpendListOut>((ref) async {
 
 void refreshAllLedgerData(WidgetRef ref) {
   ref.invalidate(dashboardTodayProvider);
+  ref.invalidate(homeMoneyProvider);
+  ref.invalidate(dayMetricsProvider);
+  ref.invalidate(recentDaysProvider);
   ref.invalidate(quickAddsProvider);
   ref.invalidate(incomeListProvider);
   ref.invalidate(spendsListProvider);
@@ -69,4 +73,5 @@ void refreshAllLedgerData(WidgetRef ref) {
   ref.invalidate(fuelMileageSeriesProvider);
   ref.invalidate(fuelEstimateProvider);
   ref.invalidate(fuelLogsListProvider);
+  ref.invalidate(unlinkedPetrolProvider);
 }

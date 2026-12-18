@@ -50,10 +50,20 @@ class AppStrings {
 
   // Navigation
   static const String navHome = 'Home';
-  static const String navIncome = 'Income';
+  static const String navIncome = 'Earnings';
   static const String navSpends = 'Spends';
   static const String navTargets = 'Targets';
   static const String navProfile = 'Profile';
+
+  // Orders & Duty
+  static const String addOrderTitle = 'Add Order';
+  static const String editOrderTitle = 'Edit Order';
+  static const String startDutyTitle = 'Start Duty';
+  static const String endDutyTitle = 'End Duty';
+  static const String daySummaryTitle = 'Day summary';
+  static const String fuelMethodExplanation =
+      'Full-tank to full-tank method splits fuel by odometer position across segments.';
+  static const String appVersionLabel = 'App v1.2.0';
 
   // Home
   static const String dailyGoal = 'Daily Goal';
@@ -126,5 +136,4 @@ class AppStrings {
   static const String forgotPasswordNote = 'Forgot password? Contact admin to reset it.';
   static const String exportReport = 'Export report';
   static const String themeLabel = 'App theme';
-  static const String appVersionLabel = 'App v1.0.0';
 }

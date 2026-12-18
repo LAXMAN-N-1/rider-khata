@@ -14,6 +14,11 @@ class ApiPaths {
   static const String me = '/api/v1/me';
   static const String mePassword = '/api/v1/me/password';
   static const String income = '/api/v1/income';
+  static const String orders = '/api/v1/orders';
+  static const String dutyStart = '/api/v1/duty/start';
+  static const String dutyEnd = '/api/v1/duty/end';
+  static const String days = '/api/v1/days';
+  static const String home = '/api/v1/home';
   static const String spends = '/api/v1/spends';
   static const String quickAdds = '/api/v1/quick-adds';
   static const String categories = '/api/v1/categories';
@@ -24,6 +29,7 @@ class ApiPaths {
   static const String dashboardToday = '/api/v1/dashboard/today';
   static const String vehicle = '/api/v1/vehicle';
   static const String fuelLogs = '/api/v1/fuel-logs';
+  static const String fuelUnlinked = '/api/v1/fuel/unlinked';
   static const String fuelSummary = '/api/v1/fuel/summary';
   static const String fuelMileage = '/api/v1/fuel/mileage';
   static const String fuelEstimate = '/api/v1/fuel/estimate';
@@ -36,6 +42,7 @@ class AppConfigOut {
   final AppVersionOut version;
   final List<CategoryOut> categories;
   final List<CategoryOut> archivedCategories;
+  final List<SuggestedCategoryOut>? suggestedCategories;
   final List<String> categoryPalette;
   final List<String> categoryIcons;
   final List<TargetTypeOut> targetTypes;
@@ -47,6 +54,7 @@ class AppConfigOut {
     required this.version,
     required this.categories,
     required this.archivedCategories,
+    this.suggestedCategories,
     required this.categoryPalette,
     required this.categoryIcons,
     required this.targetTypes,
@@ -60,6 +68,7 @@ class AppConfigOut {
       version: AppVersionOut.fromJson(json['version'] as Map<String, dynamic>),
       categories: json['categories'] == null ? const [] : (json['categories'] as List<dynamic>).map((e) => CategoryOut.fromJson(e as Map<String, dynamic>)).toList(),
       archivedCategories: json['archived_categories'] == null ? const [] : (json['archived_categories'] as List<dynamic>).map((e) => CategoryOut.fromJson(e as Map<String, dynamic>)).toList(),
+      suggestedCategories: json['suggested_categories'] == null ? null : (json['suggested_categories'] as List<dynamic>).map((e) => SuggestedCategoryOut.fromJson(e as Map<String, dynamic>)).toList(),
       categoryPalette: json['category_palette'] == null ? const [] : (json['category_palette'] as List<dynamic>).map((e) => e.toString()).toList(),
       categoryIcons: json['category_icons'] == null ? const [] : (json['category_icons'] as List<dynamic>).map((e) => e.toString()).toList(),
       targetTypes: json['target_types'] == null ? const [] : (json['target_types'] as List<dynamic>).map((e) => TargetTypeOut.fromJson(e as Map<String, dynamic>)).toList(),
@@ -74,6 +83,7 @@ class AppConfigOut {
       'version': version.toJson(),
       'categories': categories.map((e) => e.toJson()).toList(),
       'archived_categories': archivedCategories.map((e) => e.toJson()).toList(),
+      if (suggestedCategories != null) 'suggested_categories': suggestedCategories!.map((e) => e.toJson()).toList(),
       'category_palette': categoryPalette,
       'category_icons': categoryIcons,
       'target_types': targetTypes.map((e) => e.toJson()).toList(),
@@ -236,6 +246,26 @@ class BestWeekdayOut {
       'weekday_name': weekdayName,
       'average_income': MoneyFormatter.paiseToApiString(averageIncomePaise),
       'days_logged': daysLogged,
+    };
+  }
+}
+
+class BulkMissingRequest {
+  final String? clientId;
+
+  const BulkMissingRequest({
+    this.clientId,
+  });
+
+  factory BulkMissingRequest.fromJson(Map<String, dynamic> json) {
+    return BulkMissingRequest(
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (clientId != null) 'client_id': clientId,
     };
   }
 }
@@ -595,6 +625,10 @@ class DashboardFuelSummary {
   final bool? lowRangeWarning;
   final String? lastOdometerKm;
   final int? lastRatePerLitrePaise;
+  final int? unlinkedPetrolCount;
+  final int? fullFillsCount;
+  final String? calibrationStatus;
+  final String? fuelConfidence;
 
   const DashboardFuelSummary({
     this.lastMileage,
@@ -607,6 +641,10 @@ class DashboardFuelSummary {
     this.lowRangeWarning,
     this.lastOdometerKm,
     this.lastRatePerLitrePaise,
+    this.unlinkedPetrolCount,
+    this.fullFillsCount,
+    this.calibrationStatus,
+    this.fuelConfidence,
   });
 
   factory DashboardFuelSummary.fromJson(Map<String, dynamic> json) {
@@ -621,6 +659,10 @@ class DashboardFuelSummary {
       lowRangeWarning: json['low_range_warning'] as bool?,
       lastOdometerKm: json['last_odometer_km']?.toString(),
       lastRatePerLitrePaise: json['last_rate_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['last_rate_per_litre']),
+      unlinkedPetrolCount: json['unlinked_petrol_count'] as int?,
+      fullFillsCount: json['full_fills_count'] as int?,
+      calibrationStatus: json['calibration_status']?.toString(),
+      fuelConfidence: json['fuel_confidence']?.toString(),
     );
   }
 
@@ -636,6 +678,10 @@ class DashboardFuelSummary {
       if (lowRangeWarning != null) 'low_range_warning': lowRangeWarning,
       if (lastOdometerKm != null) 'last_odometer_km': lastOdometerKm,
       if (lastRatePerLitrePaise != null) 'last_rate_per_litre': MoneyFormatter.paiseToApiString(lastRatePerLitrePaise!),
+      if (unlinkedPetrolCount != null) 'unlinked_petrol_count': unlinkedPetrolCount,
+      if (fullFillsCount != null) 'full_fills_count': fullFillsCount,
+      if (calibrationStatus != null) 'calibration_status': calibrationStatus,
+      if (fuelConfidence != null) 'fuel_confidence': fuelConfidence,
     };
   }
 }
@@ -752,6 +798,290 @@ class DashboardTodayOut {
   }
 }
 
+class DayFuelMetrics {
+  final String? litres;
+  final int? fuelUsedCostPaise;
+  final int? petrolBoughtPaise;
+  final String? dayMileageKmL;
+  final int? costPerKmPaise;
+  final String? confidence;
+  final String? calibrationStatus;
+  final int? fullFillsCount;
+
+  const DayFuelMetrics({
+    this.litres,
+    this.fuelUsedCostPaise,
+    this.petrolBoughtPaise,
+    this.dayMileageKmL,
+    this.costPerKmPaise,
+    this.confidence,
+    this.calibrationStatus,
+    this.fullFillsCount,
+  });
+
+  factory DayFuelMetrics.fromJson(Map<String, dynamic> json) {
+    return DayFuelMetrics(
+      litres: json['litres']?.toString(),
+      fuelUsedCostPaise: json['fuel_used_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_used_cost']),
+      petrolBoughtPaise: json['petrol_bought'] == null ? null : MoneyFormatter.parsePaise(json['petrol_bought']),
+      dayMileageKmL: json['day_mileage_km_l']?.toString(),
+      costPerKmPaise: json['cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['cost_per_km']),
+      confidence: json['confidence']?.toString(),
+      calibrationStatus: json['calibration_status']?.toString(),
+      fullFillsCount: json['full_fills_count'] as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (litres != null) 'litres': litres,
+      if (fuelUsedCostPaise != null) 'fuel_used_cost': MoneyFormatter.paiseToApiString(fuelUsedCostPaise!),
+      if (petrolBoughtPaise != null) 'petrol_bought': MoneyFormatter.paiseToApiString(petrolBoughtPaise!),
+      if (dayMileageKmL != null) 'day_mileage_km_l': dayMileageKmL,
+      if (costPerKmPaise != null) 'cost_per_km': MoneyFormatter.paiseToApiString(costPerKmPaise!),
+      if (confidence != null) 'confidence': confidence,
+      if (calibrationStatus != null) 'calibration_status': calibrationStatus,
+      if (fullFillsCount != null) 'full_fills_count': fullFillsCount,
+    };
+  }
+}
+
+class DayMetricsListOut {
+  final String fromDate;
+  final String toDate;
+  final List<DayMetricsOut> items;
+
+  const DayMetricsListOut({
+    required this.fromDate,
+    required this.toDate,
+    required this.items,
+  });
+
+  factory DayMetricsListOut.fromJson(Map<String, dynamic> json) {
+    return DayMetricsListOut(
+      fromDate: (json['from_date'] ?? '').toString(),
+      toDate: (json['to_date'] ?? '').toString(),
+      items: json['items'] == null ? const [] : (json['items'] as List<dynamic>).map((e) => DayMetricsOut.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'from_date': fromDate,
+      'to_date': toDate,
+      'items': items.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class DayMetricsOut {
+  final String date;
+  final int? earningsPaise;
+  final String? earningsSource;
+  final int? spendPaise;
+  final int? netProfitPaise;
+  final String? keepPercent;
+  final int? ordersCount;
+  final String? hoursWorked;
+  final int? perOrderPaise;
+  final int? perHourPaise;
+  final String? orderKm;
+  final String? dayKm;
+  final String? deadKm;
+  final String? productiveKmPercent;
+  final int? earningsPerKmPaise;
+  final int? payPerOrderKmPaise;
+  final int? incomeAfterFuelPaise;
+  final int? incomeAfterFuelPerKmPaise;
+  final String? dutyState;
+  final String? odometerStartKm;
+  final String? odometerEndKm;
+  final String? dutyStartedAt;
+  final String? dutyEndedAt;
+  final DayTallySummary tally;
+  final DayFuelMetrics fuel;
+  final List<String>? warnings;
+  final List<OrderOut>? orders;
+  final List<IncomeOut>? dayEntries;
+
+  const DayMetricsOut({
+    required this.date,
+    this.earningsPaise,
+    this.earningsSource,
+    this.spendPaise,
+    this.netProfitPaise,
+    this.keepPercent,
+    this.ordersCount,
+    this.hoursWorked,
+    this.perOrderPaise,
+    this.perHourPaise,
+    this.orderKm,
+    this.dayKm,
+    this.deadKm,
+    this.productiveKmPercent,
+    this.earningsPerKmPaise,
+    this.payPerOrderKmPaise,
+    this.incomeAfterFuelPaise,
+    this.incomeAfterFuelPerKmPaise,
+    this.dutyState,
+    this.odometerStartKm,
+    this.odometerEndKm,
+    this.dutyStartedAt,
+    this.dutyEndedAt,
+    required this.tally,
+    required this.fuel,
+    this.warnings,
+    this.orders,
+    this.dayEntries,
+  });
+
+  factory DayMetricsOut.fromJson(Map<String, dynamic> json) {
+    return DayMetricsOut(
+      date: (json['date'] ?? '').toString(),
+      earningsPaise: json['earnings'] == null ? null : MoneyFormatter.parsePaise(json['earnings']),
+      earningsSource: json['earnings_source']?.toString(),
+      spendPaise: json['spend'] == null ? null : MoneyFormatter.parsePaise(json['spend']),
+      netProfitPaise: json['net_profit'] == null ? null : MoneyFormatter.parsePaise(json['net_profit']),
+      keepPercent: json['keep_percent']?.toString(),
+      ordersCount: json['orders_count'] as int?,
+      hoursWorked: json['hours_worked']?.toString(),
+      perOrderPaise: json['per_order'] == null ? null : MoneyFormatter.parsePaise(json['per_order']),
+      perHourPaise: json['per_hour'] == null ? null : MoneyFormatter.parsePaise(json['per_hour']),
+      orderKm: json['order_km']?.toString(),
+      dayKm: json['day_km']?.toString(),
+      deadKm: json['dead_km']?.toString(),
+      productiveKmPercent: json['productive_km_percent']?.toString(),
+      earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      payPerOrderKmPaise: json['pay_per_order_km'] == null ? null : MoneyFormatter.parsePaise(json['pay_per_order_km']),
+      incomeAfterFuelPaise: json['income_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['income_after_fuel']),
+      incomeAfterFuelPerKmPaise: json['income_after_fuel_per_km'] == null ? null : MoneyFormatter.parsePaise(json['income_after_fuel_per_km']),
+      dutyState: json['duty_state']?.toString(),
+      odometerStartKm: json['odometer_start_km']?.toString(),
+      odometerEndKm: json['odometer_end_km']?.toString(),
+      dutyStartedAt: json['duty_started_at']?.toString(),
+      dutyEndedAt: json['duty_ended_at']?.toString(),
+      tally: DayTallySummary.fromJson(json['tally'] as Map<String, dynamic>),
+      fuel: DayFuelMetrics.fromJson(json['fuel'] as Map<String, dynamic>),
+      warnings: json['warnings'] == null ? null : (json['warnings'] as List<dynamic>).map((e) => e.toString()).toList(),
+      orders: json['orders'] == null ? null : (json['orders'] as List<dynamic>).map((e) => OrderOut.fromJson(e as Map<String, dynamic>)).toList(),
+      dayEntries: json['day_entries'] == null ? null : (json['day_entries'] as List<dynamic>).map((e) => IncomeOut.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'date': date,
+      if (earningsPaise != null) 'earnings': MoneyFormatter.paiseToApiString(earningsPaise!),
+      if (earningsSource != null) 'earnings_source': earningsSource,
+      if (spendPaise != null) 'spend': MoneyFormatter.paiseToApiString(spendPaise!),
+      if (netProfitPaise != null) 'net_profit': MoneyFormatter.paiseToApiString(netProfitPaise!),
+      if (keepPercent != null) 'keep_percent': keepPercent,
+      if (ordersCount != null) 'orders_count': ordersCount,
+      if (hoursWorked != null) 'hours_worked': hoursWorked,
+      if (perOrderPaise != null) 'per_order': MoneyFormatter.paiseToApiString(perOrderPaise!),
+      if (perHourPaise != null) 'per_hour': MoneyFormatter.paiseToApiString(perHourPaise!),
+      if (orderKm != null) 'order_km': orderKm,
+      if (dayKm != null) 'day_km': dayKm,
+      if (deadKm != null) 'dead_km': deadKm,
+      if (productiveKmPercent != null) 'productive_km_percent': productiveKmPercent,
+      if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (payPerOrderKmPaise != null) 'pay_per_order_km': MoneyFormatter.paiseToApiString(payPerOrderKmPaise!),
+      if (incomeAfterFuelPaise != null) 'income_after_fuel': MoneyFormatter.paiseToApiString(incomeAfterFuelPaise!),
+      if (incomeAfterFuelPerKmPaise != null) 'income_after_fuel_per_km': MoneyFormatter.paiseToApiString(incomeAfterFuelPerKmPaise!),
+      if (dutyState != null) 'duty_state': dutyState,
+      if (odometerStartKm != null) 'odometer_start_km': odometerStartKm,
+      if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
+      if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
+      if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
+      'tally': tally.toJson(),
+      'fuel': fuel.toJson(),
+      if (warnings != null) 'warnings': warnings,
+      if (orders != null) 'orders': orders!.map((e) => e.toJson()).toList(),
+      if (dayEntries != null) 'day_entries': dayEntries!.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class DayTallySummary {
+  final String? status;
+  final String? badgeLabel;
+  final int? earningsDiffPaise;
+  final int? tipsDiffPaise;
+  final int? countDiff;
+  final String? kmStatus;
+  final bool? canResolveMissing;
+  final int? missingPayoutPaise;
+  final int? missingOrdersCount;
+  final int? ordersPayoutSumPaise;
+  final int? ordersTipSumPaise;
+  final int? ordersCountSum;
+  final int? dayEntryOrderEarningsPaise;
+  final int? dayEntryIncentivePaise;
+  final int? dayEntryTipsPaise;
+  final int? dayEntryOrdersCount;
+
+  const DayTallySummary({
+    this.status,
+    this.badgeLabel,
+    this.earningsDiffPaise,
+    this.tipsDiffPaise,
+    this.countDiff,
+    this.kmStatus,
+    this.canResolveMissing,
+    this.missingPayoutPaise,
+    this.missingOrdersCount,
+    this.ordersPayoutSumPaise,
+    this.ordersTipSumPaise,
+    this.ordersCountSum,
+    this.dayEntryOrderEarningsPaise,
+    this.dayEntryIncentivePaise,
+    this.dayEntryTipsPaise,
+    this.dayEntryOrdersCount,
+  });
+
+  factory DayTallySummary.fromJson(Map<String, dynamic> json) {
+    return DayTallySummary(
+      status: json['status']?.toString(),
+      badgeLabel: json['badge_label']?.toString(),
+      earningsDiffPaise: json['earnings_diff'] == null ? null : MoneyFormatter.parsePaise(json['earnings_diff']),
+      tipsDiffPaise: json['tips_diff'] == null ? null : MoneyFormatter.parsePaise(json['tips_diff']),
+      countDiff: json['count_diff'] as int?,
+      kmStatus: json['km_status']?.toString(),
+      canResolveMissing: json['can_resolve_missing'] as bool?,
+      missingPayoutPaise: json['missing_payout'] == null ? null : MoneyFormatter.parsePaise(json['missing_payout']),
+      missingOrdersCount: json['missing_orders_count'] as int?,
+      ordersPayoutSumPaise: json['orders_payout_sum'] == null ? null : MoneyFormatter.parsePaise(json['orders_payout_sum']),
+      ordersTipSumPaise: json['orders_tip_sum'] == null ? null : MoneyFormatter.parsePaise(json['orders_tip_sum']),
+      ordersCountSum: json['orders_count_sum'] as int?,
+      dayEntryOrderEarningsPaise: json['day_entry_order_earnings'] == null ? null : MoneyFormatter.parsePaise(json['day_entry_order_earnings']),
+      dayEntryIncentivePaise: json['day_entry_incentive'] == null ? null : MoneyFormatter.parsePaise(json['day_entry_incentive']),
+      dayEntryTipsPaise: json['day_entry_tips'] == null ? null : MoneyFormatter.parsePaise(json['day_entry_tips']),
+      dayEntryOrdersCount: json['day_entry_orders_count'] as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (status != null) 'status': status,
+      if (badgeLabel != null) 'badge_label': badgeLabel,
+      if (earningsDiffPaise != null) 'earnings_diff': MoneyFormatter.paiseToApiString(earningsDiffPaise!),
+      if (tipsDiffPaise != null) 'tips_diff': MoneyFormatter.paiseToApiString(tipsDiffPaise!),
+      if (countDiff != null) 'count_diff': countDiff,
+      if (kmStatus != null) 'km_status': kmStatus,
+      if (canResolveMissing != null) 'can_resolve_missing': canResolveMissing,
+      if (missingPayoutPaise != null) 'missing_payout': MoneyFormatter.paiseToApiString(missingPayoutPaise!),
+      if (missingOrdersCount != null) 'missing_orders_count': missingOrdersCount,
+      if (ordersPayoutSumPaise != null) 'orders_payout_sum': MoneyFormatter.paiseToApiString(ordersPayoutSumPaise!),
+      if (ordersTipSumPaise != null) 'orders_tip_sum': MoneyFormatter.paiseToApiString(ordersTipSumPaise!),
+      if (ordersCountSum != null) 'orders_count_sum': ordersCountSum,
+      if (dayEntryOrderEarningsPaise != null) 'day_entry_order_earnings': MoneyFormatter.paiseToApiString(dayEntryOrderEarningsPaise!),
+      if (dayEntryIncentivePaise != null) 'day_entry_incentive': MoneyFormatter.paiseToApiString(dayEntryIncentivePaise!),
+      if (dayEntryTipsPaise != null) 'day_entry_tips': MoneyFormatter.paiseToApiString(dayEntryTipsPaise!),
+      if (dayEntryOrdersCount != null) 'day_entry_orders_count': dayEntryOrdersCount,
+    };
+  }
+}
+
 class DeleteMeRequest {
   final String password;
 
@@ -768,6 +1098,102 @@ class DeleteMeRequest {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'password': password,
+    };
+  }
+}
+
+class DutyEndRequest {
+  final String? entryDate;
+  final int? orderEarningsPaise;
+  final int? incentivePaise;
+  final int? tipsPaise;
+  final int? ordersCount;
+  final String? hoursWorked;
+  final String? odometerStartKm;
+  final String? odometerEndKm;
+  final String? dutyStartedAt;
+  final String? dutyEndedAt;
+  final String? note;
+  final String? clientId;
+
+  const DutyEndRequest({
+    this.entryDate,
+    this.orderEarningsPaise,
+    this.incentivePaise,
+    this.tipsPaise,
+    this.ordersCount,
+    this.hoursWorked,
+    this.odometerStartKm,
+    this.odometerEndKm,
+    this.dutyStartedAt,
+    this.dutyEndedAt,
+    this.note,
+    this.clientId,
+  });
+
+  factory DutyEndRequest.fromJson(Map<String, dynamic> json) {
+    return DutyEndRequest(
+      entryDate: json['entry_date']?.toString(),
+      orderEarningsPaise: json['order_earnings'] == null ? null : MoneyFormatter.parsePaise(json['order_earnings']),
+      incentivePaise: json['incentive'] == null ? null : MoneyFormatter.parsePaise(json['incentive']),
+      tipsPaise: json['tips'] == null ? null : MoneyFormatter.parsePaise(json['tips']),
+      ordersCount: json['orders_count'] as int?,
+      hoursWorked: json['hours_worked']?.toString(),
+      odometerStartKm: json['odometer_start_km']?.toString(),
+      odometerEndKm: json['odometer_end_km']?.toString(),
+      dutyStartedAt: json['duty_started_at']?.toString(),
+      dutyEndedAt: json['duty_ended_at']?.toString(),
+      note: json['note']?.toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (entryDate != null) 'entry_date': entryDate,
+      if (orderEarningsPaise != null) 'order_earnings': MoneyFormatter.paiseToApiString(orderEarningsPaise!),
+      if (incentivePaise != null) 'incentive': MoneyFormatter.paiseToApiString(incentivePaise!),
+      if (tipsPaise != null) 'tips': MoneyFormatter.paiseToApiString(tipsPaise!),
+      if (ordersCount != null) 'orders_count': ordersCount,
+      if (hoursWorked != null) 'hours_worked': hoursWorked,
+      if (odometerStartKm != null) 'odometer_start_km': odometerStartKm,
+      if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
+      if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
+      if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
+      if (note != null) 'note': note,
+      if (clientId != null) 'client_id': clientId,
+    };
+  }
+}
+
+class DutyStartRequest {
+  final String? entryDate;
+  final String odometerStartKm;
+  final String? startedAt;
+  final String? clientId;
+
+  const DutyStartRequest({
+    this.entryDate,
+    required this.odometerStartKm,
+    this.startedAt,
+    this.clientId,
+  });
+
+  factory DutyStartRequest.fromJson(Map<String, dynamic> json) {
+    return DutyStartRequest(
+      entryDate: json['entry_date']?.toString(),
+      odometerStartKm: (json['odometer_start_km'] ?? '').toString(),
+      startedAt: json['started_at']?.toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (entryDate != null) 'entry_date': entryDate,
+      'odometer_start_km': odometerStartKm,
+      if (startedAt != null) 'started_at': startedAt,
+      if (clientId != null) 'client_id': clientId,
     };
   }
 }
@@ -877,6 +1303,7 @@ class FuelLogCreate {
   final int amountPaise;
   final bool? isFullTank;
   final bool? odometerReset;
+  final String? spendEntryId;
   final String? note;
   final String? pump;
   final String? clientId;
@@ -890,6 +1317,7 @@ class FuelLogCreate {
     required this.amountPaise,
     this.isFullTank,
     this.odometerReset,
+    this.spendEntryId,
     this.note,
     this.pump,
     this.clientId,
@@ -905,6 +1333,7 @@ class FuelLogCreate {
       amountPaise: MoneyFormatter.parsePaise(json['amount']),
       isFullTank: json['is_full_tank'] as bool?,
       odometerReset: json['odometer_reset'] as bool?,
+      spendEntryId: json['spend_entry_id']?.toString(),
       note: json['note']?.toString(),
       pump: json['pump']?.toString(),
       clientId: json['client_id']?.toString(),
@@ -921,6 +1350,7 @@ class FuelLogCreate {
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       if (isFullTank != null) 'is_full_tank': isFullTank,
       if (odometerReset != null) 'odometer_reset': odometerReset,
+      if (spendEntryId != null) 'spend_entry_id': spendEntryId,
       if (note != null) 'note': note,
       if (pump != null) 'pump': pump,
       if (clientId != null) 'client_id': clientId,
@@ -1220,13 +1650,26 @@ class FuelSummaryOut {
   final String kmRidden;
   final String litres;
   final int fuelCostPaise;
+  final int? petrolBoughtPaise;
+  final int? fuelLogCostPaise;
+  final String? fuelUsedLitres;
+  final int? fuelUsedCostPaise;
+  final String? fuelConfidence;
   final int fillsCount;
   final String? averageMileage;
   final int? averagePricePerLitrePaise;
   final int? fuelCostPerKmPaise;
   final String? fuelPercentOfIncome;
   final int? earningsPerKmPaise;
+  final int? incomeAfterFuelPaise;
   final int? netAfterFuelPaise;
+  final int? kmCoverageDays;
+  final int? totalLoggedDays;
+  final int? unlinkedPetrolCount;
+  final int? unlinkedPetrolAmountPaise;
+  final int? fullFillsCount;
+  final String? calibrationStatus;
+  final bool? needsCalibrationNudge;
   final String? lifetimeAvgMileage;
   final String? last5AvgMileage;
   final String? bestMileage;
@@ -1249,13 +1692,26 @@ class FuelSummaryOut {
     required this.kmRidden,
     required this.litres,
     required this.fuelCostPaise,
+    this.petrolBoughtPaise,
+    this.fuelLogCostPaise,
+    this.fuelUsedLitres,
+    this.fuelUsedCostPaise,
+    this.fuelConfidence,
     required this.fillsCount,
     this.averageMileage,
     this.averagePricePerLitrePaise,
     this.fuelCostPerKmPaise,
     this.fuelPercentOfIncome,
     this.earningsPerKmPaise,
+    this.incomeAfterFuelPaise,
     this.netAfterFuelPaise,
+    this.kmCoverageDays,
+    this.totalLoggedDays,
+    this.unlinkedPetrolCount,
+    this.unlinkedPetrolAmountPaise,
+    this.fullFillsCount,
+    this.calibrationStatus,
+    this.needsCalibrationNudge,
     this.lifetimeAvgMileage,
     this.last5AvgMileage,
     this.bestMileage,
@@ -1280,13 +1736,26 @@ class FuelSummaryOut {
       kmRidden: (json['km_ridden'] ?? '').toString(),
       litres: (json['litres'] ?? '').toString(),
       fuelCostPaise: MoneyFormatter.parsePaise(json['fuel_cost']),
+      petrolBoughtPaise: json['petrol_bought'] == null ? null : MoneyFormatter.parsePaise(json['petrol_bought']),
+      fuelLogCostPaise: json['fuel_log_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_log_cost']),
+      fuelUsedLitres: json['fuel_used_litres']?.toString(),
+      fuelUsedCostPaise: json['fuel_used_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_used_cost']),
+      fuelConfidence: json['fuel_confidence']?.toString(),
       fillsCount: (json['fills_count'] as num).toInt(),
       averageMileage: json['average_mileage']?.toString(),
       averagePricePerLitrePaise: json['average_price_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['average_price_per_litre']),
       fuelCostPerKmPaise: json['fuel_cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost_per_km']),
       fuelPercentOfIncome: json['fuel_percent_of_income']?.toString(),
       earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      incomeAfterFuelPaise: json['income_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['income_after_fuel']),
       netAfterFuelPaise: json['net_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['net_after_fuel']),
+      kmCoverageDays: json['km_coverage_days'] as int?,
+      totalLoggedDays: json['total_logged_days'] as int?,
+      unlinkedPetrolCount: json['unlinked_petrol_count'] as int?,
+      unlinkedPetrolAmountPaise: json['unlinked_petrol_amount'] == null ? null : MoneyFormatter.parsePaise(json['unlinked_petrol_amount']),
+      fullFillsCount: json['full_fills_count'] as int?,
+      calibrationStatus: json['calibration_status']?.toString(),
+      needsCalibrationNudge: json['needs_calibration_nudge'] as bool?,
       lifetimeAvgMileage: json['lifetime_avg_mileage']?.toString(),
       last5AvgMileage: json['last_5_avg_mileage']?.toString(),
       bestMileage: json['best_mileage']?.toString(),
@@ -1312,13 +1781,26 @@ class FuelSummaryOut {
       'km_ridden': kmRidden,
       'litres': litres,
       'fuel_cost': MoneyFormatter.paiseToApiString(fuelCostPaise),
+      if (petrolBoughtPaise != null) 'petrol_bought': MoneyFormatter.paiseToApiString(petrolBoughtPaise!),
+      if (fuelLogCostPaise != null) 'fuel_log_cost': MoneyFormatter.paiseToApiString(fuelLogCostPaise!),
+      if (fuelUsedLitres != null) 'fuel_used_litres': fuelUsedLitres,
+      if (fuelUsedCostPaise != null) 'fuel_used_cost': MoneyFormatter.paiseToApiString(fuelUsedCostPaise!),
+      if (fuelConfidence != null) 'fuel_confidence': fuelConfidence,
       'fills_count': fillsCount,
       if (averageMileage != null) 'average_mileage': averageMileage,
       if (averagePricePerLitrePaise != null) 'average_price_per_litre': MoneyFormatter.paiseToApiString(averagePricePerLitrePaise!),
       if (fuelCostPerKmPaise != null) 'fuel_cost_per_km': MoneyFormatter.paiseToApiString(fuelCostPerKmPaise!),
       if (fuelPercentOfIncome != null) 'fuel_percent_of_income': fuelPercentOfIncome,
       if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (incomeAfterFuelPaise != null) 'income_after_fuel': MoneyFormatter.paiseToApiString(incomeAfterFuelPaise!),
       if (netAfterFuelPaise != null) 'net_after_fuel': MoneyFormatter.paiseToApiString(netAfterFuelPaise!),
+      if (kmCoverageDays != null) 'km_coverage_days': kmCoverageDays,
+      if (totalLoggedDays != null) 'total_logged_days': totalLoggedDays,
+      if (unlinkedPetrolCount != null) 'unlinked_petrol_count': unlinkedPetrolCount,
+      if (unlinkedPetrolAmountPaise != null) 'unlinked_petrol_amount': MoneyFormatter.paiseToApiString(unlinkedPetrolAmountPaise!),
+      if (fullFillsCount != null) 'full_fills_count': fullFillsCount,
+      if (calibrationStatus != null) 'calibration_status': calibrationStatus,
+      if (needsCalibrationNudge != null) 'needs_calibration_nudge': needsCalibrationNudge,
       if (lifetimeAvgMileage != null) 'lifetime_avg_mileage': lifetimeAvgMileage,
       if (last5AvgMileage != null) 'last_5_avg_mileage': last5AvgMileage,
       if (bestMileage != null) 'best_mileage': bestMileage,
@@ -1336,6 +1818,218 @@ class FuelSummaryOut {
   }
 }
 
+class HomeMoneyOut {
+  final String period;
+  final String metric;
+  final String fromDate;
+  final String toDate;
+  final String prevFromDate;
+  final String prevToDate;
+  final int headlineAmountPaise;
+  final int earnedPaise;
+  final int spentPaise;
+  final int netProfitPaise;
+  final String keepPercent;
+  final int previousHeadlineAmountPaise;
+  final String? changePercent;
+  final int dailyGoalPaise;
+  final int goalTargetForPeriodPaise;
+  final String goalProgressPercent;
+  final bool goalReached;
+  final int daysElapsed;
+  final int totalDaysInPeriod;
+  final int ordersCount;
+  final String hoursWorked;
+  final int? perOrderPaise;
+  final String? dayKm;
+  final int? earningsPerKmPaise;
+  final int? kmCoverageDays;
+  final int? totalLoggedDays;
+  final String? todayDutyState;
+  final String? todayTallyStatus;
+  final String? todayTallyLabel;
+  final int? todayOrdersCount;
+  final String? todayHoursWorked;
+  final String? todayDayKm;
+  final String? todayOrderKm;
+  final int? todayPerOrderPaise;
+  final String? mondayRecap;
+  final int? dueSoonTargetsCount;
+  final DashboardFuelSummary? fuel;
+  final List<SmartInsightOut>? insights;
+  final List<DashboardTargetSummary>? topTargets;
+  final List<SpendOut>? recentSpends;
+
+  const HomeMoneyOut({
+    required this.period,
+    required this.metric,
+    required this.fromDate,
+    required this.toDate,
+    required this.prevFromDate,
+    required this.prevToDate,
+    required this.headlineAmountPaise,
+    required this.earnedPaise,
+    required this.spentPaise,
+    required this.netProfitPaise,
+    required this.keepPercent,
+    required this.previousHeadlineAmountPaise,
+    this.changePercent,
+    required this.dailyGoalPaise,
+    required this.goalTargetForPeriodPaise,
+    required this.goalProgressPercent,
+    required this.goalReached,
+    required this.daysElapsed,
+    required this.totalDaysInPeriod,
+    required this.ordersCount,
+    required this.hoursWorked,
+    this.perOrderPaise,
+    this.dayKm,
+    this.earningsPerKmPaise,
+    this.kmCoverageDays,
+    this.totalLoggedDays,
+    this.todayDutyState,
+    this.todayTallyStatus,
+    this.todayTallyLabel,
+    this.todayOrdersCount,
+    this.todayHoursWorked,
+    this.todayDayKm,
+    this.todayOrderKm,
+    this.todayPerOrderPaise,
+    this.mondayRecap,
+    this.dueSoonTargetsCount,
+    this.fuel,
+    this.insights,
+    this.topTargets,
+    this.recentSpends,
+  });
+
+  factory HomeMoneyOut.fromJson(Map<String, dynamic> json) {
+    return HomeMoneyOut(
+      period: (json['period'] ?? '').toString(),
+      metric: (json['metric'] ?? '').toString(),
+      fromDate: (json['from_date'] ?? '').toString(),
+      toDate: (json['to_date'] ?? '').toString(),
+      prevFromDate: (json['prev_from_date'] ?? '').toString(),
+      prevToDate: (json['prev_to_date'] ?? '').toString(),
+      headlineAmountPaise: MoneyFormatter.parsePaise(json['headline_amount']),
+      earnedPaise: MoneyFormatter.parsePaise(json['earned']),
+      spentPaise: MoneyFormatter.parsePaise(json['spent']),
+      netProfitPaise: MoneyFormatter.parsePaise(json['net_profit']),
+      keepPercent: (json['keep_percent'] ?? '').toString(),
+      previousHeadlineAmountPaise: MoneyFormatter.parsePaise(json['previous_headline_amount']),
+      changePercent: json['change_percent']?.toString(),
+      dailyGoalPaise: MoneyFormatter.parsePaise(json['daily_goal']),
+      goalTargetForPeriodPaise: MoneyFormatter.parsePaise(json['goal_target_for_period']),
+      goalProgressPercent: (json['goal_progress_percent'] ?? '').toString(),
+      goalReached: json['goal_reached'] as bool,
+      daysElapsed: (json['days_elapsed'] as num).toInt(),
+      totalDaysInPeriod: (json['total_days_in_period'] as num).toInt(),
+      ordersCount: (json['orders_count'] as num).toInt(),
+      hoursWorked: (json['hours_worked'] ?? '').toString(),
+      perOrderPaise: json['per_order'] == null ? null : MoneyFormatter.parsePaise(json['per_order']),
+      dayKm: json['day_km']?.toString(),
+      earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      kmCoverageDays: json['km_coverage_days'] as int?,
+      totalLoggedDays: json['total_logged_days'] as int?,
+      todayDutyState: json['today_duty_state']?.toString(),
+      todayTallyStatus: json['today_tally_status']?.toString(),
+      todayTallyLabel: json['today_tally_label']?.toString(),
+      todayOrdersCount: json['today_orders_count'] as int?,
+      todayHoursWorked: json['today_hours_worked']?.toString(),
+      todayDayKm: json['today_day_km']?.toString(),
+      todayOrderKm: json['today_order_km']?.toString(),
+      todayPerOrderPaise: json['today_per_order'] == null ? null : MoneyFormatter.parsePaise(json['today_per_order']),
+      mondayRecap: json['monday_recap']?.toString(),
+      dueSoonTargetsCount: json['due_soon_targets_count'] as int?,
+      fuel: json['fuel'] == null ? null : DashboardFuelSummary.fromJson(json['fuel'] as Map<String, dynamic>),
+      insights: json['insights'] == null ? null : (json['insights'] as List<dynamic>).map((e) => SmartInsightOut.fromJson(e as Map<String, dynamic>)).toList(),
+      topTargets: json['top_targets'] == null ? null : (json['top_targets'] as List<dynamic>).map((e) => DashboardTargetSummary.fromJson(e as Map<String, dynamic>)).toList(),
+      recentSpends: json['recent_spends'] == null ? null : (json['recent_spends'] as List<dynamic>).map((e) => SpendOut.fromJson(e as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'period': period,
+      'metric': metric,
+      'from_date': fromDate,
+      'to_date': toDate,
+      'prev_from_date': prevFromDate,
+      'prev_to_date': prevToDate,
+      'headline_amount': MoneyFormatter.paiseToApiString(headlineAmountPaise),
+      'earned': MoneyFormatter.paiseToApiString(earnedPaise),
+      'spent': MoneyFormatter.paiseToApiString(spentPaise),
+      'net_profit': MoneyFormatter.paiseToApiString(netProfitPaise),
+      'keep_percent': keepPercent,
+      'previous_headline_amount': MoneyFormatter.paiseToApiString(previousHeadlineAmountPaise),
+      if (changePercent != null) 'change_percent': changePercent,
+      'daily_goal': MoneyFormatter.paiseToApiString(dailyGoalPaise),
+      'goal_target_for_period': MoneyFormatter.paiseToApiString(goalTargetForPeriodPaise),
+      'goal_progress_percent': goalProgressPercent,
+      'goal_reached': goalReached,
+      'days_elapsed': daysElapsed,
+      'total_days_in_period': totalDaysInPeriod,
+      'orders_count': ordersCount,
+      'hours_worked': hoursWorked,
+      if (perOrderPaise != null) 'per_order': MoneyFormatter.paiseToApiString(perOrderPaise!),
+      if (dayKm != null) 'day_km': dayKm,
+      if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (kmCoverageDays != null) 'km_coverage_days': kmCoverageDays,
+      if (totalLoggedDays != null) 'total_logged_days': totalLoggedDays,
+      if (todayDutyState != null) 'today_duty_state': todayDutyState,
+      if (todayTallyStatus != null) 'today_tally_status': todayTallyStatus,
+      if (todayTallyLabel != null) 'today_tally_label': todayTallyLabel,
+      if (todayOrdersCount != null) 'today_orders_count': todayOrdersCount,
+      if (todayHoursWorked != null) 'today_hours_worked': todayHoursWorked,
+      if (todayDayKm != null) 'today_day_km': todayDayKm,
+      if (todayOrderKm != null) 'today_order_km': todayOrderKm,
+      if (todayPerOrderPaise != null) 'today_per_order': MoneyFormatter.paiseToApiString(todayPerOrderPaise!),
+      if (mondayRecap != null) 'monday_recap': mondayRecap,
+      if (dueSoonTargetsCount != null) 'due_soon_targets_count': dueSoonTargetsCount,
+      if (fuel != null) 'fuel': fuel!.toJson(),
+      if (insights != null) 'insights': insights!.map((e) => e.toJson()).toList(),
+      if (topTargets != null) 'top_targets': topTargets!.map((e) => e.toJson()).toList(),
+      if (recentSpends != null) 'recent_spends': recentSpends!.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class HourlyEarningSlotOut {
+  final int hour;
+  final String label;
+  final int earningsPaise;
+  final int ordersCount;
+  final int? hoursLogged;
+
+  const HourlyEarningSlotOut({
+    required this.hour,
+    required this.label,
+    required this.earningsPaise,
+    required this.ordersCount,
+    this.hoursLogged,
+  });
+
+  factory HourlyEarningSlotOut.fromJson(Map<String, dynamic> json) {
+    return HourlyEarningSlotOut(
+      hour: (json['hour'] as num).toInt(),
+      label: (json['label'] ?? '').toString(),
+      earningsPaise: MoneyFormatter.parsePaise(json['earnings']),
+      ordersCount: (json['orders_count'] as num).toInt(),
+      hoursLogged: json['hours_logged'] as int?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'hour': hour,
+      'label': label,
+      'earnings': MoneyFormatter.paiseToApiString(earningsPaise),
+      'orders_count': ordersCount,
+      if (hoursLogged != null) 'hours_logged': hoursLogged,
+    };
+  }
+}
+
 class IncomeAnalysisOut {
   final String period;
   final String fromDate;
@@ -1348,6 +2042,16 @@ class IncomeAnalysisOut {
   final int? perHourPaise;
   final int previousIncomeTotalPaise;
   final String? changePercent;
+  final String? orderKm;
+  final String? dayKm;
+  final String? deadKm;
+  final String? productiveKmPercent;
+  final int? payPerOrderKmPaise;
+  final int? earningsPerKmPaise;
+  final int? kmCoverageDays;
+  final int? totalLoggedDays;
+  final HourlyEarningSlotOut? bestTimeSlot;
+  final List<HourlyEarningSlotOut>? hourlySlots;
 
   const IncomeAnalysisOut({
     required this.period,
@@ -1361,6 +2065,16 @@ class IncomeAnalysisOut {
     this.perHourPaise,
     required this.previousIncomeTotalPaise,
     this.changePercent,
+    this.orderKm,
+    this.dayKm,
+    this.deadKm,
+    this.productiveKmPercent,
+    this.payPerOrderKmPaise,
+    this.earningsPerKmPaise,
+    this.kmCoverageDays,
+    this.totalLoggedDays,
+    this.bestTimeSlot,
+    this.hourlySlots,
   });
 
   factory IncomeAnalysisOut.fromJson(Map<String, dynamic> json) {
@@ -1376,6 +2090,16 @@ class IncomeAnalysisOut {
       perHourPaise: json['per_hour'] == null ? null : MoneyFormatter.parsePaise(json['per_hour']),
       previousIncomeTotalPaise: MoneyFormatter.parsePaise(json['previous_income_total']),
       changePercent: json['change_percent']?.toString(),
+      orderKm: json['order_km']?.toString(),
+      dayKm: json['day_km']?.toString(),
+      deadKm: json['dead_km']?.toString(),
+      productiveKmPercent: json['productive_km_percent']?.toString(),
+      payPerOrderKmPaise: json['pay_per_order_km'] == null ? null : MoneyFormatter.parsePaise(json['pay_per_order_km']),
+      earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      kmCoverageDays: json['km_coverage_days'] as int?,
+      totalLoggedDays: json['total_logged_days'] as int?,
+      bestTimeSlot: json['best_time_slot'] == null ? null : HourlyEarningSlotOut.fromJson(json['best_time_slot'] as Map<String, dynamic>),
+      hourlySlots: json['hourly_slots'] == null ? null : (json['hourly_slots'] as List<dynamic>).map((e) => HourlyEarningSlotOut.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }
 
@@ -1392,6 +2116,16 @@ class IncomeAnalysisOut {
       if (perHourPaise != null) 'per_hour': MoneyFormatter.paiseToApiString(perHourPaise!),
       'previous_income_total': MoneyFormatter.paiseToApiString(previousIncomeTotalPaise),
       if (changePercent != null) 'change_percent': changePercent,
+      if (orderKm != null) 'order_km': orderKm,
+      if (dayKm != null) 'day_km': dayKm,
+      if (deadKm != null) 'dead_km': deadKm,
+      if (productiveKmPercent != null) 'productive_km_percent': productiveKmPercent,
+      if (payPerOrderKmPaise != null) 'pay_per_order_km': MoneyFormatter.paiseToApiString(payPerOrderKmPaise!),
+      if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (kmCoverageDays != null) 'km_coverage_days': kmCoverageDays,
+      if (totalLoggedDays != null) 'total_logged_days': totalLoggedDays,
+      if (bestTimeSlot != null) 'best_time_slot': bestTimeSlot!.toJson(),
+      if (hourlySlots != null) 'hourly_slots': hourlySlots!.map((e) => e.toJson()).toList(),
     };
   }
 }
@@ -1403,6 +2137,10 @@ class IncomeCreate {
   final int? tipsPaise;
   final int? ordersCount;
   final String? hoursWorked;
+  final String? odometerStartKm;
+  final String? odometerEndKm;
+  final String? dutyStartedAt;
+  final String? dutyEndedAt;
   final String? note;
   final String? clientId;
 
@@ -1413,6 +2151,10 @@ class IncomeCreate {
     this.tipsPaise,
     this.ordersCount,
     this.hoursWorked,
+    this.odometerStartKm,
+    this.odometerEndKm,
+    this.dutyStartedAt,
+    this.dutyEndedAt,
     this.note,
     this.clientId,
   });
@@ -1425,6 +2167,10 @@ class IncomeCreate {
       tipsPaise: json['tips'] == null ? null : MoneyFormatter.parsePaise(json['tips']),
       ordersCount: json['orders_count'] as int?,
       hoursWorked: json['hours_worked']?.toString(),
+      odometerStartKm: json['odometer_start_km']?.toString(),
+      odometerEndKm: json['odometer_end_km']?.toString(),
+      dutyStartedAt: json['duty_started_at']?.toString(),
+      dutyEndedAt: json['duty_ended_at']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
     );
@@ -1438,6 +2184,10 @@ class IncomeCreate {
       if (tipsPaise != null) 'tips': MoneyFormatter.paiseToApiString(tipsPaise!),
       if (ordersCount != null) 'orders_count': ordersCount,
       if (hoursWorked != null) 'hours_worked': hoursWorked,
+      if (odometerStartKm != null) 'odometer_start_km': odometerStartKm,
+      if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
+      if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
+      if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
     };
@@ -1485,6 +2235,10 @@ class IncomeOut {
   final int totalPaise;
   final int ordersCount;
   final String hoursWorked;
+  final String? odometerStartKm;
+  final String? odometerEndKm;
+  final String? dutyStartedAt;
+  final String? dutyEndedAt;
   final String? note;
   final String? clientId;
   final String createdAt;
@@ -1499,6 +2253,10 @@ class IncomeOut {
     required this.totalPaise,
     required this.ordersCount,
     required this.hoursWorked,
+    this.odometerStartKm,
+    this.odometerEndKm,
+    this.dutyStartedAt,
+    this.dutyEndedAt,
     this.note,
     this.clientId,
     required this.createdAt,
@@ -1515,6 +2273,10 @@ class IncomeOut {
       totalPaise: MoneyFormatter.parsePaise(json['total']),
       ordersCount: (json['orders_count'] as num).toInt(),
       hoursWorked: (json['hours_worked'] ?? '').toString(),
+      odometerStartKm: json['odometer_start_km']?.toString(),
+      odometerEndKm: json['odometer_end_km']?.toString(),
+      dutyStartedAt: json['duty_started_at']?.toString(),
+      dutyEndedAt: json['duty_ended_at']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
       createdAt: (json['created_at'] ?? '').toString(),
@@ -1532,6 +2294,10 @@ class IncomeOut {
       'total': MoneyFormatter.paiseToApiString(totalPaise),
       'orders_count': ordersCount,
       'hours_worked': hoursWorked,
+      if (odometerStartKm != null) 'odometer_start_km': odometerStartKm,
+      if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
+      if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
+      if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
       'created_at': createdAt,
@@ -1607,6 +2373,10 @@ class IncomeUpdate {
   final int? tipsPaise;
   final int? ordersCount;
   final String? hoursWorked;
+  final String? odometerStartKm;
+  final String? odometerEndKm;
+  final String? dutyStartedAt;
+  final String? dutyEndedAt;
   final String? note;
 
   const IncomeUpdate({
@@ -1616,6 +2386,10 @@ class IncomeUpdate {
     this.tipsPaise,
     this.ordersCount,
     this.hoursWorked,
+    this.odometerStartKm,
+    this.odometerEndKm,
+    this.dutyStartedAt,
+    this.dutyEndedAt,
     this.note,
   });
 
@@ -1627,6 +2401,10 @@ class IncomeUpdate {
       tipsPaise: json['tips'] == null ? null : MoneyFormatter.parsePaise(json['tips']),
       ordersCount: json['orders_count'] as int?,
       hoursWorked: json['hours_worked']?.toString(),
+      odometerStartKm: json['odometer_start_km']?.toString(),
+      odometerEndKm: json['odometer_end_km']?.toString(),
+      dutyStartedAt: json['duty_started_at']?.toString(),
+      dutyEndedAt: json['duty_ended_at']?.toString(),
       note: json['note']?.toString(),
     );
   }
@@ -1639,6 +2417,10 @@ class IncomeUpdate {
       if (tipsPaise != null) 'tips': MoneyFormatter.paiseToApiString(tipsPaise!),
       if (ordersCount != null) 'orders_count': ordersCount,
       if (hoursWorked != null) 'hours_worked': hoursWorked,
+      if (odometerStartKm != null) 'odometer_start_km': odometerStartKm,
+      if (odometerEndKm != null) 'odometer_end_km': odometerEndKm,
+      if (dutyStartedAt != null) 'duty_started_at': dutyStartedAt,
+      if (dutyEndedAt != null) 'duty_ended_at': dutyEndedAt,
       if (note != null) 'note': note,
     };
   }
@@ -1796,6 +2578,262 @@ class OdometerReadingOut {
       if (clientId != null) 'client_id': clientId,
       'created_at': createdAt,
       'updated_at': updatedAt,
+    };
+  }
+}
+
+class OrderCreate {
+  final String? orderDate;
+  final String? orderedAt;
+  final int payoutPaise;
+  final int? tipPaise;
+  final String? pickupKm;
+  final String? dropKm;
+  final int? orderCount;
+  final String? kind;
+  final String? restaurant;
+  final String? note;
+  final String? clientId;
+
+  const OrderCreate({
+    this.orderDate,
+    this.orderedAt,
+    required this.payoutPaise,
+    this.tipPaise,
+    this.pickupKm,
+    this.dropKm,
+    this.orderCount,
+    this.kind,
+    this.restaurant,
+    this.note,
+    this.clientId,
+  });
+
+  factory OrderCreate.fromJson(Map<String, dynamic> json) {
+    return OrderCreate(
+      orderDate: json['order_date']?.toString(),
+      orderedAt: json['ordered_at']?.toString(),
+      payoutPaise: MoneyFormatter.parsePaise(json['payout']),
+      tipPaise: json['tip'] == null ? null : MoneyFormatter.parsePaise(json['tip']),
+      pickupKm: json['pickup_km']?.toString(),
+      dropKm: json['drop_km']?.toString(),
+      orderCount: json['order_count'] as int?,
+      kind: json['kind']?.toString(),
+      restaurant: json['restaurant']?.toString(),
+      note: json['note']?.toString(),
+      clientId: json['client_id']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (orderDate != null) 'order_date': orderDate,
+      if (orderedAt != null) 'ordered_at': orderedAt,
+      'payout': MoneyFormatter.paiseToApiString(payoutPaise),
+      if (tipPaise != null) 'tip': MoneyFormatter.paiseToApiString(tipPaise!),
+      if (pickupKm != null) 'pickup_km': pickupKm,
+      if (dropKm != null) 'drop_km': dropKm,
+      if (orderCount != null) 'order_count': orderCount,
+      if (kind != null) 'kind': kind,
+      if (restaurant != null) 'restaurant': restaurant,
+      if (note != null) 'note': note,
+      if (clientId != null) 'client_id': clientId,
+    };
+  }
+}
+
+class OrderListOut {
+  final List<OrderOut> items;
+  final int total;
+  final int limit;
+  final int offset;
+  final int? runningPayoutPaise;
+  final int? runningTipPaise;
+  final int? runningTotalPaise;
+  final int? runningOrdersCount;
+  final String? runningOrderKm;
+
+  const OrderListOut({
+    required this.items,
+    required this.total,
+    required this.limit,
+    required this.offset,
+    this.runningPayoutPaise,
+    this.runningTipPaise,
+    this.runningTotalPaise,
+    this.runningOrdersCount,
+    this.runningOrderKm,
+  });
+
+  factory OrderListOut.fromJson(Map<String, dynamic> json) {
+    return OrderListOut(
+      items: json['items'] == null ? const [] : (json['items'] as List<dynamic>).map((e) => OrderOut.fromJson(e as Map<String, dynamic>)).toList(),
+      total: (json['total'] as num).toInt(),
+      limit: (json['limit'] as num).toInt(),
+      offset: (json['offset'] as num).toInt(),
+      runningPayoutPaise: json['running_payout'] == null ? null : MoneyFormatter.parsePaise(json['running_payout']),
+      runningTipPaise: json['running_tip'] == null ? null : MoneyFormatter.parsePaise(json['running_tip']),
+      runningTotalPaise: json['running_total'] == null ? null : MoneyFormatter.parsePaise(json['running_total']),
+      runningOrdersCount: json['running_orders_count'] as int?,
+      runningOrderKm: json['running_order_km']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'items': items.map((e) => e.toJson()).toList(),
+      'total': total,
+      'limit': limit,
+      'offset': offset,
+      if (runningPayoutPaise != null) 'running_payout': MoneyFormatter.paiseToApiString(runningPayoutPaise!),
+      if (runningTipPaise != null) 'running_tip': MoneyFormatter.paiseToApiString(runningTipPaise!),
+      if (runningTotalPaise != null) 'running_total': MoneyFormatter.paiseToApiString(runningTotalPaise!),
+      if (runningOrdersCount != null) 'running_orders_count': runningOrdersCount,
+      if (runningOrderKm != null) 'running_order_km': runningOrderKm,
+    };
+  }
+}
+
+class OrderOut {
+  final String id;
+  final String orderDate;
+  final String orderedAt;
+  final int payoutPaise;
+  final int tipPaise;
+  final int totalPaise;
+  final String pickupKm;
+  final String dropKm;
+  final String orderKm;
+  final int orderCount;
+  final String kind;
+  final String? restaurant;
+  final String? note;
+  final String? clientId;
+  final int? payPerKmPaise;
+  final bool? isLowPay;
+  final String createdAt;
+  final String updatedAt;
+
+  const OrderOut({
+    required this.id,
+    required this.orderDate,
+    required this.orderedAt,
+    required this.payoutPaise,
+    required this.tipPaise,
+    required this.totalPaise,
+    required this.pickupKm,
+    required this.dropKm,
+    required this.orderKm,
+    required this.orderCount,
+    required this.kind,
+    this.restaurant,
+    this.note,
+    this.clientId,
+    this.payPerKmPaise,
+    this.isLowPay,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory OrderOut.fromJson(Map<String, dynamic> json) {
+    return OrderOut(
+      id: (json['id'] ?? '').toString(),
+      orderDate: (json['order_date'] ?? '').toString(),
+      orderedAt: (json['ordered_at'] ?? '').toString(),
+      payoutPaise: MoneyFormatter.parsePaise(json['payout']),
+      tipPaise: MoneyFormatter.parsePaise(json['tip']),
+      totalPaise: MoneyFormatter.parsePaise(json['total']),
+      pickupKm: (json['pickup_km'] ?? '').toString(),
+      dropKm: (json['drop_km'] ?? '').toString(),
+      orderKm: (json['order_km'] ?? '').toString(),
+      orderCount: (json['order_count'] as num).toInt(),
+      kind: (json['kind'] ?? '').toString(),
+      restaurant: json['restaurant']?.toString(),
+      note: json['note']?.toString(),
+      clientId: json['client_id']?.toString(),
+      payPerKmPaise: json['pay_per_km'] == null ? null : MoneyFormatter.parsePaise(json['pay_per_km']),
+      isLowPay: json['is_low_pay'] as bool?,
+      createdAt: (json['created_at'] ?? '').toString(),
+      updatedAt: (json['updated_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'order_date': orderDate,
+      'ordered_at': orderedAt,
+      'payout': MoneyFormatter.paiseToApiString(payoutPaise),
+      'tip': MoneyFormatter.paiseToApiString(tipPaise),
+      'total': MoneyFormatter.paiseToApiString(totalPaise),
+      'pickup_km': pickupKm,
+      'drop_km': dropKm,
+      'order_km': orderKm,
+      'order_count': orderCount,
+      'kind': kind,
+      if (restaurant != null) 'restaurant': restaurant,
+      if (note != null) 'note': note,
+      if (clientId != null) 'client_id': clientId,
+      if (payPerKmPaise != null) 'pay_per_km': MoneyFormatter.paiseToApiString(payPerKmPaise!),
+      if (isLowPay != null) 'is_low_pay': isLowPay,
+      'created_at': createdAt,
+      'updated_at': updatedAt,
+    };
+  }
+}
+
+class OrderUpdate {
+  final String? orderDate;
+  final String? orderedAt;
+  final int? payoutPaise;
+  final int? tipPaise;
+  final String? pickupKm;
+  final String? dropKm;
+  final int? orderCount;
+  final String? kind;
+  final String? restaurant;
+  final String? note;
+
+  const OrderUpdate({
+    this.orderDate,
+    this.orderedAt,
+    this.payoutPaise,
+    this.tipPaise,
+    this.pickupKm,
+    this.dropKm,
+    this.orderCount,
+    this.kind,
+    this.restaurant,
+    this.note,
+  });
+
+  factory OrderUpdate.fromJson(Map<String, dynamic> json) {
+    return OrderUpdate(
+      orderDate: json['order_date']?.toString(),
+      orderedAt: json['ordered_at']?.toString(),
+      payoutPaise: json['payout'] == null ? null : MoneyFormatter.parsePaise(json['payout']),
+      tipPaise: json['tip'] == null ? null : MoneyFormatter.parsePaise(json['tip']),
+      pickupKm: json['pickup_km']?.toString(),
+      dropKm: json['drop_km']?.toString(),
+      orderCount: json['order_count'] as int?,
+      kind: json['kind']?.toString(),
+      restaurant: json['restaurant']?.toString(),
+      note: json['note']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      if (orderDate != null) 'order_date': orderDate,
+      if (orderedAt != null) 'ordered_at': orderedAt,
+      if (payoutPaise != null) 'payout': MoneyFormatter.paiseToApiString(payoutPaise!),
+      if (tipPaise != null) 'tip': MoneyFormatter.paiseToApiString(tipPaise!),
+      if (pickupKm != null) 'pickup_km': pickupKm,
+      if (dropKm != null) 'drop_km': dropKm,
+      if (orderCount != null) 'order_count': orderCount,
+      if (kind != null) 'kind': kind,
+      if (restaurant != null) 'restaurant': restaurant,
+      if (note != null) 'note': note,
     };
   }
 }
@@ -1984,23 +3022,45 @@ class ReportFuelSummary {
   final String? kmRidden;
   final String? litres;
   final int? fuelCostPaise;
+  final int? petrolBoughtPaise;
+  final int? fuelLogCostPaise;
+  final String? fuelUsedLitres;
+  final int? fuelUsedCostPaise;
+  final String? fuelConfidence;
   final String? averageMileage;
   final int? averagePricePerLitrePaise;
   final int? fuelCostPerKmPaise;
   final int? earningsPerKmPaise;
+  final int? incomeAfterFuelPaise;
   final int? netAfterFuelPaise;
   final String? fuelPercentOfIncome;
+  final int? kmCoverageDays;
+  final int? totalLoggedDays;
+  final int? unlinkedPetrolCount;
+  final int? fullFillsCount;
+  final String? calibrationStatus;
 
   const ReportFuelSummary({
     this.kmRidden,
     this.litres,
     this.fuelCostPaise,
+    this.petrolBoughtPaise,
+    this.fuelLogCostPaise,
+    this.fuelUsedLitres,
+    this.fuelUsedCostPaise,
+    this.fuelConfidence,
     this.averageMileage,
     this.averagePricePerLitrePaise,
     this.fuelCostPerKmPaise,
     this.earningsPerKmPaise,
+    this.incomeAfterFuelPaise,
     this.netAfterFuelPaise,
     this.fuelPercentOfIncome,
+    this.kmCoverageDays,
+    this.totalLoggedDays,
+    this.unlinkedPetrolCount,
+    this.fullFillsCount,
+    this.calibrationStatus,
   });
 
   factory ReportFuelSummary.fromJson(Map<String, dynamic> json) {
@@ -2008,12 +3068,23 @@ class ReportFuelSummary {
       kmRidden: json['km_ridden']?.toString(),
       litres: json['litres']?.toString(),
       fuelCostPaise: json['fuel_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost']),
+      petrolBoughtPaise: json['petrol_bought'] == null ? null : MoneyFormatter.parsePaise(json['petrol_bought']),
+      fuelLogCostPaise: json['fuel_log_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_log_cost']),
+      fuelUsedLitres: json['fuel_used_litres']?.toString(),
+      fuelUsedCostPaise: json['fuel_used_cost'] == null ? null : MoneyFormatter.parsePaise(json['fuel_used_cost']),
+      fuelConfidence: json['fuel_confidence']?.toString(),
       averageMileage: json['average_mileage']?.toString(),
       averagePricePerLitrePaise: json['average_price_per_litre'] == null ? null : MoneyFormatter.parsePaise(json['average_price_per_litre']),
       fuelCostPerKmPaise: json['fuel_cost_per_km'] == null ? null : MoneyFormatter.parsePaise(json['fuel_cost_per_km']),
       earningsPerKmPaise: json['earnings_per_km'] == null ? null : MoneyFormatter.parsePaise(json['earnings_per_km']),
+      incomeAfterFuelPaise: json['income_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['income_after_fuel']),
       netAfterFuelPaise: json['net_after_fuel'] == null ? null : MoneyFormatter.parsePaise(json['net_after_fuel']),
       fuelPercentOfIncome: json['fuel_percent_of_income']?.toString(),
+      kmCoverageDays: json['km_coverage_days'] as int?,
+      totalLoggedDays: json['total_logged_days'] as int?,
+      unlinkedPetrolCount: json['unlinked_petrol_count'] as int?,
+      fullFillsCount: json['full_fills_count'] as int?,
+      calibrationStatus: json['calibration_status']?.toString(),
     );
   }
 
@@ -2022,12 +3093,23 @@ class ReportFuelSummary {
       if (kmRidden != null) 'km_ridden': kmRidden,
       if (litres != null) 'litres': litres,
       if (fuelCostPaise != null) 'fuel_cost': MoneyFormatter.paiseToApiString(fuelCostPaise!),
+      if (petrolBoughtPaise != null) 'petrol_bought': MoneyFormatter.paiseToApiString(petrolBoughtPaise!),
+      if (fuelLogCostPaise != null) 'fuel_log_cost': MoneyFormatter.paiseToApiString(fuelLogCostPaise!),
+      if (fuelUsedLitres != null) 'fuel_used_litres': fuelUsedLitres,
+      if (fuelUsedCostPaise != null) 'fuel_used_cost': MoneyFormatter.paiseToApiString(fuelUsedCostPaise!),
+      if (fuelConfidence != null) 'fuel_confidence': fuelConfidence,
       if (averageMileage != null) 'average_mileage': averageMileage,
       if (averagePricePerLitrePaise != null) 'average_price_per_litre': MoneyFormatter.paiseToApiString(averagePricePerLitrePaise!),
       if (fuelCostPerKmPaise != null) 'fuel_cost_per_km': MoneyFormatter.paiseToApiString(fuelCostPerKmPaise!),
       if (earningsPerKmPaise != null) 'earnings_per_km': MoneyFormatter.paiseToApiString(earningsPerKmPaise!),
+      if (incomeAfterFuelPaise != null) 'income_after_fuel': MoneyFormatter.paiseToApiString(incomeAfterFuelPaise!),
       if (netAfterFuelPaise != null) 'net_after_fuel': MoneyFormatter.paiseToApiString(netAfterFuelPaise!),
       if (fuelPercentOfIncome != null) 'fuel_percent_of_income': fuelPercentOfIncome,
+      if (kmCoverageDays != null) 'km_coverage_days': kmCoverageDays,
+      if (totalLoggedDays != null) 'total_logged_days': totalLoggedDays,
+      if (unlinkedPetrolCount != null) 'unlinked_petrol_count': unlinkedPetrolCount,
+      if (fullFillsCount != null) 'full_fills_count': fullFillsCount,
+      if (calibrationStatus != null) 'calibration_status': calibrationStatus,
     };
   }
 }
@@ -2416,6 +3498,42 @@ class SpendUpdate {
   }
 }
 
+class SuggestedCategoryOut {
+  final String slug;
+  final String? systemKey;
+  final String name;
+  final String icon;
+  final String color;
+
+  const SuggestedCategoryOut({
+    required this.slug,
+    this.systemKey,
+    required this.name,
+    required this.icon,
+    required this.color,
+  });
+
+  factory SuggestedCategoryOut.fromJson(Map<String, dynamic> json) {
+    return SuggestedCategoryOut(
+      slug: (json['slug'] ?? '').toString(),
+      systemKey: json['system_key']?.toString(),
+      name: (json['name'] ?? '').toString(),
+      icon: (json['icon'] ?? '').toString(),
+      color: (json['color'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'slug': slug,
+      if (systemKey != null) 'system_key': systemKey,
+      'name': name,
+      'icon': icon,
+      'color': color,
+    };
+  }
+}
+
 class TargetCreate {
   final String name;
   final String type;
@@ -2652,6 +3770,78 @@ class TopSpendCategoryOut {
       if (icon != null) 'icon': icon,
       'amount': MoneyFormatter.paiseToApiString(amountPaise),
       'percent': percent,
+    };
+  }
+}
+
+class UnlinkedPetrolSpendListOut {
+  final List<UnlinkedPetrolSpendOut> items;
+  final int total;
+  final int? totalAmountPaise;
+
+  const UnlinkedPetrolSpendListOut({
+    required this.items,
+    required this.total,
+    this.totalAmountPaise,
+  });
+
+  factory UnlinkedPetrolSpendListOut.fromJson(Map<String, dynamic> json) {
+    return UnlinkedPetrolSpendListOut(
+      items: json['items'] == null ? const [] : (json['items'] as List<dynamic>).map((e) => UnlinkedPetrolSpendOut.fromJson(e as Map<String, dynamic>)).toList(),
+      total: (json['total'] as num).toInt(),
+      totalAmountPaise: json['total_amount'] == null ? null : MoneyFormatter.parsePaise(json['total_amount']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'items': items.map((e) => e.toJson()).toList(),
+      'total': total,
+      if (totalAmountPaise != null) 'total_amount': MoneyFormatter.paiseToApiString(totalAmountPaise!),
+    };
+  }
+}
+
+class UnlinkedPetrolSpendOut {
+  final String id;
+  final String entryDate;
+  final int amountPaise;
+  final String category;
+  final String? categoryName;
+  final String? note;
+  final String createdAt;
+
+  const UnlinkedPetrolSpendOut({
+    required this.id,
+    required this.entryDate,
+    required this.amountPaise,
+    required this.category,
+    this.categoryName,
+    this.note,
+    required this.createdAt,
+  });
+
+  factory UnlinkedPetrolSpendOut.fromJson(Map<String, dynamic> json) {
+    return UnlinkedPetrolSpendOut(
+      id: (json['id'] ?? '').toString(),
+      entryDate: (json['entry_date'] ?? '').toString(),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      category: (json['category'] ?? '').toString(),
+      categoryName: json['category_name']?.toString(),
+      note: json['note']?.toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'entry_date': entryDate,
+      'amount': MoneyFormatter.paiseToApiString(amountPaise),
+      'category': category,
+      if (categoryName != null) 'category_name': categoryName,
+      if (note != null) 'note': note,
+      'created_at': createdAt,
     };
   }
 }

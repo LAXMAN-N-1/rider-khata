@@ -100,6 +100,7 @@ class FuelRepository {
       amountPaise: payload.amountPaise,
       isFullTank: payload.isFullTank,
       odometerReset: payload.odometerReset,
+      spendEntryId: payload.spendEntryId,
       note: payload.note,
       pump: payload.pump,
       clientId: cid,
@@ -263,6 +264,26 @@ class FuelRepository {
       return FuelLogOut.fromJson(res.data!);
     } on DioException catch (e) {
       throw ApiException.fromDio(e);
+    }
+  }
+
+  Future<UnlinkedPetrolSpendListOut> listUnlinkedPetrolSpends() async {
+    const cacheKey = 'fuel_unlinked';
+    try {
+      final res = await _client.dio.get<Map<String, dynamic>>(ApiPaths.fuelUnlinked);
+      _setOffline?.call(false);
+      await _db?.saveSnapshot(cacheKey, res.data!);
+      return UnlinkedPetrolSpendListOut.fromJson(res.data!);
+    } on DioException catch (e) {
+      final apiErr = ApiException.fromDio(e);
+      if (apiErr.code == 'network_error' && _db != null) {
+        _setOffline?.call(true);
+        final cached = await _db.readSnapshot(cacheKey);
+        if (cached is Map<String, dynamic>) {
+          return UnlinkedPetrolSpendListOut.fromJson(cached);
+        }
+      }
+      throw apiErr;
     }
   }
 

@@ -26,6 +26,7 @@ Future<void> showAddEntrySheet(
   IncomeOut? editingIncome,
   SpendOut? editingSpend,
   FuelLogOut? editingFuelLog,
+  UnlinkedPetrolSpendOut? linkingUnlinkedSpend,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -37,12 +38,13 @@ Future<void> showAddEntrySheet(
         maxHeight: MediaQuery.sizeOf(ctx).height * 0.90,
       ),
       child: AddEntrySheet(
-        initialTab: editingFuelLog != null
+        initialTab: (editingFuelLog != null || linkingUnlinkedSpend != null)
             ? 2
             : (editingSpend != null ? 1 : initialTab),
         editingIncome: editingIncome,
         editingSpend: editingSpend,
         editingFuelLog: editingFuelLog,
+        linkingUnlinkedSpend: linkingUnlinkedSpend,
       ),
     ),
   );
@@ -53,6 +55,7 @@ class AddEntrySheet extends ConsumerStatefulWidget {
   final IncomeOut? editingIncome;
   final SpendOut? editingSpend;
   final FuelLogOut? editingFuelLog;
+  final UnlinkedPetrolSpendOut? linkingUnlinkedSpend;
 
   const AddEntrySheet({
     super.key,
@@ -60,6 +63,7 @@ class AddEntrySheet extends ConsumerStatefulWidget {
     this.editingIncome,
     this.editingSpend,
     this.editingFuelLog,
+    this.linkingUnlinkedSpend,
   });
 
   @override
@@ -175,6 +179,17 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       }
       if (sumFuel?.lastIsFullTank != null) {
         _fuelFullTank = sumFuel!.lastIsFullTank!;
+      }
+      final unlinked = widget.linkingUnlinkedSpend;
+      if (unlinked != null) {
+        _segment = 2;
+        _selectedDate = DateTime.tryParse(unlinked.entryDate) ?? _selectedDate;
+        _fuelAmountCtrl.text = (unlinked.amountPaise / 100).toStringAsFixed(0);
+        _fuelNoteCtrl.text = unlinked.note ?? '';
+        final rateVal = double.tryParse(_fuelRateCtrl.text.trim());
+        if (rateVal != null && rateVal > 0) {
+          _fuelLitresCtrl.text = ((unlinked.amountPaise / 100.0) / rateVal).toStringAsFixed(2);
+        }
       }
     }
 
@@ -669,6 +684,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             amountPaise: amountPaise,
             isFullTank: _fuelFullTank,
             odometerReset: _fuelOdoReset,
+            spendEntryId: widget.linkingUnlinkedSpend?.id,
             note: note,
             pump: pump,
             clientId: _uuid.v4(),
@@ -812,7 +828,12 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final config = ref.watch(authProvider).config;
-    final categories = CategoriesHelper.effectiveCategories(config);
+    final spendItems = ref.watch(spendsListProvider).valueOrNull?.items ?? const <SpendOut>[];
+    final usageCounts = <String, int>{};
+    for (final sp in spendItems) {
+      usageCounts[sp.category] = (usageCounts[sp.category] ?? 0) + 1;
+    }
+    final categories = CategoriesHelper.effectiveCategories(config, usageCounts: usageCounts);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
     final canSave = switch (_segment) {

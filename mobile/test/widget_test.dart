@@ -20,6 +20,8 @@ import 'package:rider_khata/features/home/data/dashboard_repository.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
 import 'package:rider_khata/features/income/data/income_repository.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/orders/data/orders_repository.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/reports/data/reports_repository.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/data/spends_repository.dart';
@@ -254,6 +256,55 @@ class _FakeReportsRepository extends ReportsRepository {
       );
 }
 
+class _FakeOrdersRepository extends OrdersRepository {
+  _FakeOrdersRepository() : super(_dummyClient());
+
+  @override
+  Future<HomeMoneyOut> getHomeMoney({
+    required String period,
+    required String metric,
+    String? date,
+  }) async =>
+      const HomeMoneyOut(
+        period: 'today',
+        metric: 'profit',
+        fromDate: '2026-12-16',
+        toDate: '2026-12-16',
+        prevFromDate: '2026-12-15',
+        prevToDate: '2026-12-15',
+        headlineAmountPaise: 0,
+        earnedPaise: 0,
+        spentPaise: 0,
+        netProfitPaise: 0,
+        keepPercent: '0.00',
+        previousHeadlineAmountPaise: 0,
+        dailyGoalPaise: 100000,
+        goalTargetForPeriodPaise: 100000,
+        goalProgressPercent: '0.00',
+        goalReached: false,
+        daysElapsed: 1,
+        totalDaysInPeriod: 1,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+      );
+
+  @override
+  Future<DayMetricsOut> getDayMetrics(String date) async => DayMetricsOut(
+        date: date,
+        dutyState: 'not_started',
+        earningsPaise: 0,
+        earningsSource: 'none',
+        spendPaise: 0,
+        netProfitPaise: 0,
+        ordersCount: 0,
+        hoursWorked: '0.00',
+        orderKm: '0.0',
+        fuel: const DayFuelMetrics(),
+        tally: const DayTallySummary(status: 'no_data', badgeLabel: 'No entries'),
+        orders: const [],
+      );
+}
+
 UserOut _sampleUser() => const UserOut(
       id: '00000000-0000-0000-0000-000000000001',
       name: 'Ramesh',
@@ -312,6 +363,7 @@ void main() {
             return db;
           }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+          ordersRepositoryProvider.overrideWithValue(_FakeOrdersRepository()),
           incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
           spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
           targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
@@ -323,14 +375,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hi, Ramesh'), findsOneWidget);
-    expect(find.text(AppStrings.dailyGoal), findsOneWidget);
+    expect(find.text('Net Profit Today'), findsOneWidget);
+    expect(find.text('Goal ₹1,000'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text(AppStrings.last7Days),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text(AppStrings.last7Days), findsOneWidget);
+    expect(find.text("Today's Duty"), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 50));
@@ -366,7 +414,7 @@ void main() {
     final store = _InMemoryTokenStore('saved-jwt');
     final repo = _FakeAuthRepository(
       userToReturn: _sampleUser(),
-      latestVersion: '1.2.0',
+      latestVersion: '1.3.0',
       minVersion: '1.0.0',
       apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
     );
@@ -382,6 +430,7 @@ void main() {
             return db;
           }),
           dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+          ordersRepositoryProvider.overrideWithValue(_FakeOrdersRepository()),
           incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
           spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
           targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
@@ -392,7 +441,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Update available: v1.2.0'), findsOneWidget);
+    expect(find.text('Update available: v1.3.0'), findsOneWidget);
     expect(find.text(AppStrings.downloadUpdate), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -467,7 +516,7 @@ void main() {
       final store = _InMemoryTokenStore('saved-jwt');
       final repo = _FakeAuthRepository(
         userToReturn: _sampleUser(),
-        latestVersion: '1.2.0',
+        latestVersion: '1.3.0',
         minVersion: '1.0.0',
         apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
       );
@@ -483,6 +532,7 @@ void main() {
               return db;
             }),
             dashboardRepositoryProvider.overrideWithValue(_FakeDashboardRepository()),
+            ordersRepositoryProvider.overrideWithValue(_FakeOrdersRepository()),
             incomeRepositoryProvider.overrideWithValue(_FakeIncomeRepository()),
             spendsRepositoryProvider.overrideWithValue(_FakeSpendsRepository()),
             targetsRepositoryProvider.overrideWithValue(_FakeTargetsRepository()),
@@ -493,7 +543,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Update available: v1.2.0'), findsOneWidget);
+      expect(find.text('Update available: v1.3.0'), findsOneWidget);
       expect(find.text(AppStrings.downloadUpdate), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());

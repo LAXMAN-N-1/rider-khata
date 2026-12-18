@@ -64,3 +64,11 @@ final fuelLogsListProvider = FutureProvider<FuelLogListOut>((ref) async {
   }
   return ref.read(fuelRepositoryProvider).listFuelLogs(limit: 200);
 });
+
+final unlinkedPetrolProvider = FutureProvider<UnlinkedPetrolSpendListOut>((ref) async {
+  final auth = ref.watch(authProvider);
+  if (auth.status != AuthStatus.authenticated) {
+    return const UnlinkedPetrolSpendListOut(items: [], total: 0, totalAmountPaise: 0);
+  }
+  return ref.read(fuelRepositoryProvider).listUnlinkedPetrolSpends();
+});

@@ -155,6 +155,10 @@ class _FakeFuelRepo extends FuelRepository {
   );
 
   @override
+  Future<UnlinkedPetrolSpendListOut> listUnlinkedPetrolSpends() async =>
+      const UnlinkedPetrolSpendListOut(items: [], total: 0, totalAmountPaise: 0);
+
+  @override
   Future<VehicleOut> getVehicle() async => _vehicle;
 
   @override
@@ -171,6 +175,9 @@ class _FakeFuelRepo extends FuelRepository {
         kmRidden: '420.0',
         litres: '8.00',
         fuelCostPaise: 80000,
+        petrolBoughtPaise: 80000,
+        calibrationStatus: 'ready',
+        fullFillsCount: 2,
         fillsCount: 3,
         averageMileage: '52.5',
         averagePricePerLitrePaise: 10000,

@@ -257,6 +257,7 @@ class NotificationService {
     required String reminderTime,
     required bool incomeLoggedToday,
     bool skipIfLoggedToday = true,
+    String? customBody,
   }) async {
     if (kIsWeb) {
       return const ReminderScheduleResult(
@@ -292,8 +293,9 @@ class NotificationService {
     final status = await getStatus();
     final usedExact = await _zonedScheduleWithFallback(
       id: _dailyReminderId,
-      title: 'Rider Khata • Time for Duty & Earnings',
-      body: 'Soft reminder: ready for your next shift or time to log today\'s earnings.',
+      title: 'Rider Khata • Duty & Earnings',
+      body: customBody ??
+          'Soft reminder: ready for your next shift or close today\'s earnings.',
       scheduledDate: scheduled,
       preferExact: status.exactAlarmsEnabled,
       matchDateTimeComponents: DateTimeComponents.time,

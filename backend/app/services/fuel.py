@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.constants import (
@@ -17,7 +17,6 @@ from app.core.constants import (
 )
 from app.core.errors import AppError
 from app.models.category import SpendCategoryModel
-from app.models.income import IncomeEntry
 from app.models.vehicle import FuelLog, OdometerReading, Vehicle
 from app.schemas.common import round_money
 from app.schemas.fuel import (
@@ -38,6 +37,7 @@ from app.services.categories import resolve_spend_category
 class ComputedSegment:
     end_log_id: UUID
     log_date: date
+    start_odometer_km: Decimal
     odometer_km: Decimal
     distance_km: Decimal
     litres: Decimal
@@ -46,6 +46,7 @@ class ComputedSegment:
     cost_per_km: Decimal | None
     is_suspicious: bool
     confirmed: bool
+    chain_index: int = 0
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -219,7 +220,7 @@ def compute_vehicle_fuel_analytics(
     segments: list[ComputedSegment] = []
 
     chains = _split_into_odometer_chains(logs)
-    for chain in chains:
+    for chain_idx, chain in enumerate(chains):
         first_full_seen = False
         anchor: FuelLog | None = None
         pending_litres = Decimal("0.00")
@@ -291,6 +292,7 @@ def compute_vehicle_fuel_analytics(
                 seg = ComputedSegment(
                     end_log_id=log.id,
                     log_date=log.log_date,
+                    start_odometer_km=anchor.odometer_km,
                     odometer_km=log.odometer_km,
                     distance_km=seg_dist,
                     litres=seg_litres,
@@ -299,6 +301,7 @@ def compute_vehicle_fuel_analytics(
                     cost_per_km=cost_per_km,
                     is_suspicious=suspicious,
                     confirmed=log.mileage_confirmed,
+                    chain_index=chain_idx,
                     warnings=warnings,
                 )
                 segments.append(seg)
@@ -469,7 +472,9 @@ def build_fuel_summary(
     custom_from: date | None = None,
     custom_to: date | None = None,
 ) -> FuelSummaryOut:
-    """Compute weighted mileage averages, period totals, earnings/km, and fuel insights."""
+    """Compute weighted mileage averages, canonical period totals, earnings/km, and fuel insights."""
+    from app.services.day_metrics import build_period_metrics
+
     vehicle = resolve_user_vehicle(db, user_id, vehicle_id)
     logs, meta_by_id, segments = compute_vehicle_fuel_analytics(db, user_id, vehicle)
     from_date, to_date = resolve_fuel_period_bounds(
@@ -481,6 +486,9 @@ def build_fuel_summary(
 
     valid_segments = [s for s in segments if s.is_valid_for_average]
     lifetime_avg = _weighted_avg(valid_segments)
+    full_fills = [log for log in logs if log.is_full_tank]
+    full_fills_count = len(full_fills)
+    calibration_status = "ready" if valid_segments else "need_2_full_fills"
 
     # Order valid segments chronologically by date then odometer for last-5 and last-fill checks
     valid_ordered = sorted(valid_segments, key=lambda s: (s.log_date, s.odometer_km))
@@ -500,6 +508,11 @@ def build_fuel_summary(
     last_rate = latest_log.price_per_litre if latest_log else None
     last_full = latest_log.is_full_tank if latest_log else None
     last_odo_from_logs = latest_log.odometer_km if latest_log else None
+
+    latest_full_date = max((x.log_date for x in full_fills), default=None)
+    needs_calibration_nudge = (
+        latest_full_date is None or (ref_date - latest_full_date).days >= 14
+    )
 
     latest_reading = db.scalar(
         select(OdometerReading)
@@ -522,7 +535,9 @@ def build_fuel_summary(
     elif latest_log is not None:
         km_since_last_fill = meta_by_id[latest_log.id].distance_since_last_fill_km
 
-    # Period totals
+    # Canonical period metrics from day_metrics service (single source of truth)
+    pm = build_period_metrics(db, user_id, from_date, to_date, vehicle=vehicle)
+
     period_logs = [
         log
         for log in logs
@@ -535,61 +550,22 @@ def build_fuel_summary(
         if (from_date is None or s.log_date >= from_date)
         and (to_date is None or s.log_date <= to_date)
     ]
-    period_litres = round_2(sum((x.litres for x in period_logs), Decimal("0.00")))
-    period_cost = round_money(sum((x.amount for x in period_logs), Decimal("0.00")))
+    period_litres = pm.fuel_log_litres
+    period_log_cost = pm.fuel_log_cost
+    # Total fuel cost ALWAYS equals sum of all Petrol spends in period (Section 1.1)
+    petrol_bought = pm.petrol_bought
     avg_price = (
-        round_money(period_cost / period_litres)
+        round_money(period_log_cost / period_litres)
         if period_litres > Decimal("0.00")
         else None
     )
     period_avg_mileage = _weighted_avg(period_segments)
 
-    daily_km_map = compute_daily_km_map(db, user_id, vehicle.id, from_date, to_date)
-    km_from_readings = round_1(sum(daily_km_map.values(), Decimal("0.0")))
-    seg_km_total = round_1(sum((s.distance_km for s in period_segments), Decimal("0.0")))
-    km_ridden = km_from_readings if km_from_readings > Decimal("0.0") else seg_km_total
-
-    seg_cost_total = round_money(sum((s.cost for s in period_segments), Decimal("0.00")))
-    if seg_km_total > Decimal("0.0") and seg_cost_total > Decimal("0.00"):
-        fuel_cost_per_km: Decimal | None = round_money(seg_cost_total / seg_km_total)
-    elif km_ridden > Decimal("0.0") and period_cost > Decimal("0.00"):
-        fuel_cost_per_km = round_money(period_cost / km_ridden)
-    elif lifetime_avg is not None and last_rate is not None and lifetime_avg > Decimal("0.0"):
-        fuel_cost_per_km = round_money(last_rate / lifetime_avg)
-    else:
-        fuel_cost_per_km = None
-
-    income_filters = [
-        IncomeEntry.user_id == user_id,
-        IncomeEntry.deleted_at.is_(None),
-    ]
-    if from_date is not None:
-        income_filters.append(IncomeEntry.entry_date >= from_date)
-    if to_date is not None:
-        income_filters.append(IncomeEntry.entry_date <= to_date)
-    income_raw = db.scalar(
-        select(
-            func.coalesce(
-                func.sum(IncomeEntry.order_earnings + IncomeEntry.incentive + IncomeEntry.tips),
-                0,
-            )
-        ).where(*income_filters)
-    )
-    period_income = round_money(Decimal(income_raw or 0))
+    period_income = pm.earnings_total
     fuel_pct_of_income = (
-        round_money((period_cost / period_income) * Decimal("100"))
-        if period_income > Decimal("0.00") and period_cost > Decimal("0.00")
+        round_money((petrol_bought / period_income) * Decimal("100"))
+        if period_income > Decimal("0.00") and petrol_bought > Decimal("0.00")
         else (Decimal("0.00") if period_income > Decimal("0.00") else None)
-    )
-    earnings_per_km = (
-        round_money(period_income / km_ridden)
-        if km_ridden > Decimal("0.0") and period_income > Decimal("0.00")
-        else None
-    )
-    net_after_fuel = (
-        round_money(period_income - period_cost)
-        if period_income > Decimal("0.00") or period_cost > Decimal("0.00")
-        else None
     )
 
     # Smart fuel insights (strictly hidden until at least 3 valid segments exist)
@@ -613,7 +589,7 @@ def build_fuel_summary(
                     )
                 )
 
-        if period_income > Decimal("0.00") and period_cost > Decimal("0.00") and fuel_pct_of_income is not None:
+        if period_income > Decimal("0.00") and petrol_bought > Decimal("0.00") and fuel_pct_of_income is not None:
             unit = "all time" if period == "all" else ("this week's" if period == "week" else "this month's")
             insights.append(
                 FuelInsightOut(
@@ -652,16 +628,29 @@ def build_fuel_summary(
         from_date=from_date,
         to_date=to_date,
         vehicle=vehicle,
-        km_ridden=km_ridden,
+        km_ridden=pm.day_km,
         litres=period_litres,
-        fuel_cost=period_cost,
+        fuel_cost=petrol_bought,
+        petrol_bought=petrol_bought,
+        fuel_log_cost=period_log_cost,
+        fuel_used_litres=pm.fuel_used_litres,
+        fuel_used_cost=pm.fuel_used_cost,
+        fuel_confidence=pm.fuel_confidence,  # type: ignore[arg-type]
         fills_count=len(period_logs),
-        average_mileage=period_avg_mileage or lifetime_avg,
+        average_mileage=period_avg_mileage or lifetime_avg if valid_segments else None,
         average_price_per_litre=avg_price,
-        fuel_cost_per_km=fuel_cost_per_km,
+        fuel_cost_per_km=pm.fuel_cost_per_km,
         fuel_percent_of_income=fuel_pct_of_income,
-        earnings_per_km=earnings_per_km,
-        net_after_fuel=net_after_fuel,
+        earnings_per_km=pm.earnings_per_km,
+        income_after_fuel=pm.income_after_fuel,
+        net_after_fuel=pm.income_after_fuel,
+        km_coverage_days=pm.km_coverage_days,
+        total_logged_days=pm.total_logged_days,
+        unlinked_petrol_count=pm.unlinked_petrol_count,
+        unlinked_petrol_amount=pm.unlinked_petrol_amount,
+        full_fills_count=full_fills_count,
+        calibration_status=calibration_status,  # type: ignore[arg-type]
+        needs_calibration_nudge=needs_calibration_nudge,
         lifetime_avg_mileage=lifetime_avg,
         last_5_avg_mileage=last_5_avg,
         best_mileage=best_mileage,

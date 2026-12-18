@@ -12,6 +12,7 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/reports/data/report_pdf_service.dart';
 import 'package:rider_khata/features/reports/providers/reports_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
@@ -102,12 +103,26 @@ class _ExportReportSheetState extends ConsumerState<_ExportReportSheet> {
     return items;
   }
 
+  Future<List<OrderOut>> _fetchAllOrders(String from, String to) async {
+    final repo = ref.read(ordersRepositoryProvider);
+    final items = <OrderOut>[];
+    var offset = 0;
+    while (true) {
+      final page = await repo.listOrders(from: from, to: to, limit: 200, offset: offset);
+      items.addAll(page.items);
+      if (items.length >= page.total || page.items.isEmpty) break;
+      offset += page.items.length;
+    }
+    return items;
+  }
+
   Future<ReportExportPayload> _loadPayload() async {
     final auth = ref.read(authProvider);
     final user = auth.user!;
     final (from, to) = _resolveBounds();
     final reportsRepo = ref.read(reportsRepositoryProvider);
     final targetsRepo = ref.read(targetsRepositoryProvider);
+    final ordersRepo = ref.read(ordersRepositoryProvider);
 
     final periodParam = (_preset == ExportPeriodPreset.thisMonth ||
             _preset == ExportPeriodPreset.lastMonth)
@@ -120,6 +135,8 @@ class _ExportReportSheetState extends ConsumerState<_ExportReportSheet> {
       _fetchAllIncome(from, to),
       _fetchAllSpends(from, to),
       targetsRepo.listTargets(),
+      ordersRepo.listDays(from: from, to: to),
+      _fetchAllOrders(from, to),
     ]);
 
     return ReportExportPayload(
@@ -132,6 +149,8 @@ class _ExportReportSheetState extends ConsumerState<_ExportReportSheet> {
       incomes: results[2] as List<IncomeOut>,
       spends: results[3] as List<SpendOut>,
       targets: results[4] as List<TargetOut>,
+      days: (results[5] as DayMetricsListOut).items,
+      orders: results[6] as List<OrderOut>,
       includeSpendList: _includeSpendList,
     );
   }

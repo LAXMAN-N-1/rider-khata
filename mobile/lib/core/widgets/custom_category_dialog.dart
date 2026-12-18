@@ -37,18 +37,32 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
   late final TextEditingController _nameCtrl;
   late String _selectedIcon;
   late String _selectedColor;
+  bool _userPickedIcon = false;
+  bool _userPickedColor = false;
   String? _error;
   bool _submitting = false;
 
   @override
   void initState() {
     super.initState();
+    final config = ref.read(authProvider).config;
     _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
     _selectedIcon = widget.existing?.icon ?? 'category';
-    _selectedColor = widget.existing?.color ?? '#E23744';
-    _nameCtrl.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _selectedColor = widget.existing?.color ??
+        CategoriesHelper.firstUnusedColor(config);
+    _nameCtrl.addListener(_onNameTyped);
+  }
+
+  void _onNameTyped() {
+    if (widget.existing == null && (!_userPickedIcon || !_userPickedColor)) {
+      final config = ref.read(authProvider).config;
+      final suggested = CategoriesHelper.autoSuggestForName(_nameCtrl.text, config);
+      if (suggested != null) {
+        if (!_userPickedIcon) _selectedIcon = suggested.icon;
+        if (!_userPickedColor) _selectedColor = suggested.color;
+      }
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -170,25 +184,43 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
                     children: palette.map((hex) {
                       final c = CategoriesHelper.parseHexColor(hex);
                       final selected = _selectedColor.toUpperCase() == hex.toUpperCase();
+                      final usedByOther = (config?.categories ?? const <CategoryOut>[]).any(
+                        (cat) =>
+                            cat.id != widget.existing?.id &&
+                            cat.color.toUpperCase() == hex.toUpperCase(),
+                      );
                       return InkWell(
                         borderRadius: BorderRadius.circular(999),
-                        onTap: _submitting ? null : () => setState(() => _selectedColor = hex),
-                        child: Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: c,
-                            shape: BoxShape.circle,
-                            border: selected
-                                ? Border.all(
-                                    color: Theme.of(context).colorScheme.onSurface,
-                                    width: 2.5,
-                                  )
-                                : null,
+                        onTap: _submitting || usedByOther
+                            ? (usedByOther
+                                ? () => setState(() => _error = 'Color already used by another category')
+                                : null)
+                            : () => setState(() {
+                                  _selectedColor = hex;
+                                  _userPickedColor = true;
+                                  _error = null;
+                                }),
+                        child: Opacity(
+                          opacity: usedByOther ? 0.32 : 1.0,
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: c,
+                              shape: BoxShape.circle,
+                              border: selected
+                                  ? Border.all(
+                                      color: Theme.of(context).colorScheme.onSurface,
+                                      width: 2.5,
+                                    )
+                                  : null,
+                            ),
+                            child: selected
+                                ? const Icon(Icons.check, size: 18, color: Colors.white)
+                                : (usedByOther
+                                    ? const Icon(Icons.block, size: 14, color: Colors.white)
+                                    : null),
                           ),
-                          child: selected
-                              ? const Icon(Icons.check, size: 18, color: Colors.white)
-                              : null,
                         ),
                       );
                     }).toList(),
@@ -211,7 +243,10 @@ class _CategoryEditorSheetState extends ConsumerState<_CategoryEditorSheet> {
                         selectedColor: previewColor,
                         onSelected: _submitting
                             ? null
-                            : (_) => setState(() => _selectedIcon = iconName),
+                            : (_) => setState(() {
+                                  _selectedIcon = iconName;
+                                  _userPickedIcon = true;
+                                }),
                       );
                     }).toList(),
                   ),

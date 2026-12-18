@@ -583,7 +583,7 @@
           "income"
         ],
         "summary": "Delete Income",
-        "description": "Soft-delete an income entry idempotently (204 if deleted, 404 if not owned).",
+        "description": "Soft-delete an income entry (and linked duty odometer snapshots) idempotently.",
         "operationId": "delete_income_api_v1_income__income_id__delete",
         "security": [
           {
@@ -625,7 +625,7 @@
           "income"
         ],
         "summary": "Restore Income",
-        "description": "Restore a soft-deleted income entry (supports persistent Undo).",
+        "description": "Restore a soft-deleted income entry and linked duty odometer snapshots.",
         "operationId": "restore_income_api_v1_income__income_id__restore_post",
         "security": [
           {
@@ -651,6 +651,722 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IncomeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders": {
+      "get": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "List Orders",
+        "description": "List individual order entries filtered by date or range, with running totals.",
+        "operationId": "list_orders_api_v1_orders_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Create Order",
+        "description": "Create a per-order delivery entry with client_id idempotency.",
+        "operationId": "create_order_api_v1_orders_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Get Order",
+        "operationId": "get_order_api_v1_orders__order_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Update Order",
+        "operationId": "update_order_api_v1_orders__order_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Delete Order",
+        "operationId": "delete_order_api_v1_orders__order_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orders/{order_id}/restore": {
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Restore Order",
+        "operationId": "restore_order_api_v1_orders__order_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/duty/start": {
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Start Duty",
+        "description": "Record start odometer and clock timestamp for the day's duty.",
+        "operationId": "start_duty_api_v1_duty_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DutyStartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/duty/end": {
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "End Duty",
+        "description": "Close the day's duty with Zomato totals and end odometer, returning full tally & fuel metrics.",
+        "operationId": "end_duty_api_v1_duty_end_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DutyEndRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/days": {
+      "get": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "List Days Metrics",
+        "description": "Return canonical DayMetricsOut list across a date range (single source of truth).",
+        "operationId": "list_days_metrics_api_v1_days_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsListOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/days/{target_date}": {
+      "get": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Get Day Metrics",
+        "description": "Return canonical metrics, orders list, tally, km breakdown, and fuel allocation for a single date.",
+        "operationId": "get_day_metrics_api_v1_days__target_date__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Target Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/days/{target_date}/resolve-missing": {
+      "post": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Resolve Missing Orders",
+        "description": "Create one bulk catch-up order entry matching the missing payout and count for a date.",
+        "operationId": "resolve_missing_orders_api_v1_days__target_date__resolve_missing_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Target Date"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/BulkMissingRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayMetricsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/home": {
+      "get": {
+        "tags": [
+          "orders_and_days"
+        ],
+        "summary": "Get Home Money",
+        "description": "Unified Home payload supporting Today/Week/Month & Earnings/Profit toggles.",
+        "operationId": "get_home_money_api_v1_home_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "today",
+                "week",
+                "month"
+              ],
+              "type": "string",
+              "default": "today",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "earnings",
+                "profit"
+              ],
+              "type": "string",
+              "default": "profit",
+              "title": "Metric"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeMoneyOut"
                 }
               }
             }
@@ -2213,7 +2929,7 @@
           "dashboard"
         ],
         "summary": "Get Dashboard Today",
-        "description": "Return today's earnings/spend summary, goal progress, rolling 7-day totals, and recent spends.",
+        "description": "Return today's earnings/spend summary, goal progress, rolling 7-day totals, and fuel summary.",
         "operationId": "get_dashboard_today_api_v1_dashboard_today_get",
         "security": [
           {
@@ -2736,6 +3452,33 @@
         }
       }
     },
+    "/api/v1/fuel/unlinked": {
+      "get": {
+        "tags": [
+          "fuel"
+        ],
+        "summary": "List Unlinked Petrol",
+        "description": "List Petrol spends that do not yet have linked odometer/litres fuel logs.",
+        "operationId": "list_unlinked_petrol_api_v1_fuel_unlinked_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnlinkedPetrolSpendListOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/fuel/summary": {
       "get": {
         "tags": [
@@ -3185,6 +3928,14 @@
             "type": "array",
             "title": "Archived Categories"
           },
+          "suggested_categories": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestedCategoryOut"
+            },
+            "type": "array",
+            "title": "Suggested Categories",
+            "default": []
+          },
           "category_palette": {
             "items": {
               "type": "string"
@@ -3365,6 +4116,24 @@
           "days_logged"
         ],
         "title": "BestWeekdayOut"
+      },
+      "BulkMissingRequest": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "type": "object",
+        "title": "BulkMissingRequest"
       },
       "CategoryCreate": {
         "properties": {
@@ -3892,6 +4661,26 @@
               }
             ],
             "title": "Last Rate Per Litre"
+          },
+          "unlinked_petrol_count": {
+            "type": "integer",
+            "title": "Unlinked Petrol Count",
+            "default": 0
+          },
+          "full_fills_count": {
+            "type": "integer",
+            "title": "Full Fills Count",
+            "default": 0
+          },
+          "calibration_status": {
+            "type": "string",
+            "title": "Calibration Status",
+            "default": "need_2_full_fills"
+          },
+          "fuel_confidence": {
+            "type": "string",
+            "title": "Fuel Confidence",
+            "default": "insufficient_data"
           }
         },
         "type": "object",
@@ -4032,6 +4821,454 @@
         ],
         "title": "DashboardTodayOut"
       },
+      "DayFuelMetrics": {
+        "properties": {
+          "litres": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Litres"
+          },
+          "fuel_used_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Used Cost"
+          },
+          "petrol_bought": {
+            "type": "string",
+            "title": "Petrol Bought",
+            "default": "0.00"
+          },
+          "day_mileage_km_l": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Mileage Km L"
+          },
+          "cost_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Km"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "estimated",
+              "insufficient_data"
+            ],
+            "title": "Confidence",
+            "default": "insufficient_data"
+          },
+          "calibration_status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "need_2_full_fills"
+            ],
+            "title": "Calibration Status",
+            "default": "need_2_full_fills"
+          },
+          "full_fills_count": {
+            "type": "integer",
+            "title": "Full Fills Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "DayFuelMetrics"
+      },
+      "DayMetricsListOut": {
+        "properties": {
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DayMetricsOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_date",
+          "to_date",
+          "items"
+        ],
+        "title": "DayMetricsListOut"
+      },
+      "DayMetricsOut": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "earnings": {
+            "type": "string",
+            "title": "Earnings",
+            "default": "0.00"
+          },
+          "earnings_source": {
+            "type": "string",
+            "enum": [
+              "day_entry",
+              "orders",
+              "none"
+            ],
+            "title": "Earnings Source",
+            "default": "none"
+          },
+          "spend": {
+            "type": "string",
+            "title": "Spend",
+            "default": "0.00"
+          },
+          "net_profit": {
+            "type": "string",
+            "title": "Net Profit",
+            "default": "0.00"
+          },
+          "keep_percent": {
+            "type": "string",
+            "title": "Keep Percent",
+            "default": "0.00"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count",
+            "default": 0
+          },
+          "hours_worked": {
+            "type": "string",
+            "title": "Hours Worked",
+            "default": "0.00"
+          },
+          "per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Order"
+          },
+          "per_hour": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Hour"
+          },
+          "order_km": {
+            "type": "string",
+            "title": "Order Km",
+            "default": "0.0"
+          },
+          "day_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Km"
+          },
+          "dead_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dead Km"
+          },
+          "productive_km_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productive Km Percent"
+          },
+          "earnings_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings Per Km"
+          },
+          "pay_per_order_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Per Order Km"
+          },
+          "income_after_fuel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income After Fuel"
+          },
+          "income_after_fuel_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income After Fuel Per Km"
+          },
+          "duty_state": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "closed"
+            ],
+            "title": "Duty State",
+            "default": "not_started"
+          },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometer_end_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer End Km"
+          },
+          "duty_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Started At"
+          },
+          "duty_ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Ended At"
+          },
+          "tally": {
+            "$ref": "#/components/schemas/DayTallySummary"
+          },
+          "fuel": {
+            "$ref": "#/components/schemas/DayFuelMetrics"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/OrderOut"
+            },
+            "type": "array",
+            "title": "Orders"
+          },
+          "day_entries": {
+            "items": {
+              "$ref": "#/components/schemas/IncomeOut"
+            },
+            "type": "array",
+            "title": "Day Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "tally",
+          "fuel"
+        ],
+        "title": "DayMetricsOut"
+      },
+      "DayTallySummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "no_data",
+              "open",
+              "matched",
+              "missing",
+              "check"
+            ],
+            "title": "Status",
+            "default": "no_data"
+          },
+          "badge_label": {
+            "type": "string",
+            "title": "Badge Label",
+            "default": "No entries"
+          },
+          "earnings_diff": {
+            "type": "string",
+            "title": "Earnings Diff",
+            "default": "0.00"
+          },
+          "tips_diff": {
+            "type": "string",
+            "title": "Tips Diff",
+            "default": "0.00"
+          },
+          "count_diff": {
+            "type": "integer",
+            "title": "Count Diff",
+            "default": 0
+          },
+          "km_status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "check",
+              "no_km"
+            ],
+            "title": "Km Status",
+            "default": "no_km"
+          },
+          "can_resolve_missing": {
+            "type": "boolean",
+            "title": "Can Resolve Missing",
+            "default": false
+          },
+          "missing_payout": {
+            "type": "string",
+            "title": "Missing Payout",
+            "default": "0.00"
+          },
+          "missing_orders_count": {
+            "type": "integer",
+            "title": "Missing Orders Count",
+            "default": 0
+          },
+          "orders_payout_sum": {
+            "type": "string",
+            "title": "Orders Payout Sum",
+            "default": "0.00"
+          },
+          "orders_tip_sum": {
+            "type": "string",
+            "title": "Orders Tip Sum",
+            "default": "0.00"
+          },
+          "orders_count_sum": {
+            "type": "integer",
+            "title": "Orders Count Sum",
+            "default": 0
+          },
+          "day_entry_order_earnings": {
+            "type": "string",
+            "title": "Day Entry Order Earnings",
+            "default": "0.00"
+          },
+          "day_entry_incentive": {
+            "type": "string",
+            "title": "Day Entry Incentive",
+            "default": "0.00"
+          },
+          "day_entry_tips": {
+            "type": "string",
+            "title": "Day Entry Tips",
+            "default": "0.00"
+          },
+          "day_entry_orders_count": {
+            "type": "integer",
+            "title": "Day Entry Orders Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "DayTallySummary"
+      },
       "DeleteMeRequest": {
         "properties": {
           "password": {
@@ -4046,6 +5283,196 @@
           "password"
         ],
         "title": "DeleteMeRequest"
+      },
+      "DutyEndRequest": {
+        "properties": {
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "order_earnings": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Order Earnings",
+            "default": "0.00"
+          },
+          "incentive": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Incentive",
+            "default": "0.00"
+          },
+          "tips": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tips",
+            "default": "0.00"
+          },
+          "orders_count": {
+            "type": "integer",
+            "maximum": 9999.0,
+            "minimum": 0.0,
+            "title": "Orders Count",
+            "default": 0
+          },
+          "hours_worked": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99.99,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Hours Worked",
+            "default": "0.00"
+          },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometer_end_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer End Km"
+          },
+          "duty_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Started At"
+          },
+          "duty_ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Duty Ended At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "type": "object",
+        "title": "DutyEndRequest"
+      },
+      "DutyStartRequest": {
+        "properties": {
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "odometer_start_km"
+        ],
+        "title": "DutyStartRequest"
       },
       "FuelEstimateOut": {
         "properties": {
@@ -4290,6 +5717,18 @@
             "type": "boolean",
             "title": "Odometer Reset",
             "default": false
+          },
+          "spend_entry_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Entry Id"
           },
           "note": {
             "anyOf": [
@@ -4855,6 +6294,48 @@
             "type": "string",
             "title": "Fuel Cost"
           },
+          "petrol_bought": {
+            "type": "string",
+            "title": "Petrol Bought",
+            "default": "0.00"
+          },
+          "fuel_log_cost": {
+            "type": "string",
+            "title": "Fuel Log Cost",
+            "default": "0.00"
+          },
+          "fuel_used_litres": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Used Litres"
+          },
+          "fuel_used_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Used Cost"
+          },
+          "fuel_confidence": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "estimated",
+              "insufficient_data"
+            ],
+            "title": "Fuel Confidence",
+            "default": "insufficient_data"
+          },
           "fills_count": {
             "type": "integer",
             "title": "Fills Count"
@@ -4914,6 +6395,17 @@
             ],
             "title": "Earnings Per Km"
           },
+          "income_after_fuel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income After Fuel"
+          },
           "net_after_fuel": {
             "anyOf": [
               {
@@ -4924,6 +6416,45 @@
               }
             ],
             "title": "Net After Fuel"
+          },
+          "km_coverage_days": {
+            "type": "integer",
+            "title": "Km Coverage Days",
+            "default": 0
+          },
+          "total_logged_days": {
+            "type": "integer",
+            "title": "Total Logged Days",
+            "default": 0
+          },
+          "unlinked_petrol_count": {
+            "type": "integer",
+            "title": "Unlinked Petrol Count",
+            "default": 0
+          },
+          "unlinked_petrol_amount": {
+            "type": "string",
+            "title": "Unlinked Petrol Amount",
+            "default": "0.00"
+          },
+          "full_fills_count": {
+            "type": "integer",
+            "title": "Full Fills Count",
+            "default": 0
+          },
+          "calibration_status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "need_2_full_fills"
+            ],
+            "title": "Calibration Status",
+            "default": "need_2_full_fills"
+          },
+          "needs_calibration_nudge": {
+            "type": "boolean",
+            "title": "Needs Calibration Nudge",
+            "default": false
           },
           "lifetime_avg_mileage": {
             "anyOf": [
@@ -5077,6 +6608,325 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HomeMoneyOut": {
+        "properties": {
+          "period": {
+            "type": "string",
+            "enum": [
+              "today",
+              "week",
+              "month"
+            ],
+            "title": "Period"
+          },
+          "metric": {
+            "type": "string",
+            "enum": [
+              "earnings",
+              "profit"
+            ],
+            "title": "Metric"
+          },
+          "from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "From Date"
+          },
+          "to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "To Date"
+          },
+          "prev_from_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Prev From Date"
+          },
+          "prev_to_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Prev To Date"
+          },
+          "headline_amount": {
+            "type": "string",
+            "title": "Headline Amount"
+          },
+          "earned": {
+            "type": "string",
+            "title": "Earned"
+          },
+          "spent": {
+            "type": "string",
+            "title": "Spent"
+          },
+          "net_profit": {
+            "type": "string",
+            "title": "Net Profit"
+          },
+          "keep_percent": {
+            "type": "string",
+            "title": "Keep Percent"
+          },
+          "previous_headline_amount": {
+            "type": "string",
+            "title": "Previous Headline Amount"
+          },
+          "change_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent"
+          },
+          "daily_goal": {
+            "type": "string",
+            "title": "Daily Goal"
+          },
+          "goal_target_for_period": {
+            "type": "string",
+            "title": "Goal Target For Period"
+          },
+          "goal_progress_percent": {
+            "type": "string",
+            "title": "Goal Progress Percent"
+          },
+          "goal_reached": {
+            "type": "boolean",
+            "title": "Goal Reached"
+          },
+          "days_elapsed": {
+            "type": "integer",
+            "title": "Days Elapsed"
+          },
+          "total_days_in_period": {
+            "type": "integer",
+            "title": "Total Days In Period"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count"
+          },
+          "hours_worked": {
+            "type": "string",
+            "title": "Hours Worked"
+          },
+          "per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Order"
+          },
+          "day_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Km"
+          },
+          "earnings_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings Per Km"
+          },
+          "km_coverage_days": {
+            "type": "integer",
+            "title": "Km Coverage Days",
+            "default": 0
+          },
+          "total_logged_days": {
+            "type": "integer",
+            "title": "Total Logged Days",
+            "default": 0
+          },
+          "today_duty_state": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "in_progress",
+              "closed"
+            ],
+            "title": "Today Duty State",
+            "default": "not_started"
+          },
+          "today_tally_status": {
+            "type": "string",
+            "enum": [
+              "no_data",
+              "open",
+              "matched",
+              "missing",
+              "check"
+            ],
+            "title": "Today Tally Status",
+            "default": "no_data"
+          },
+          "today_tally_label": {
+            "type": "string",
+            "title": "Today Tally Label",
+            "default": "No entries"
+          },
+          "today_orders_count": {
+            "type": "integer",
+            "title": "Today Orders Count",
+            "default": 0
+          },
+          "today_hours_worked": {
+            "type": "string",
+            "title": "Today Hours Worked",
+            "default": "0.00"
+          },
+          "today_day_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Day Km"
+          },
+          "today_order_km": {
+            "type": "string",
+            "title": "Today Order Km",
+            "default": "0.0"
+          },
+          "today_per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today Per Order"
+          },
+          "monday_recap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monday Recap"
+          },
+          "due_soon_targets_count": {
+            "type": "integer",
+            "title": "Due Soon Targets Count",
+            "default": 0
+          },
+          "fuel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DashboardFuelSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/SmartInsightOut"
+            },
+            "type": "array",
+            "title": "Insights"
+          },
+          "top_targets": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardTargetSummary"
+            },
+            "type": "array",
+            "title": "Top Targets"
+          },
+          "recent_spends": {
+            "items": {
+              "$ref": "#/components/schemas/SpendOut"
+            },
+            "type": "array",
+            "title": "Recent Spends"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "metric",
+          "from_date",
+          "to_date",
+          "prev_from_date",
+          "prev_to_date",
+          "headline_amount",
+          "earned",
+          "spent",
+          "net_profit",
+          "keep_percent",
+          "previous_headline_amount",
+          "daily_goal",
+          "goal_target_for_period",
+          "goal_progress_percent",
+          "goal_reached",
+          "days_elapsed",
+          "total_days_in_period",
+          "orders_count",
+          "hours_worked"
+        ],
+        "title": "HomeMoneyOut"
+      },
+      "HourlyEarningSlotOut": {
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "title": "Hour"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "earnings": {
+            "type": "string",
+            "title": "Earnings"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count"
+          },
+          "hours_logged": {
+            "type": "integer",
+            "title": "Hours Logged",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "hour",
+          "label",
+          "earnings",
+          "orders_count"
+        ],
+        "title": "HourlyEarningSlotOut"
+      },
       "IncomeAnalysisOut": {
         "properties": {
           "period": {
@@ -5157,6 +7007,82 @@
               }
             ],
             "title": "Change Percent"
+          },
+          "order_km": {
+            "type": "string",
+            "title": "Order Km",
+            "default": "0.0"
+          },
+          "day_km": {
+            "type": "string",
+            "title": "Day Km",
+            "default": "0.0"
+          },
+          "dead_km": {
+            "type": "string",
+            "title": "Dead Km",
+            "default": "0.0"
+          },
+          "productive_km_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productive Km Percent"
+          },
+          "pay_per_order_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Per Order Km"
+          },
+          "earnings_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earnings Per Km"
+          },
+          "km_coverage_days": {
+            "type": "integer",
+            "title": "Km Coverage Days",
+            "default": 0
+          },
+          "total_logged_days": {
+            "type": "integer",
+            "title": "Total Logged Days",
+            "default": 0
+          },
+          "best_time_slot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HourlyEarningSlotOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hourly_slots": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyEarningSlotOut"
+            },
+            "type": "array",
+            "title": "Hourly Slots",
+            "default": []
           }
         },
         "type": "object",
@@ -5244,6 +7170,62 @@
             ],
             "title": "Hours Worked",
             "default": "0.00"
+          },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometer_end_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer End Km"
+          },
+          "duty_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Started At"
+          },
+          "duty_ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Ended At"
           },
           "note": {
             "anyOf": [
@@ -5338,6 +7320,52 @@
           "hours_worked": {
             "type": "string",
             "title": "Hours Worked"
+          },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometer_end_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer End Km"
+          },
+          "duty_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Started At"
+          },
+          "duty_ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Ended At"
           },
           "note": {
             "anyOf": [
@@ -5532,6 +7560,62 @@
             ],
             "title": "Hours Worked"
           },
+          "odometer_start_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer Start Km"
+          },
+          "odometer_end_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 999999.9,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odometer End Km"
+          },
+          "duty_started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Started At"
+          },
+          "duty_ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duty Ended At"
+          },
           "note": {
             "anyOf": [
               {
@@ -5720,6 +7804,470 @@
           "updated_at"
         ],
         "title": "OdometerReadingOut"
+      },
+      "OrderCreate": {
+        "properties": {
+          "order_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Order Date"
+          },
+          "ordered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ordered At"
+          },
+          "payout": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Payout"
+          },
+          "tip": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tip",
+            "default": "0.00"
+          },
+          "pickup_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Pickup Km",
+            "default": "0.0"
+          },
+          "drop_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Drop Km",
+            "default": "0.0"
+          },
+          "order_count": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Order Count",
+            "default": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "cancelled_paid",
+              "other",
+              "bulk"
+            ],
+            "title": "Kind",
+            "default": "delivered"
+          },
+          "restaurant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payout"
+        ],
+        "title": "OrderCreate"
+      },
+      "OrderListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OrderOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "running_payout": {
+            "type": "string",
+            "title": "Running Payout",
+            "default": "0.00"
+          },
+          "running_tip": {
+            "type": "string",
+            "title": "Running Tip",
+            "default": "0.00"
+          },
+          "running_total": {
+            "type": "string",
+            "title": "Running Total",
+            "default": "0.00"
+          },
+          "running_orders_count": {
+            "type": "integer",
+            "title": "Running Orders Count",
+            "default": 0
+          },
+          "running_order_km": {
+            "type": "string",
+            "title": "Running Order Km",
+            "default": "0.0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "OrderListOut"
+      },
+      "OrderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "order_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Order Date"
+          },
+          "ordered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ordered At"
+          },
+          "payout": {
+            "type": "string",
+            "title": "Payout"
+          },
+          "tip": {
+            "type": "string",
+            "title": "Tip"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "pickup_km": {
+            "type": "string",
+            "title": "Pickup Km"
+          },
+          "drop_km": {
+            "type": "string",
+            "title": "Drop Km"
+          },
+          "order_km": {
+            "type": "string",
+            "title": "Order Km"
+          },
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "delivered",
+              "cancelled_paid",
+              "other",
+              "bulk"
+            ],
+            "title": "Kind"
+          },
+          "restaurant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "pay_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pay Per Km"
+          },
+          "is_low_pay": {
+            "type": "boolean",
+            "title": "Is Low Pay",
+            "default": false
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "order_date",
+          "ordered_at",
+          "payout",
+          "tip",
+          "total",
+          "pickup_km",
+          "drop_km",
+          "order_km",
+          "order_count",
+          "kind",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "OrderOut"
+      },
+      "OrderUpdate": {
+        "properties": {
+          "order_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Date"
+          },
+          "ordered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered At"
+          },
+          "payout": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payout"
+          },
+          "tip": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 99999.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tip"
+          },
+          "pickup_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickup Km"
+          },
+          "drop_km": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 60.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop Km"
+          },
+          "order_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Count"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "delivered",
+                  "cancelled_paid",
+                  "other",
+                  "bulk"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "restaurant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "OrderUpdate"
       },
       "PeriodChangeOut": {
         "properties": {
@@ -6002,6 +8550,48 @@
             "title": "Fuel Cost",
             "default": "0.00"
           },
+          "petrol_bought": {
+            "type": "string",
+            "title": "Petrol Bought",
+            "default": "0.00"
+          },
+          "fuel_log_cost": {
+            "type": "string",
+            "title": "Fuel Log Cost",
+            "default": "0.00"
+          },
+          "fuel_used_litres": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Used Litres"
+          },
+          "fuel_used_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fuel Used Cost"
+          },
+          "fuel_confidence": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "estimated",
+              "insufficient_data"
+            ],
+            "title": "Fuel Confidence",
+            "default": "insufficient_data"
+          },
           "average_mileage": {
             "anyOf": [
               {
@@ -6046,6 +8636,17 @@
             ],
             "title": "Earnings Per Km"
           },
+          "income_after_fuel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income After Fuel"
+          },
           "net_after_fuel": {
             "anyOf": [
               {
@@ -6067,6 +8668,35 @@
               }
             ],
             "title": "Fuel Percent Of Income"
+          },
+          "km_coverage_days": {
+            "type": "integer",
+            "title": "Km Coverage Days",
+            "default": 0
+          },
+          "total_logged_days": {
+            "type": "integer",
+            "title": "Total Logged Days",
+            "default": 0
+          },
+          "unlinked_petrol_count": {
+            "type": "integer",
+            "title": "Unlinked Petrol Count",
+            "default": 0
+          },
+          "full_fills_count": {
+            "type": "integer",
+            "title": "Full Fills Count",
+            "default": 0
+          },
+          "calibration_status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "need_2_full_fills"
+            ],
+            "title": "Calibration Status",
+            "default": "need_2_full_fills"
           }
         },
         "type": "object",
@@ -6667,6 +9297,45 @@
         "type": "object",
         "title": "SpendUpdate"
       },
+      "SuggestedCategoryOut": {
+        "properties": {
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "system_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "icon",
+          "color"
+        ],
+        "title": "SuggestedCategoryOut"
+      },
       "TargetCreate": {
         "properties": {
           "name": {
@@ -7016,6 +9685,90 @@
           "percent"
         ],
         "title": "TopSpendCategoryOut"
+      },
+      "UnlinkedPetrolSpendListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnlinkedPetrolSpendOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "total_amount": {
+            "type": "string",
+            "title": "Total Amount",
+            "default": "0.00"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "UnlinkedPetrolSpendListOut"
+      },
+      "UnlinkedPetrolSpendOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "entry_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Entry Date"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "category_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Name"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entry_date",
+          "amount",
+          "category",
+          "created_at"
+        ],
+        "title": "UnlinkedPetrolSpendOut"
       },
       "UpdateMeRequest": {
         "properties": {

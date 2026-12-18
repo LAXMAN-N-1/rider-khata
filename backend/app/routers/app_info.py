@@ -12,6 +12,7 @@ from app.core.constants import (
     MAX_QUICK_ADDS_PER_USER,
     MAX_TARGET_AMOUNT,
     MIN_SPEND_AMOUNT,
+    SUGGESTED_SPEND_CATEGORIES,
     TARGET_TYPES,
 )
 from app.core.db import get_db
@@ -50,10 +51,19 @@ class CurrencyConfigOut(BaseModel):
     locale: str
 
 
+class SuggestedCategoryOut(BaseModel):
+    slug: str
+    system_key: str | None = None
+    name: str
+    icon: str
+    color: str
+
+
 class AppConfigOut(BaseModel):
     version: AppVersionOut
     categories: list[CategoryOut]
     archived_categories: list[CategoryOut]
+    suggested_categories: list[SuggestedCategoryOut] = []
     category_palette: list[str]
     category_icons: list[str]
     target_types: list[TargetTypeOut]
@@ -103,6 +113,7 @@ def get_app_config(
         ),
         categories=active,
         archived_categories=archived,
+        suggested_categories=[SuggestedCategoryOut(**s) for s in SUGGESTED_SPEND_CATEGORIES],
         category_palette=list(CATEGORY_COLOR_PALETTE),
         category_icons=list(CATEGORY_ICON_KEYS),
         target_types=[TargetTypeOut(**t) for t in TARGET_TYPES],

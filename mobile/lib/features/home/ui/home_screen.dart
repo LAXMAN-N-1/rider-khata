@@ -8,19 +8,18 @@ import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
-import 'package:rider_khata/core/offline/app_database.dart';
-import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
-import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
+import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/fuel/ui/vehicle_settings_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
-import 'package:rider_khata/features/reports/providers/reports_provider.dart';
+import 'package:rider_khata/features/orders/providers/orders_provider.dart';
+import 'package:rider_khata/features/orders/ui/add_order_sheet.dart';
+import 'package:rider_khata/features/orders/ui/duty_sheets.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
-import 'package:rider_khata/features/targets/providers/targets_provider.dart';
 
 const _uuid = Uuid();
 
@@ -36,7 +35,9 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
-    final dashboardAsync = ref.watch(dashboardTodayProvider);
+    final homeAsync = ref.watch(homeMoneyProvider);
+    final period = ref.watch(homePeriodProvider);
+    final metric = ref.watch(homeMetricProvider);
     final quickAddsAsync = ref.watch(quickAddsProvider);
     final user = auth.user;
 
@@ -59,9 +60,9 @@ class HomeScreen extends ConsumerWidget {
         child: RefreshIndicator(
           onRefresh: () async {
             refreshAllLedgerData(ref);
-            await ref.read(dashboardTodayProvider.future);
+            await ref.read(homeMoneyProvider.future);
           },
-          child: dashboardAsync.when(
+          child: homeAsync.when(
             loading: () => const HomeSkeletonView(),
             error: (err, _) => ListView(
               padding: const EdgeInsets.all(16),
@@ -77,10 +78,7 @@ class HomeScreen extends ConsumerWidget {
                           color: AppColors.primaryRed,
                         ),
                         const SizedBox(height: 12),
-                        Text(
-                          err.toString(),
-                          textAlign: TextAlign.center,
-                        ),
+                        Text(err.toString(), textAlign: TextAlign.center),
                         const SizedBox(height: 16),
                         FilledButton.icon(
                           onPressed: () => refreshAllLedgerData(ref),
@@ -93,54 +91,60 @@ class HomeScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            data: (dash) {
+            data: (home) {
               final quickAdds = quickAddsAsync.valueOrNull ?? const <QuickAddOut>[];
-              final queueItems =
-                  ref.watch(syncQueueItemsProvider).valueOrNull ?? const <SyncQueueItem>[];
-              final recentSpends =
-                  applyOfflineSpendOverlay(dash.recentSpends, queueItems).take(5).toList();
-              final insights =
-                  ref.watch(reportSummaryProvider).valueOrNull?.insights ?? const <SmartInsightOut>[];
-              final allTargets =
-                  ref.watch(targetsListProvider).valueOrNull ?? const <TargetOut>[];
-              final totalDailyNeeded = allTargets
-                  .where((t) => t.status == 'active')
-                  .fold<int>(0, (s, t) => s + (t.dailyNeededPaise ?? 0));
-              final showTargetWarning = dash.dailyGoalPaise > 0 &&
-                  totalDailyNeeded > (dash.dailyGoalPaise * 0.75);
-
               return TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 320),
+                duration: const Duration(milliseconds: 280),
                 curve: Curves.easeOutCubic,
                 builder: (context, anim, child) => Opacity(
                   opacity: anim,
                   child: Transform.translate(
-                    offset: Offset(0, (1 - anim) * 14),
+                    offset: Offset(0, (1 - anim) * 10),
                     child: child,
                   ),
                 ),
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                   children: [
-                    _DailyGoalCard(
-                      dashboard: dash,
-                      onEditGoal: () => _showEditGoalDialog(context, ref, dash.dailyGoalPaise),
+                    // 1. Money card (Today | Week | Month + Profit | Earnings)
+                    _HomeMoneyCard(
+                      home: home,
+                      period: period,
+                      metric: metric,
+                      onSelectPeriod: (p) => ref.read(homePeriodProvider.notifier).select(p),
+                      onSelectMetric: (m) => ref.read(homeMetricProvider.notifier).select(m),
+                      onEditGoal: () => _showEditGoalDialog(context, ref, home.dailyGoalPaise),
+                      onWhyNumber: () => _showWhyMoneyDialog(context, home),
                     ),
-                    if (showTargetWarning) ...[
-                      const SizedBox(height: 12),
-                      _TargetGoalWarningCard(
-                        neededPerDayPaise: totalDailyNeeded,
-                        dailyGoalPaise: dash.dailyGoalPaise,
+                    const SizedBox(height: 12),
+                    // 2. Today's duty card (orders, km, hours, tally badge, Start/End duty)
+                    _TodayDutyCard(
+                      home: home,
+                      onAddOrder: () => showAddOrderSheet(context),
+                      onStartDuty: () => showStartDutySheet(
+                        context,
+                        date: IstDateHelper.todayIstString(),
+                        lastOdometerKm: home.fuel?.lastOdometerKm,
                       ),
-                    ],
+                      onEndDuty: () async {
+                        final todayStr = IstDateHelper.todayIstString();
+                        final day = await ref.read(ordersRepositoryProvider).getDayMetrics(todayStr);
+                        if (!context.mounted) return;
+                        await showEndDutySheet(
+                          context,
+                          day: day,
+                          lastOdometerKm: home.fuel?.lastOdometerKm,
+                        );
+                      },
+                      onTapTargetsBadge: () => DefaultTabController.maybeOf(context),
+                    ),
                     const SizedBox(height: 12),
-                    _NetProfitCard(dashboard: dash),
-                    const SizedBox(height: 12),
+                    // 3. Quick Add card (4 chips + More, Petrol asks optional Odometer)
                     _QuickAddCard(
                       quickAdds: quickAdds,
                       config: auth.config,
-                      onTapQuickAdd: (qa) => _logQuickAdd(context, ref, qa),
+                      onTapQuickAdd: (qa) => _handleQuickAddTap(context, ref, qa, home),
                       onLongPressQuickAdd: (qa) =>
                           _showQuickAddManageDialog(context, ref, qa, auth.config),
                       onTapNew: () => _showQuickAddFormDialog(
@@ -151,30 +155,20 @@ class HomeScreen extends ConsumerWidget {
                         quickAdds,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _TodayCard(dashboard: dash),
-                    if (dash.fuel != null) ...[
+                    if (home.fuel != null) ...[
                       const SizedBox(height: 12),
+                      // 4. Bike card
                       _HomeFuelCard(
-                        fuel: dash.fuel!,
+                        fuel: home.fuel!,
                         onTap: () => context.push('/fuel'),
                         onUpdateOdometer: () => showUpdateOdometerDialog(context, ref),
                       ),
                     ],
-                    if (insights.isNotEmpty) ...[
+                    if ((home.insights?.isNotEmpty ?? false)) ...[
                       const SizedBox(height: 12),
-                      _HomeInsightsCard(insights: insights.take(2).toList()),
+                      // 5. One insight at a time (swipe for more)
+                      _SwipeableInsightsCard(insights: home.insights!),
                     ],
-                    const SizedBox(height: 12),
-                    _Last7DaysCard(summary: dash.last7Days),
-                    const SizedBox(height: 12),
-                    _TargetsPreviewCard(targets: dash.topTargets),
-                    const SizedBox(height: 12),
-                    _RecentSpendsCard(
-                      spends: recentSpends,
-                      config: auth.config,
-                      onTapSpend: (spend) => showAddEntrySheet(context, editingSpend: spend),
-                    ),
                   ],
                 ),
               );
@@ -185,7 +179,213 @@ class HomeScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _logQuickAdd(
+  void _showWhyMoneyDialog(BuildContext context, HomeMoneyOut home) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('How this is calculated'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Period: ${IstDateHelper.formatFriendlyDate(home.fromDate)} – ${IstDateHelper.formatFriendlyDate(home.toDate)}',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            _FormulaRow('Earned', MoneyFormatter.formatInr(home.earnedPaise, showPlusSign: true)),
+            _FormulaRow('Spent', '-${MoneyFormatter.formatInr(home.spentPaise)}'),
+            const Divider(height: 14),
+            _FormulaRow('Net profit', MoneyFormatter.formatInr(home.netProfitPaise, showPlusSign: true)),
+            if (home.earningsPerKmPaise != null)
+              _FormulaRow(
+                'Earnings / km (${home.kmCoverageDays} of ${home.totalLoggedDays} days)',
+                MoneyFormatter.formatInr(home.earningsPerKmPaise!, showDecimals: true),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              'Day earnings come from closed day entries, or live orders when duty is still open — never double counted.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleQuickAddTap(
+    BuildContext context,
+    WidgetRef ref,
+    QuickAddOut qa,
+    HomeMoneyOut home,
+  ) async {
+    final config = ref.read(authProvider).config;
+    final catMatch = CategoriesHelper.effectiveCategories(config)
+        .where((c) => c.slug == qa.category)
+        .firstOrNull;
+    final isPetrol = qa.category == 'petrol' || catMatch?.systemKey == 'petrol';
+
+    if (isPetrol && context.mounted) {
+      final result = await _showPetrolOdoPrompt(
+        context,
+        qa: qa,
+        lastOdometerKm: home.fuel?.lastOdometerKm,
+        lastRatePaise: home.fuel?.lastRatePerLitrePaise,
+      );
+      if (result == null || !context.mounted) return;
+      if (result.odometerKm != null && result.litres != null && result.ratePaise != null) {
+        await _logPetrolQuickAddWithOdo(
+          context,
+          ref,
+          qa: qa,
+          odometerKm: result.odometerKm!,
+          litres: result.litres!,
+          ratePaise: result.ratePaise!,
+        );
+        return;
+      }
+    }
+
+    if (!context.mounted) return;
+    await _logQuickAddSpend(context, ref, qa);
+  }
+
+  Future<_PetrolQuickOdoResult?> _showPetrolOdoPrompt(
+    BuildContext context, {
+    required QuickAddOut qa,
+    String? lastOdometerKm,
+    int? lastRatePaise,
+  }) {
+    final odoCtrl = TextEditingController();
+    final rateCtrl = TextEditingController(
+      text: lastRatePaise != null && lastRatePaise > 0
+          ? (lastRatePaise / 100.0).toStringAsFixed(2)
+          : '',
+    );
+    return showDialog<_PetrolQuickOdoResult>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Add odometer now to track mileage, or skip to mark for later.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: odoCtrl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d?)?')),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Odometer now? (optional)',
+                suffixText: 'km',
+                helperText: lastOdometerKm != null ? 'Last: $lastOdometerKm km' : null,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: rateCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'^\d{0,3}(\.\d{0,2})?')),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Petrol rate (₹/L)',
+                prefixText: '${MoneyFormatter.currencySymbol} ',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(const _PetrolQuickOdoResult.skip()),
+            child: const Text('Skip odometer'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final odo = double.tryParse(odoCtrl.text.trim());
+              final rate = double.tryParse(rateCtrl.text.trim());
+              if (odo == null || rate == null || rate < 50 || rate > 250) {
+                Navigator.of(ctx).pop(const _PetrolQuickOdoResult.skip());
+                return;
+              }
+              final litres = (qa.amountPaise / 100.0) / rate;
+              Navigator.of(ctx).pop(
+                _PetrolQuickOdoResult(
+                  odometerKm: odo,
+                  litres: litres,
+                  ratePaise: (rate * 100).round(),
+                ),
+              );
+            },
+            child: const Text('Save fill'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _logPetrolQuickAddWithOdo(
+    BuildContext context,
+    WidgetRef ref, {
+    required QuickAddOut qa,
+    required double odometerKm,
+    required double litres,
+    required int ratePaise,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final fuelRepo = ref.read(fuelRepositoryProvider);
+    try {
+      final created = await fuelRepo.createFuelLog(
+        FuelLogCreate(
+          logDate: IstDateHelper.todayIstString(),
+          odometerKm: odometerKm.toStringAsFixed(1),
+          litres: litres.toStringAsFixed(2),
+          pricePerLitrePaise: ratePaise,
+          amountPaise: qa.amountPaise,
+          isFullTank: true,
+          note: qa.label,
+          clientId: _uuid.v4(),
+        ),
+      );
+      refreshAllLedgerData(ref);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 5),
+            content: Text(
+              created.mileageKmPerL != null
+                  ? 'Fuel logged (${MoneyFormatter.formatInr(qa.amountPaise)}) • ${created.mileageKmPerL} km/l'
+                  : 'Fuel logged (${MoneyFormatter.formatInr(qa.amountPaise)}) @ ${odometerKm.toStringAsFixed(1)} km',
+            ),
+            action: SnackBarAction(
+              label: AppStrings.undo,
+              onPressed: () async {
+                await fuelRepo.deleteFuelLog(created.id, clientId: created.clientId);
+                refreshAllLedgerData(ref);
+              },
+            ),
+          ),
+        );
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.detail)));
+    }
+  }
+
+  Future<void> _logQuickAddSpend(
     BuildContext context,
     WidgetRef ref,
     QuickAddOut qa,
@@ -203,40 +403,25 @@ class HomeScreen extends ConsumerWidget {
         ),
       );
       refreshAllLedgerData(ref);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 5),
-          content: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  created.id.startsWith('offline-')
-                      ? 'Saved offline: ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})'
-                      : 'Logged ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})',
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  messenger.hideCurrentSnackBar();
-                  showAddEntrySheet(context, editingSpend: created);
-                },
-                child: const Text(
-                  AppStrings.edit,
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 5),
+            content: Text(
+              created.id.startsWith('offline-')
+                  ? 'Saved offline: ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})'
+                  : 'Logged ${qa.label} (${MoneyFormatter.formatInr(qa.amountPaise)})',
+            ),
+            action: SnackBarAction(
+              label: AppStrings.undo,
+              onPressed: () async {
+                await repo.deleteSpend(created.id, clientId: created.clientId);
+                refreshAllLedgerData(ref);
+              },
+            ),
           ),
-          action: SnackBarAction(
-            label: AppStrings.undo,
-            onPressed: () async {
-              await repo.deleteSpend(created.id, clientId: created.clientId);
-              refreshAllLedgerData(ref);
-            },
-          ),
-        ),
-      );
+        );
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.detail)));
     }
@@ -255,7 +440,6 @@ class HomeScreen extends ConsumerWidget {
         maxGoalPaise: maxPaise,
       ),
     );
-
     if (newPaise != null && context.mounted) {
       try {
         await ref.read(authProvider.notifier).updateMe(
@@ -335,6 +519,794 @@ class HomeScreen extends ConsumerWidget {
     if (saved == true) {
       refreshAllLedgerData(ref);
     }
+  }
+}
+
+class _PetrolQuickOdoResult {
+  final double? odometerKm;
+  final double? litres;
+  final int? ratePaise;
+
+  const _PetrolQuickOdoResult({
+    this.odometerKm,
+    this.litres,
+    this.ratePaise,
+  });
+
+  const _PetrolQuickOdoResult.skip()
+      : odometerKm = null,
+        litres = null,
+        ratePaise = null;
+}
+
+class _FormulaRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _FormulaRow(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(child: Text(label)),
+          Text(value, style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeMoneyCard extends StatelessWidget {
+  final HomeMoneyOut home;
+  final String period;
+  final String metric;
+  final ValueChanged<String> onSelectPeriod;
+  final ValueChanged<String> onSelectMetric;
+  final VoidCallback onEditGoal;
+  final VoidCallback onWhyNumber;
+
+  const _HomeMoneyCard({
+    required this.home,
+    required this.period,
+    required this.metric,
+    required this.onSelectPeriod,
+    required this.onSelectMetric,
+    required this.onEditGoal,
+    required this.onWhyNumber,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isProfit = metric == 'profit';
+    final isPositive = home.headlineAmountPaise >= 0;
+    final accent = isPositive ? AppColors.successGreen : AppColors.negativeRed;
+    final pct = (double.tryParse(home.goalProgressPercent) ?? 0).clamp(0.0, 100.0);
+    final changeNum = double.tryParse(home.changePercent ?? '');
+
+    return Card(
+      color: accent.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: accent.withValues(alpha: 0.28)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onWhyNumber,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Period & Metric toggles
+              Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      segments: const [
+                        ButtonSegment(value: 'today', label: Text('Today')),
+                        ButtonSegment(value: 'week', label: Text('Week')),
+                        ButtonSegment(value: 'month', label: Text('Month')),
+                      ],
+                      selected: {period},
+                      onSelectionChanged: (sel) => onSelectPeriod(sel.first),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    style: ButtonStyle(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    segments: const [
+                      ButtonSegment(value: 'profit', label: Text('Profit')),
+                      ButtonSegment(value: 'earnings', label: Text('Earned')),
+                    ],
+                    selected: {metric},
+                    onSelectionChanged: (sel) => onSelectMetric(sel.first),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isProfit
+                              ? (period == 'today'
+                                  ? 'Net Profit Today'
+                                  : (period == 'week' ? 'Net Profit (Week)' : 'Net Profit (Month)'))
+                              : (period == 'today'
+                                  ? 'Earnings Today'
+                                  : (period == 'week' ? 'Earnings (Week)' : 'Earnings (Month)')),
+                          style: TextStyle(fontWeight: FontWeight.w700, color: accent),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          MoneyFormatter.formatInr(
+                            home.headlineAmountPaise,
+                            showPlusSign: isProfit,
+                          ),
+                          style: AppTheme.tabularAmountStyle.copyWith(
+                            fontSize: 30,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              '${home.keepPercent}% kept',
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: accent),
+                            ),
+                            if (changeNum != null)
+                              Text(
+                                '${changeNum >= 0 ? '▲' : '▼'} ${changeNum.abs().toStringAsFixed(0)}% vs prev',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                  color: changeNum >= 0
+                                      ? AppColors.successGreen
+                                      : AppColors.negativeRed,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (period == 'today') ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: onEditGoal,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            width: 72,
+                            height: 72,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                CircularProgressIndicator(
+                                  value: pct / 100.0,
+                                  strokeWidth: 7,
+                                  backgroundColor:
+                                      Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                                  color: home.goalReached
+                                      ? AppColors.successGreen
+                                      : AppColors.primaryRed,
+                                ),
+                                Text(
+                                  '${pct.round()}%',
+                                  style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            home.goalReached
+                                ? AppStrings.goalDone
+                                : 'Goal ${MoneyFormatter.formatInr(home.dailyGoalPaise)}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (period != 'today') ...[
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: pct / 100.0,
+                    minHeight: 7,
+                    backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.22),
+                    color: home.goalReached ? AppColors.successGreen : AppColors.primaryRed,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pace: ${MoneyFormatter.formatInr(home.earnedPaise)} of ${MoneyFormatter.formatInr(home.goalTargetForPeriodPaise)} goal (${home.daysElapsed} of ${home.totalDaysInPeriod} days)',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              const Divider(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${AppStrings.earned}: ${MoneyFormatter.formatInr(home.earnedPaise, showPlusSign: true)}',
+                      style: AppTheme.tabularAmountStyle.copyWith(
+                        fontSize: 13,
+                        color: AppColors.successGreen,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      '${AppStrings.spent}: -${MoneyFormatter.formatInr(home.spentPaise)}',
+                      textAlign: TextAlign.end,
+                      style: AppTheme.tabularAmountStyle.copyWith(
+                        fontSize: 13,
+                        color: AppColors.negativeRed,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (home.mondayRecap != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.successGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    home.mondayRecap!,
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayDutyCard extends StatelessWidget {
+  final HomeMoneyOut home;
+  final VoidCallback onAddOrder;
+  final VoidCallback onStartDuty;
+  final VoidCallback onEndDuty;
+  final VoidCallback onTapTargetsBadge;
+
+  const _TodayDutyCard({
+    required this.home,
+    required this.onAddOrder,
+    required this.onStartDuty,
+    required this.onEndDuty,
+    required this.onTapTargetsBadge,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dutyOpen = home.todayDutyState == 'in_progress';
+    final dutyClosed = home.todayDutyState == 'closed';
+    final tallyColor = switch (home.todayTallyStatus) {
+      'matched' => AppColors.successGreen,
+      'missing' => Colors.amber.shade800,
+      'check' => AppColors.negativeRed,
+      'open' => AppColors.primaryRed,
+      _ => Theme.of(context).colorScheme.onSurfaceVariant,
+    };
+
+    final hoursVal = double.tryParse(home.todayHoursWorked ?? '0') ?? 0;
+    final todayOrderKmStr = home.todayOrderKm ?? '0.0';
+    final kmText = home.todayDayKm != null
+        ? '${home.todayDayKm} km'
+        : ((double.tryParse(todayOrderKmStr) ?? 0) > 0 ? '$todayOrderKmStr km' : '--');
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Today\'s Duty',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
+                  ),
+                ),
+                if ((home.dueSoonTargetsCount ?? 0) > 0)
+                  Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${home.dueSoonTargetsCount} target due',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.amber.shade900,
+                      ),
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: tallyColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    home.todayTallyLabel ?? 'No entries',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: tallyColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                _MiniStat(label: 'Orders', value: '${home.todayOrdersCount ?? 0}', color: Theme.of(context).colorScheme.onSurface),
+                _MiniStat(label: 'Km', value: kmText, color: Theme.of(context).colorScheme.onSurface),
+                _MiniStat(
+                  label: 'Hours',
+                  value: hoursVal > 0 ? '${hoursVal.toStringAsFixed(hoursVal % 1 == 0 ? 0 : 1)}h' : '--',
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                _MiniStat(
+                  label: 'Per order',
+                  value: home.todayPerOrderPaise != null
+                      ? MoneyFormatter.formatInr(home.todayPerOrderPaise!)
+                      : '--',
+                  color: AppColors.successGreen,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onAddOrder,
+                    icon: const Icon(Icons.delivery_dining_outlined, size: 18),
+                    label: const Text(AppStrings.addOrderTitle),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: (dutyOpen || dutyClosed) ? onEndDuty : onStartDuty,
+                    icon: Icon(
+                      dutyOpen ? Icons.stop_circle_outlined : Icons.play_circle_outline,
+                      size: 18,
+                    ),
+                    label: Text(
+                      dutyOpen
+                          ? AppStrings.endDutyTitle
+                          : (dutyClosed ? 'Edit Day Total' : AppStrings.startDutyTitle),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickAddCard extends StatefulWidget {
+  final List<QuickAddOut> quickAdds;
+  final AppConfigOut? config;
+  final void Function(QuickAddOut qa) onTapQuickAdd;
+  final void Function(QuickAddOut qa) onLongPressQuickAdd;
+  final VoidCallback onTapNew;
+
+  const _QuickAddCard({
+    required this.quickAdds,
+    required this.config,
+    required this.onTapQuickAdd,
+    required this.onLongPressQuickAdd,
+    required this.onTapNew,
+  });
+
+  @override
+  State<_QuickAddCard> createState() => _QuickAddCardState();
+}
+
+class _QuickAddCardState extends State<_QuickAddCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final maxQuickAdds = widget.config?.limits.maxQuickAdds ?? 8;
+    final visible = _expanded ? widget.quickAdds : widget.quickAdds.take(4).toList();
+    final hasMore = widget.quickAdds.length > 4;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  AppStrings.quickAdd,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                Text(
+                  '${widget.quickAdds.length}/$maxQuickAdds',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ...visible.map((qa) {
+                  final style = CategoriesHelper.styleFor(qa.category, widget.config);
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => widget.onTapQuickAdd(qa),
+                    onLongPress: () => widget.onLongPressQuickAdd(qa),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(style.icon, size: 18, color: style.color),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${qa.label} ${MoneyFormatter.formatInr(qa.amountPaise)}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+                if (hasMore)
+                  ActionChip(
+                    label: Text(_expanded ? 'Less' : 'More (+${widget.quickAdds.length - 4})'),
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                  ),
+                if (widget.quickAdds.length < maxQuickAdds)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: const Text(AppStrings.newQuickAdd),
+                    onPressed: widget.onTapNew,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeFuelCard extends StatelessWidget {
+  final DashboardFuelSummary fuel;
+  final VoidCallback onTap;
+  final VoidCallback onUpdateOdometer;
+
+  const _HomeFuelCard({
+    required this.fuel,
+    required this.onTap,
+    required this.onUpdateOdometer,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final lastM = double.tryParse(fuel.lastMileage ?? '');
+    final avgM = double.tryParse(fuel.averageMileage ?? '');
+    final delta = (lastM != null && avgM != null) ? lastM - avgM : null;
+    final calibrated = fuel.calibrationStatus == 'ready' && avgM != null;
+    final fillsProgress = (fuel.fullFillsCount ?? 0).clamp(0, 2);
+
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.local_gas_station_outlined, color: AppColors.primaryRed),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      AppStrings.fuelAndMileageTitle,
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: onUpdateOdometer,
+                    child: const Text('Update odo'),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (!calibrated) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.warmAmber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline, size: 18, color: AppColors.warmAmber),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Need 2 full fills ($fillsProgress of 2 done) to show real km/l mileage.',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Last fill', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            Text(
+                              lastM != null ? '${lastM.toStringAsFixed(1)} km/l' : '--',
+                              style: AppTheme.tabularAmountStyle.copyWith(fontSize: 16),
+                            ),
+                            if (delta != null) ...[
+                              const SizedBox(width: 4),
+                              Icon(
+                                delta >= 0 ? Icons.arrow_upward : Icons.arrow_downward,
+                                size: 14,
+                                color: delta >= 0
+                                    ? AppColors.successGreen
+                                    : AppColors.negativeRed,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Avg mileage', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 2),
+                        Text(
+                          avgM != null ? '${avgM.toStringAsFixed(1)} km/l' : '--',
+                          style: AppTheme.tabularAmountStyle.copyWith(
+                            fontSize: 16,
+                            color: AppColors.successGreen,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Petrol (7d)', style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: 2),
+                        Text(
+                          MoneyFormatter.formatInr(fuel.fuelCostThisWeekPaise ?? 0),
+                          style: AppTheme.tabularAmountStyle.copyWith(
+                            fontSize: 16,
+                            color: AppColors.negativeRed,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  if (fuel.kmSinceLastFill != null)
+                    Text(
+                      'Since last fill: ${fuel.kmSinceLastFill} km',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  if (fuel.estimatedRangeKm != null)
+                    Text(
+                      'Est. range: ~${fuel.estimatedRangeKm} km',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: fuel.lowRangeWarning == true ? AppColors.negativeRed : null,
+                            fontWeight: fuel.lowRangeWarning == true ? FontWeight.w700 : null,
+                          ),
+                    ),
+                  if ((fuel.unlinkedPetrolCount ?? 0) > 0)
+                    Text(
+                      '${fuel.unlinkedPetrolCount} petrol spend needs odo →',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.primaryRed,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwipeableInsightsCard extends StatefulWidget {
+  final List<SmartInsightOut> insights;
+
+  const _SwipeableInsightsCard({required this.insights});
+
+  @override
+  State<_SwipeableInsightsCard> createState() => _SwipeableInsightsCardState();
+}
+
+class _SwipeableInsightsCardState extends State<_SwipeableInsightsCard> {
+  final _ctrl = PageController();
+  int _index = 0;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Insight',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (widget.insights.length > 1)
+                  Text(
+                    '${_index + 1}/${widget.insights.length}  •  Swipe',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            SizedBox(
+              height: 44,
+              child: PageView.builder(
+                controller: _ctrl,
+                itemCount: widget.insights.length,
+                onPageChanged: (i) => setState(() => _index = i),
+                itemBuilder: (_, idx) {
+                  final ins = widget.insights[idx];
+                  final accent = switch (ins.tone) {
+                    'positive' => AppColors.successGreen,
+                    'warning' => AppColors.primaryRed,
+                    _ => Colors.blue,
+                  };
+                  return Row(
+                    children: [
+                      Icon(Icons.lightbulb_outline, size: 18, color: accent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          ins.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _MiniStat({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: AppTheme.tabularAmountStyle.copyWith(color: color, fontSize: 15),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -546,12 +1518,9 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
                   other.category == _selectedCat,
             );
             if (duplicate) {
-              setState(
-                () => _error = 'This quick add already exists',
-              );
+              setState(() => _error = 'This quick add already exists');
               return;
             }
-
             final repo = ref.read(dashboardRepositoryProvider);
             try {
               if (widget.existing == null) {
@@ -560,6 +1529,7 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
                     label: label,
                     amountPaise: paise,
                     category: _selectedCat,
+                    sortOrder: widget.existingItems.length,
                   ),
                 );
               } else {
@@ -574,802 +1544,12 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
               }
               if (context.mounted) Navigator.of(context).pop(true);
             } on ApiException catch (e) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.detail)));
-              }
+              setState(() => _error = e.detail);
             }
           },
           child: const Text(AppStrings.save),
         ),
       ],
-    );
-  }
-}
-
-class _DailyGoalCard extends StatelessWidget {
-  final DashboardTodayOut dashboard;
-  final VoidCallback onEditGoal;
-
-  const _DailyGoalCard({required this.dashboard, required this.onEditGoal});
-
-  @override
-  Widget build(BuildContext context) {
-    final earnedPaise = dashboard.todayIncome.totalPaise;
-    final goalPaise = dashboard.dailyGoalPaise;
-    final remainingPaise = (goalPaise - earnedPaise).clamp(0, goalPaise);
-    final pct = (double.tryParse(dashboard.goalProgressPercent) ?? 0).clamp(0.0, 100.0);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 84,
-              height: 84,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CircularProgressIndicator(
-                    value: pct / 100.0,
-                    strokeWidth: 8,
-                    backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.25),
-                    color: dashboard.goalReached
-                        ? AppColors.successGreen
-                        : AppColors.primaryRed,
-                  ),
-                  Text(
-                    '${pct.round()}%',
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppStrings.dailyGoal,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${MoneyFormatter.formatInr(earnedPaise)} of ${MoneyFormatter.formatInr(goalPaise)}',
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        dashboard.goalReached
-                            ? Icons.check_circle_outline
-                            : Icons.flag_outlined,
-                        size: 16,
-                        color: dashboard.goalReached
-                            ? AppColors.successGreen
-                            : AppColors.primaryRed,
-                      ),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          dashboard.goalReached
-                              ? AppStrings.goalDone
-                              : '${MoneyFormatter.formatInr(remainingPaise)} to go',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: dashboard.goalReached
-                                ? AppColors.successGreen
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: AppStrings.editGoal,
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              onPressed: onEditGoal,
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NetProfitCard extends StatelessWidget {
-  final DashboardTodayOut dashboard;
-
-  const _NetProfitCard({required this.dashboard});
-
-  @override
-  Widget build(BuildContext context) {
-    final isPositive = dashboard.netProfitPaise >= 0;
-    final accent = isPositive ? AppColors.successGreen : AppColors.negativeRed;
-
-    return Card(
-      color: accent.withValues(alpha: 0.10),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: accent.withValues(alpha: 0.30)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      isPositive
-                          ? Icons.account_balance_wallet_outlined
-                          : Icons.warning_amber_outlined,
-                      color: accent,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      AppStrings.netProfitToday,
-                      style: TextStyle(fontWeight: FontWeight.w700, color: accent),
-                    ),
-                  ],
-                ),
-                Text(
-                  '${dashboard.keepPercent}% ${AppStrings.kept}',
-                  style: TextStyle(fontWeight: FontWeight.w600, color: accent),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              MoneyFormatter.formatInr(
-                dashboard.netProfitPaise,
-                showPlusSign: true,
-              ),
-              style: AppTheme.tabularAmountStyle.copyWith(
-                fontSize: 28,
-                color: accent,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${AppStrings.earned}: ${MoneyFormatter.formatInr(dashboard.todayIncome.totalPaise, showPlusSign: true)}',
-                    style: AppTheme.tabularAmountStyle.copyWith(
-                      fontSize: 13,
-                      color: AppColors.successGreen,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    '${AppStrings.spent}: -${MoneyFormatter.formatInr(dashboard.todaySpendPaise)}',
-                    textAlign: TextAlign.end,
-                    style: AppTheme.tabularAmountStyle.copyWith(
-                      fontSize: 13,
-                      color: AppColors.negativeRed,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickAddCard extends StatelessWidget {
-  final List<QuickAddOut> quickAdds;
-  final AppConfigOut? config;
-  final void Function(QuickAddOut qa) onTapQuickAdd;
-  final void Function(QuickAddOut qa) onLongPressQuickAdd;
-  final VoidCallback onTapNew;
-
-  const _QuickAddCard({
-    required this.quickAdds,
-    required this.config,
-    required this.onTapQuickAdd,
-    required this.onLongPressQuickAdd,
-    required this.onTapNew,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final maxQuickAdds = config?.limits.maxQuickAdds ?? 8;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  AppStrings.quickAdd,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                Text(
-                  '${quickAdds.length}/$maxQuickAdds',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ...quickAdds.map((qa) {
-                  final style = CategoriesHelper.styleFor(qa.category, config);
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => onTapQuickAdd(qa),
-                    onLongPress: () => onLongPressQuickAdd(qa),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(style.icon, size: 18, color: style.color),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${qa.label} ${MoneyFormatter.formatInr(qa.amountPaise)}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-                if (quickAdds.length < maxQuickAdds)
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: const Text(AppStrings.newQuickAdd),
-                    onPressed: onTapNew,
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TodayCard extends StatelessWidget {
-  final DashboardTodayOut dashboard;
-
-  const _TodayCard({required this.dashboard});
-
-  @override
-  Widget build(BuildContext context) {
-    final orders = dashboard.todayIncome.ordersCount;
-    final hoursVal = double.tryParse(dashboard.todayIncome.hoursWorked) ?? 0;
-    final emptyToday =
-        dashboard.todayIncome.totalPaise == 0 && dashboard.todaySpendPaise == 0;
-    final perOrder = orders > 0 ? dashboard.todayIncome.totalPaise ~/ orders : 0;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Today\'s Shift',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 10),
-            if (emptyToday && orders == 0 && hoursVal <= 0)
-              const Text(AppStrings.todayEmptyNudge)
-            else
-              Row(
-                children: [
-                  _MiniStat(
-                    label: 'Orders',
-                    value: '$orders',
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  _MiniStat(
-                    label: 'Hours',
-                    value: '${hoursVal.toStringAsFixed(hoursVal % 1 == 0 ? 0 : 1)}h',
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                  _MiniStat(
-                    label: 'Per order',
-                    value: orders > 0 ? MoneyFormatter.formatInr(perOrder) : '—',
-                    color: AppColors.successGreen,
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TargetGoalWarningCard extends StatelessWidget {
-  final int neededPerDayPaise;
-  final int dailyGoalPaise;
-
-  const _TargetGoalWarningCard({
-    required this.neededPerDayPaise,
-    required this.dailyGoalPaise,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pct = dailyGoalPaise > 0
-        ? ((neededPerDayPaise * 100) / dailyGoalPaise).round()
-        : 0;
-    return Card(
-      color: Colors.amber.withValues(alpha: 0.12),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Row(
-          children: [
-            Icon(Icons.warning_amber_rounded, color: Colors.amber.shade800),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Targets need ${MoneyFormatter.formatInr(neededPerDayPaise)}/day ($pct% of your ${MoneyFormatter.formatInr(dailyGoalPaise)} goal)',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Last7DaysCard extends StatelessWidget {
-  final Last7DaysSummary summary;
-
-  const _Last7DaysCard({required this.summary});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.last7Days,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _MiniStat(
-                  label: 'Income',
-                  value: MoneyFormatter.formatInr(summary.incomePaise, showPlusSign: true),
-                  color: AppColors.successGreen,
-                ),
-                _MiniStat(
-                  label: 'Spend',
-                  value: '-${MoneyFormatter.formatInr(summary.spendPaise)}',
-                  color: AppColors.negativeRed,
-                ),
-                _MiniStat(
-                  label: 'Saved',
-                  value: MoneyFormatter.formatInr(summary.savedPaise),
-                  color: AppColors.successGreen,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TargetsPreviewCard extends StatelessWidget {
-  final List<DashboardTargetSummary> targets;
-
-  const _TargetsPreviewCard({required this.targets});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.topTargets,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 10),
-            if (targets.isEmpty)
-              const Text(AppStrings.noTargetsYet)
-            else
-              ...targets.map((t) {
-                final pct = (double.tryParse(t.progressPercent) ?? 0).clamp(0.0, 100.0);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              t.name,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          Text(
-                            '${MoneyFormatter.formatInr(t.paidPaise)} / ${MoneyFormatter.formatInr(t.totalAmountPaise)}',
-                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: pct / 100.0,
-                          minHeight: 8,
-                          backgroundColor:
-                              Theme.of(context).dividerColor.withValues(alpha: 0.25),
-                          color: AppColors.successGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RecentSpendsCard extends StatelessWidget {
-  final List<SpendOut> spends;
-  final AppConfigOut? config;
-  final void Function(SpendOut spend) onTapSpend;
-
-  const _RecentSpendsCard({
-    required this.spends,
-    required this.config,
-    required this.onTapSpend,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.recentSpends,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            if (spends.isEmpty)
-              const Text(AppStrings.noSpendsYet)
-            else
-              ...spends.map((s) {
-                final style = CategoriesHelper.styleFor(
-                  s.category,
-                  config,
-                  categoryId: s.categoryId,
-                  overrideName: s.categoryName,
-                  overrideColor: s.categoryColor,
-                  overrideIcon: s.categoryIcon,
-                );
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  minVerticalPadding: 10,
-                  leading: CircleAvatar(
-                    backgroundColor: style.color.withValues(alpha: 0.14),
-                    child: Icon(style.icon, color: style.color, size: 20),
-                  ),
-                  title: Text(
-                    s.note?.isNotEmpty == true ? '${style.name} • ${s.note}' : style.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(IstDateHelper.formatFriendlyDate(s.entryDate)),
-                  trailing: Text(
-                    '-${MoneyFormatter.formatInr(s.amountPaise)}',
-                    style: AppTheme.tabularAmountStyle.copyWith(
-                      color: AppColors.negativeRed,
-                      fontSize: 15,
-                    ),
-                  ),
-                  onTap: () => onTapSpend(s),
-                );
-              }),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _MiniStat({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: AppTheme.tabularAmountStyle.copyWith(
-              color: color,
-              fontSize: 15,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HomeInsightsCard extends StatelessWidget {
-  final List<SmartInsightOut> insights;
-
-  const _HomeInsightsCard({required this.insights});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Insights',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            ...insights.map((ins) {
-              final accent = switch (ins.tone) {
-                'positive' => AppColors.successGreen,
-                'warning' => AppColors.primaryRed,
-                _ => Colors.blue,
-              };
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    Icon(Icons.lightbulb_outline, size: 17, color: accent),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        ins.title,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HomeFuelCard extends StatelessWidget {
-  final DashboardFuelSummary fuel;
-  final VoidCallback onTap;
-  final VoidCallback onUpdateOdometer;
-
-  const _HomeFuelCard({
-    required this.fuel,
-    required this.onTap,
-    required this.onUpdateOdometer,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final lastM = double.tryParse(fuel.lastMileage ?? '');
-    final avgM = double.tryParse(fuel.averageMileage ?? '');
-    final delta = (lastM != null && avgM != null) ? lastM - avgM : null;
-    final hasAnyFuel =
-        lastM != null ||
-        avgM != null ||
-        (fuel.fuelCostThisWeekPaise ?? 0) > 0 ||
-        fuel.lastOdometerKm != null;
-
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.local_gas_station_outlined, color: AppColors.primaryRed),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      AppStrings.fuelAndMileageTitle,
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                    ),
-                  ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: onUpdateOdometer,
-                    child: const Text('Update odo'),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-              if (!hasAnyFuel) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Tap + → Fuel on your next petrol fill to track real km/l & fuel profit.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ] else ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Last fill', style: Theme.of(context).textTheme.bodySmall),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Text(
-                                lastM != null ? '${lastM.toStringAsFixed(1)} km/l' : '--',
-                                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 16),
-                              ),
-                              if (delta != null) ...[
-                                const SizedBox(width: 4),
-                                Icon(
-                                  delta >= 0 ? Icons.arrow_upward : Icons.arrow_downward,
-                                  size: 14,
-                                  color: delta >= 0
-                                      ? AppColors.successGreen
-                                      : AppColors.negativeRed,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Avg mileage', style: Theme.of(context).textTheme.bodySmall),
-                          const SizedBox(height: 2),
-                          Text(
-                            avgM != null ? '${avgM.toStringAsFixed(1)} km/l' : '--',
-                            style: AppTheme.tabularAmountStyle.copyWith(
-                              fontSize: 16,
-                              color: AppColors.successGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Fuel (7d)', style: Theme.of(context).textTheme.bodySmall),
-                          const SizedBox(height: 2),
-                          Text(
-                            MoneyFormatter.formatInr(fuel.fuelCostThisWeekPaise ?? 0),
-                            style: AppTheme.tabularAmountStyle.copyWith(
-                              fontSize: 16,
-                              color: AppColors.negativeRed,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    if (fuel.kmSinceLastFill != null)
-                      Text(
-                        'Since last fill: ${fuel.kmSinceLastFill} km',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    if (fuel.netAfterFuelTodayPaise != null)
-                      Text(
-                        'Net after fuel today: ${MoneyFormatter.formatInr(fuel.netAfterFuelTodayPaise!, showPlusSign: true)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.successGreen,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                    if (fuel.estimatedRangeKm != null)
-                      Text(
-                        'Est. range: ~${fuel.estimatedRangeKm} km',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: fuel.lowRangeWarning == true
-                                  ? AppColors.negativeRed
-                                  : null,
-                              fontWeight: fuel.lowRangeWarning == true
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

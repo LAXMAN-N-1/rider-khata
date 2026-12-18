@@ -1,5 +1,6 @@
 from app.models.category import SpendCategoryModel
 from app.models.income import IncomeEntry
+from app.models.order import Order
 from app.models.quick_add import QuickAdd
 from app.models.spend import SpendEntry
 from app.models.target import Target, TargetContribution
@@ -10,6 +11,7 @@ __all__ = [
     "FuelLog",
     "IncomeEntry",
     "OdometerReading",
+    "Order",
     "QuickAdd",
     "SpendCategoryModel",
     "SpendEntry",

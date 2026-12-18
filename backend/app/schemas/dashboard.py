@@ -46,6 +46,10 @@ class DashboardFuelSummary(BaseModel):
     low_range_warning: bool = False
     last_odometer_km: Decimal | None = None
     last_rate_per_litre: Decimal | None = None
+    unlinked_petrol_count: int = 0
+    full_fills_count: int = 0
+    calibration_status: str = "need_2_full_fills"
+    fuel_confidence: str = "insufficient_data"
 
 
 class DashboardTodayOut(BaseModel):

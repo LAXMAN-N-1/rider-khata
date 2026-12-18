@@ -81,6 +81,7 @@ class FuelLogCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, le=MAX_MONEY)
     is_full_tank: bool = True
     odometer_reset: bool = False
+    spend_entry_id: UUID | None = None
     note: str | None = None
     pump: str | None = Field(default=None, max_length=80)
     client_id: UUID | None = None
@@ -221,6 +222,24 @@ class FuelInsightOut(BaseModel):
     tone: Literal["positive", "warning", "info"]
 
 
+class UnlinkedPetrolSpendOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    entry_date: date
+    amount: Decimal
+    category: str
+    category_name: str | None = None
+    note: str | None = None
+    created_at: datetime
+
+
+class UnlinkedPetrolSpendListOut(BaseModel):
+    items: list[UnlinkedPetrolSpendOut]
+    total: int
+    total_amount: Decimal = Decimal("0.00")
+
+
 class FuelSummaryOut(BaseModel):
     period: FuelPeriod
     from_date: date | None = None
@@ -229,13 +248,26 @@ class FuelSummaryOut(BaseModel):
     km_ridden: Decimal
     litres: Decimal
     fuel_cost: Decimal
+    petrol_bought: Decimal = Decimal("0.00")
+    fuel_log_cost: Decimal = Decimal("0.00")
+    fuel_used_litres: Decimal | None = None
+    fuel_used_cost: Decimal | None = None
+    fuel_confidence: Literal["verified", "estimated", "insufficient_data"] = "insufficient_data"
     fills_count: int
     average_mileage: Decimal | None = None
     average_price_per_litre: Decimal | None = None
     fuel_cost_per_km: Decimal | None = None
     fuel_percent_of_income: Decimal | None = None
     earnings_per_km: Decimal | None = None
+    income_after_fuel: Decimal | None = None
     net_after_fuel: Decimal | None = None
+    km_coverage_days: int = 0
+    total_logged_days: int = 0
+    unlinked_petrol_count: int = 0
+    unlinked_petrol_amount: Decimal = Decimal("0.00")
+    full_fills_count: int = 0
+    calibration_status: Literal["ready", "need_2_full_fills"] = "need_2_full_fills"
+    needs_calibration_nudge: bool = False
     lifetime_avg_mileage: Decimal | None = None
     last_5_avg_mileage: Decimal | None = None
     best_mileage: Decimal | None = None

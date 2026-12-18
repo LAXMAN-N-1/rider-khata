@@ -63,7 +63,14 @@ cd backend
 - **Endpoints:** `GET/PUT /api/v1/vehicle`, `GET/POST/PUT/DELETE /api/v1/fuel-logs`, `POST /api/v1/fuel-logs/{id}/confirm`, `POST /api/v1/fuel-logs/{id}/restore`, `GET /api/v1/fuel/summary`, `GET /api/v1/fuel/mileage`, `GET /api/v1/fuel/estimate`, `GET/POST /api/v1/odometer-readings`.
 - **Sync:** Creating, editing, soft-deleting, or restoring a fuel fill updates its linked `Petrol` spend row in the same DB transaction (`spend_entry_id` <-> `fuel_log_id`), works offline via the Drift queue, and feeds PDF exports + smart insights.
 
-### 6. Admin password reset CLI
+### 7. Orders, Daily Tally & One-Source-of-Truth Metrics (v1.2.0)
+
+- **Schema migration:** `backend/alembic/versions/0007_orders_duty_and_categories.py` adds `orders`, duty/odometer columns (`odometer_start_km`, `odometer_end_km`, `duty_started_at`, `duty_ended_at`) on `income_entries`, `source` & `income_entry_id` on `odometer_readings`, deduplicates `quick_adds`, and upgrades category colors to the 20-color palette.
+- **New endpoints:** `GET/POST/PUT/DELETE /api/v1/orders`, `POST /api/v1/orders/{id}/restore`, `POST /api/v1/duty/start`, `POST /api/v1/duty/end`, `GET /api/v1/days`, `GET /api/v1/days/{date}`, `POST /api/v1/days/{date}/resolve-missing`, `GET /api/v1/home`, and `GET /api/v1/fuel/unlinked`.
+- **Unified accuracy:** Server-side `day_metrics` & `period_metrics` power Home (`Today|Week|Month` + `Profit|Earned`), Earnings (`Day|Week|Month` with live orders vs Zomato tally & dead km), Fuel (`petrol_bought` reconciled with spends, 2-full-fill calibration gate, odometer-interval allocation), and PDF/CSV exports.
+- **Categories & Quick Adds:** 20-color unique palette, 42 icons, 24 suggested categories (`GET /api/v1/app/config`), keyword auto-suggestion, frequency-sorted chips, and Petrol quick-add optional odometer prompt.
+
+### 8. Admin password reset CLI
 
 ```bash
 python scripts/reset_password.py --phone 9876543210

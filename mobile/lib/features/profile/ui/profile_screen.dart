@@ -497,10 +497,23 @@ class _ReportSummaryContent extends StatelessWidget {
               : MoneyFormatter.formatInr(report.perHourPaise!),
         ),
         if (report.fuel != null &&
-            ((report.fuel!.fuelCostPaise ?? 0) > 0 ||
+            ((report.fuel!.petrolBoughtPaise ?? report.fuel!.fuelCostPaise ?? 0) > 0 ||
                 report.fuel!.averageMileage != null ||
                 report.fuel!.earningsPerKmPaise != null)) ...[
           const Divider(height: 16),
+          _ReportRow(
+            label: 'Petrol bought',
+            value: MoneyFormatter.formatInr(
+              report.fuel!.petrolBoughtPaise ?? report.fuel!.fuelCostPaise ?? 0,
+            ),
+            color: AppColors.negativeRed,
+          ),
+          if (report.fuel!.fuelUsedCostPaise != null)
+            _ReportRow(
+              label: 'Fuel used (${report.fuel!.fuelConfidence == 'verified' ? 'Verified' : 'Est.'})',
+              value:
+                  '${MoneyFormatter.formatInr(report.fuel!.fuelUsedCostPaise!)} (${report.fuel!.fuelUsedLitres ?? '0'} L)',
+            ),
           if (report.fuel!.averageMileage != null)
             _ReportRow(
               label: 'Avg mileage',
@@ -509,18 +522,18 @@ class _ReportSummaryContent extends StatelessWidget {
             ),
           if (report.fuel!.earningsPerKmPaise != null)
             _ReportRow(
-              label: 'Earnings / km',
+              label: 'Earnings / km (${report.fuel!.kmCoverageDays ?? 0} of ${report.fuel!.totalLoggedDays ?? 0} days)',
               value: MoneyFormatter.formatInr(
                 report.fuel!.earningsPerKmPaise!,
                 showDecimals: true,
               ),
               color: AppColors.successGreen,
             ),
-          if (report.fuel!.netAfterFuelPaise != null)
+          if (report.fuel!.incomeAfterFuelPaise != null)
             _ReportRow(
-              label: 'Net after fuel',
+              label: 'Income after fuel (est.)',
               value: MoneyFormatter.formatInr(
-                report.fuel!.netAfterFuelPaise!,
+                report.fuel!.incomeAfterFuelPaise!,
                 showPlusSign: true,
               ),
             ),
@@ -529,7 +542,7 @@ class _ReportSummaryContent extends StatelessWidget {
           label: 'Best day',
           value: report.bestDay == null
               ? '—'
-              : '${report.bestDay!.date} (${MoneyFormatter.formatInr(report.bestDay!.incomePaise)})',
+              : '${IstDateHelper.formatFriendlyDate(report.bestDay!.date)} (${MoneyFormatter.formatInr(report.bestDay!.incomePaise)})',
         ),
         _ReportRow(
           label: 'Top spend category',

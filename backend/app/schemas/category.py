@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
-from app.core.constants import CATEGORY_COLOR_PALETTE, CATEGORY_ICON_KEYS
+from app.core.constants import CATEGORY_COLOR_PALETTE, CATEGORY_ICON_KEYS, LEGACY_CATEGORY_COLORS
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
 _SLUG_RE = re.compile(r"^[a-z0-9_]+$")
@@ -14,7 +14,7 @@ def _validate_palette_color(v: str) -> str:
     cleaned = v.strip().upper()
     if not _HEX_COLOR_RE.match(cleaned):
         raise ValueError("Color must be a hex code like #E23744")
-    if cleaned not in CATEGORY_COLOR_PALETTE:
+    if cleaned not in CATEGORY_COLOR_PALETTE and cleaned not in LEGACY_CATEGORY_COLORS:
         raise ValueError("Color must be selected from the app palette")
     return cleaned
 

@@ -77,6 +77,10 @@ class IncomeEntry(Base):
         default=Decimal("0.00"),
         server_default=text("0"),
     )
+    odometer_start_km: Mapped[Decimal | None] = mapped_column(Numeric(8, 1), nullable=True)
+    odometer_end_km: Mapped[Decimal | None] = mapped_column(Numeric(8, 1), nullable=True)
+    duty_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duty_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     client_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

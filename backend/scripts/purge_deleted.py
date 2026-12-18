@@ -16,6 +16,7 @@ from sqlalchemy import delete  # noqa: E402
 
 from app.core.db import SessionLocal  # noqa: E402
 from app.models.income import IncomeEntry  # noqa: E402
+from app.models.order import Order  # noqa: E402
 from app.models.quick_add import QuickAdd  # noqa: E402
 from app.models.spend import SpendEntry  # noqa: E402
 from app.models.target import Target, TargetContribution  # noqa: E402
@@ -31,6 +32,7 @@ def main() -> int:
     models = (
         FuelLog,
         OdometerReading,
+        Order,
         TargetContribution,
         Target,
         SpendEntry,

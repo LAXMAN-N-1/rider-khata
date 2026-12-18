@@ -30,6 +30,7 @@ class FuelScreen extends ConsumerWidget {
     final seriesAsync = ref.watch(fuelMileageSeriesProvider);
     final estimateAsync = ref.watch(fuelEstimateProvider);
     final logsAsync = ref.watch(fuelLogsListProvider);
+    final unlinkedAsync = ref.watch(unlinkedPetrolProvider);
     final queueItems =
         ref.watch(syncQueueItemsProvider).valueOrNull ?? const <SyncQueueItem>[];
 
@@ -92,6 +93,18 @@ class FuelScreen extends ConsumerWidget {
                   onUpdateOdometer: () => showUpdateOdometerDialog(context, ref),
                 ),
               ),
+              const SizedBox(height: 8),
+              Text(
+                AppStrings.fuelMethodExplanation,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if ((unlinkedAsync.valueOrNull?.total ?? 0) > 0) ...[
+                const SizedBox(height: 12),
+                _UnlinkedPetrolBanner(
+                  unlinked: unlinkedAsync.valueOrNull!,
+                  onFixSpend: (sp) => showAddEntrySheet(context, linkingUnlinkedSpend: sp),
+                ),
+              ],
               const SizedBox(height: 12),
               if (estimateAsync.valueOrNull != null)
                 _FuelEstimateCard(
@@ -265,8 +278,10 @@ class _HeroFuelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avgText = summary.lifetimeAvgMileage ?? summary.averageMileage;
+    final calibrated = summary.calibrationStatus == 'ready';
+    final avgText = calibrated ? (summary.lifetimeAvgMileage ?? summary.averageMileage) : null;
     final delta = double.tryParse(summary.lastFillVsAvgDelta ?? '');
+    final fullDone = (summary.fullFillsCount ?? 0).clamp(0, 2);
 
     return Card(
       child: Padding(
@@ -302,6 +317,33 @@ class _HeroFuelCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (!calibrated) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.warmAmber.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Need 2 full fills ($fullDone of 2 done) to show real mileage & cost/km.',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ] else if (summary.needsCalibrationNudge == true) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.warmAmber.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text(
+                  'No full fill in 14+ days — fill to full once to calibrate your mileage.',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [
@@ -496,8 +538,8 @@ class _PeriodFuelTotalsCard extends StatelessWidget {
                 ),
                 Expanded(
                   child: _MiniStat(
-                    label: 'Fuel Cost',
-                    value: MoneyFormatter.formatInr(summary.fuelCostPaise),
+                    label: 'Petrol Bought',
+                    value: MoneyFormatter.formatInr(summary.petrolBoughtPaise ?? 0),
                     accent: AppColors.negativeRed,
                   ),
                 ),
@@ -508,9 +550,9 @@ class _PeriodFuelTotalsCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MiniStat(
-                    label: 'Avg Rate/L',
-                    value: summary.averagePricePerLitrePaise != null
-                        ? MoneyFormatter.formatInr(summary.averagePricePerLitrePaise!)
+                    label: 'Fuel Used (est.)',
+                    value: summary.fuelUsedCostPaise != null
+                        ? MoneyFormatter.formatInr(summary.fuelUsedCostPaise!)
                         : '--',
                   ),
                 ),
@@ -536,6 +578,13 @@ class _PeriodFuelTotalsCard extends StatelessWidget {
                 ),
               ],
             ),
+            if ((summary.totalLoggedDays ?? 0) > 0) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Based on ${summary.kmCoverageDays} of ${summary.totalLoggedDays} days with odometer readings.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
         ),
       ),
@@ -871,6 +920,66 @@ class _FuelLogTile extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _UnlinkedPetrolBanner extends StatelessWidget {
+  final UnlinkedPetrolSpendListOut unlinked;
+  final void Function(UnlinkedPetrolSpendOut spend) onFixSpend;
+
+  const _UnlinkedPetrolBanner({
+    required this.unlinked,
+    required this.onFixSpend,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: AppColors.primaryRed.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: AppColors.primaryRed.withValues(alpha: 0.30)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.warning_amber_outlined, color: AppColors.primaryRed, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Add odometer to ${unlinked.total} petrol ${unlinked.total == 1 ? 'spend' : 'spends'} (${MoneyFormatter.formatInr(unlinked.totalAmountPaise ?? 0)})',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'These are counted in fuel cost, but excluded from mileage until litres & odometer are added.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: unlinked.items.take(5).map((sp) {
+                return ActionChip(
+                  avatar: const Icon(Icons.add_road_outlined, size: 16),
+                  label: Text(
+                    '${IstDateHelper.formatFriendlyDate(sp.entryDate)} • ${MoneyFormatter.formatInr(sp.amountPaise)}',
+                  ),
+                  onPressed: () => onFixSpend(sp),
+                );
+              }).toList(),
+            ),
+          ],
         ),
       ),
     );

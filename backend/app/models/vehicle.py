@@ -184,6 +184,17 @@ class OdometerReading(Base):
     )
     reading_date: Mapped[date] = mapped_column(Date, nullable=False)
     odometer_km: Mapped[Decimal] = mapped_column(Numeric(8, 1), nullable=False)
+    source: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="manual",
+        server_default=text("'manual'"),
+    )
+    income_entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("income_entries.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     client_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

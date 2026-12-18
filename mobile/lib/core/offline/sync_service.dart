@@ -125,6 +125,8 @@ class SyncService {
         await _runCrud(ApiPaths.fuelLogs, item, payload);
       case 'odometer_reading':
         await _runCrud(ApiPaths.odometerReadings, item, payload);
+      case 'order':
+        await _runCrud(ApiPaths.orders, item, payload);
     }
   }
 
@@ -355,6 +357,96 @@ List<FuelLogOut> applyOfflineFuelOverlay(
           segmentLitres: old.segmentLitres,
           isSuspicious: old.isSuspicious,
           warnings: old.warnings,
+        );
+      }
+    }
+  }
+  return result;
+}
+
+/// Overlay pending offline creates/updates/deletes onto fetched order entries.
+List<OrderOut> applyOfflineOrderOverlay(
+  List<OrderOut> serverItems,
+  List<SyncQueueItem> queue, {
+  String? filterDate,
+}) {
+  final orderQueue = queue.where((q) => q.entityType == 'order').toList();
+  if (orderQueue.isEmpty) return serverItems;
+
+  final deletedIds = orderQueue
+      .where((q) => q.operation == 'delete' && q.serverId != null)
+      .map((q) => q.serverId!)
+      .toSet();
+
+  final result = serverItems.where((e) => !deletedIds.contains(e.id)).toList();
+
+  for (final item in orderQueue) {
+    final payload = jsonDecode(item.payloadJson) as Map<String, dynamic>;
+    if (item.operation == 'create') {
+      final orderDate = (payload['order_date'] ?? IstDateHelper.todayIstString()).toString();
+      if (filterDate != null && orderDate != filterDate) continue;
+      final exists = result.any((e) => e.clientId == item.clientId);
+      if (!exists) {
+        final payout = MoneyFormatter.parsePaise(payload['payout']);
+        final tip = MoneyFormatter.parsePaise(payload['tip']);
+        final pKm = double.tryParse((payload['pickup_km'] ?? '0').toString()) ?? 0;
+        final dKm = double.tryParse((payload['drop_km'] ?? '0').toString()) ?? 0;
+        final totalKm = pKm + dKm;
+        result.insert(
+          0,
+          OrderOut(
+            id: 'offline-${item.clientId}',
+            orderDate: orderDate,
+            orderedAt: (payload['ordered_at'] ?? item.createdAt.toIso8601String()).toString(),
+            payoutPaise: payout,
+            tipPaise: tip,
+            totalPaise: payout + tip,
+            pickupKm: pKm.toStringAsFixed(1),
+            dropKm: dKm.toStringAsFixed(1),
+            orderKm: totalKm.toStringAsFixed(1),
+            orderCount: (payload['order_count'] as num?)?.toInt() ?? 1,
+            kind: (payload['kind'] ?? 'delivered').toString(),
+            restaurant: payload['restaurant']?.toString(),
+            note: payload['note']?.toString(),
+            clientId: item.clientId,
+            payPerKmPaise: totalKm > 0 ? (payout / totalKm).round() : null,
+            createdAt: item.createdAt.toIso8601String(),
+            updatedAt: item.updatedAt.toIso8601String(),
+          ),
+        );
+      }
+    } else if (item.operation == 'update' && item.serverId != null) {
+      final idx = result.indexWhere((e) => e.id == item.serverId);
+      if (idx != -1) {
+        final old = result[idx];
+        final payout = payload.containsKey('payout')
+            ? MoneyFormatter.parsePaise(payload['payout'])
+            : old.payoutPaise;
+        final tip = payload.containsKey('tip')
+            ? MoneyFormatter.parsePaise(payload['tip'])
+            : old.tipPaise;
+        final pKmStr = (payload['pickup_km'] ?? old.pickupKm).toString();
+        final dKmStr = (payload['drop_km'] ?? old.dropKm).toString();
+        final totalKm = (double.tryParse(pKmStr) ?? 0) + (double.tryParse(dKmStr) ?? 0);
+        result[idx] = OrderOut(
+          id: old.id,
+          orderDate: (payload['order_date'] ?? old.orderDate).toString(),
+          orderedAt: (payload['ordered_at'] ?? old.orderedAt).toString(),
+          payoutPaise: payout,
+          tipPaise: tip,
+          totalPaise: payout + tip,
+          pickupKm: pKmStr,
+          dropKm: dKmStr,
+          orderKm: totalKm.toStringAsFixed(1),
+          orderCount: (payload['order_count'] as num?)?.toInt() ?? old.orderCount,
+          kind: (payload['kind'] ?? old.kind).toString(),
+          restaurant: payload.containsKey('restaurant') ? payload['restaurant']?.toString() : old.restaurant,
+          note: payload.containsKey('note') ? payload['note']?.toString() : old.note,
+          clientId: old.clientId,
+          payPerKmPaise: totalKm > 0 ? (payout / totalKm).round() : old.payPerKmPaise,
+          isLowPay: old.isLowPay,
+          createdAt: old.createdAt,
+          updatedAt: item.updatedAt.toIso8601String(),
         );
       }
     }

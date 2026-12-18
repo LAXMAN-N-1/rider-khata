@@ -18,13 +18,39 @@ MIN_VALID_MILEAGE_KM_L = Decimal("10.0")
 MAX_VALID_MILEAGE_KM_L = Decimal("120.0")
 MIN_SEGMENT_DISTANCE_KM = Decimal("5.0")
 
+MAX_ORDER_PAYOUT = Decimal("2000.00")
+MAX_ORDER_KM = Decimal("60.0")
+MAX_DAY_KM = Decimal("400.0")
+WARN_DAY_KM = Decimal("250.0")
+ORDER_KM_CHECK_TOLERANCE = Decimal("2.0")
+
+# 20 distinct hues so categories & donut slices never visually collide
 CATEGORY_COLOR_PALETTE: tuple[str, ...] = (
-    "#E23744",
-    "#F59E0B",
+    "#E23744",  # Crimson Red
+    "#F59E0B",  # Amber Gold
+    "#2563EB",  # Royal Blue
+    "#8B5CF6",  # Vivid Violet
+    "#0D9488",  # Deep Teal
+    "#EC4899",  # Hot Pink
+    "#16A34A",  # Emerald Green
+    "#EA580C",  # Burnt Orange
+    "#0284C7",  # Sky Cyan
+    "#4F46E5",  # Indigo
+    "#65A30D",  # Lime Olive
+    "#C026D3",  # Magenta
+    "#D97706",  # Ochre
+    "#059669",  # Jade
+    "#DC2626",  # Scarlet
+    "#7C3AED",  # Purple
+    "#0891B2",  # Cerulean
+    "#BE185D",  # Berry Rose
+    "#78716C",  # Warm Stone
+    "#475569",  # Slate Gray
+)
+
+LEGACY_CATEGORY_COLORS: tuple[str, ...] = (
     "#3B82F6",
-    "#8B5CF6",
     "#14B8A6",
-    "#EC4899",
     "#6B7280",
     "#0EA5E9",
     "#1F9D55",
@@ -36,19 +62,33 @@ CATEGORY_COLOR_PALETTE: tuple[str, ...] = (
 CATEGORY_ICON_KEYS: tuple[str, ...] = (
     "local_gas_station",
     "restaurant",
+    "local_cafe",
+    "shopping_cart",
     "build",
     "phone_android",
+    "wifi",
     "home",
+    "lightbulb",
     "account_balance",
+    "shield",
+    "medical_services",
+    "content_cut",
+    "shopping_bag",
+    "volunteer_activism",
+    "handshake",
+    "movie",
+    "directions_bus",
+    "confirmation_number",
+    "smoking_rooms",
+    "card_giftcard",
+    "menu_book",
+    "local_florist",
     "category",
+    "more_horiz",
     "local_parking",
     "two_wheeler",
-    "local_cafe",
     "fastfood",
-    "shopping_bag",
-    "medical_services",
     "flash_on",
-    "wifi",
     "directions_car",
     "tire_repair",
     "water_drop",
@@ -60,10 +100,35 @@ CATEGORY_ICON_KEYS: tuple[str, ...] = (
     "storefront",
     "work",
     "fitness_center",
-    "smoking_rooms",
     "sports_motorsports",
     "umbrella",
-    "volunteer_activism",
+)
+
+SUGGESTED_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
+    {"slug": "petrol", "system_key": "petrol", "name": "Petrol", "icon": "local_gas_station", "color": "#E23744"},
+    {"slug": "food", "system_key": "food", "name": "Food", "icon": "restaurant", "color": "#F59E0B"},
+    {"slug": "tea_snacks", "name": "Tea & Snacks", "icon": "local_cafe", "color": "#D97706"},
+    {"slug": "groceries", "name": "Groceries", "icon": "shopping_cart", "color": "#16A34A"},
+    {"slug": "bike_repair", "system_key": "bike_repair", "name": "Bike Repair", "icon": "build", "color": "#2563EB"},
+    {"slug": "recharge", "system_key": "recharge", "name": "Recharge", "icon": "phone_android", "color": "#8B5CF6"},
+    {"slug": "internet", "name": "Internet", "icon": "wifi", "color": "#0284C7"},
+    {"slug": "rent", "system_key": "rent", "name": "Rent", "icon": "home", "color": "#0D9488"},
+    {"slug": "bills", "name": "Bills (Electricity & Water)", "icon": "lightbulb", "color": "#EA580C"},
+    {"slug": "emi", "system_key": "emi", "name": "EMI & Loans", "icon": "account_balance", "color": "#EC4899"},
+    {"slug": "insurance_puc", "name": "Insurance & PUC", "icon": "shield", "color": "#059669"},
+    {"slug": "medical", "name": "Medical", "icon": "medical_services", "color": "#DC2626"},
+    {"slug": "haircut_care", "name": "Haircut & Care", "icon": "content_cut", "color": "#7C3AED"},
+    {"slug": "shopping", "name": "Clothes & Shopping", "icon": "shopping_bag", "color": "#C026D3"},
+    {"slug": "family_home", "name": "Family & Home", "icon": "volunteer_activism", "color": "#BE185D"},
+    {"slug": "friends", "name": "Given to Friends", "icon": "handshake", "color": "#4F46E5"},
+    {"slug": "movies_fun", "name": "Movies & Fun", "icon": "movie", "color": "#0891B2"},
+    {"slug": "travel_bus", "name": "Travel & Bus", "icon": "directions_bus", "color": "#65A30D"},
+    {"slug": "parking_challan", "name": "Parking & Challan", "icon": "confirmation_number", "color": "#78716C"},
+    {"slug": "cigarette", "name": "Cigarette & Tobacco", "icon": "smoking_rooms", "color": "#475569"},
+    {"slug": "gifts", "name": "Gifts", "icon": "card_giftcard", "color": "#E23744"},
+    {"slug": "education", "name": "Education", "icon": "menu_book", "color": "#2563EB"},
+    {"slug": "temple_donations", "name": "Temple & Donations", "icon": "local_florist", "color": "#F59E0B"},
+    {"slug": "other", "system_key": "other", "name": "Other", "icon": "more_horiz", "color": "#475569"},
 )
 
 DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
@@ -88,7 +153,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
         "system_key": "bike_repair",
         "name": "Bike Repair",
         "icon": "build",
-        "color": "#3B82F6",
+        "color": "#2563EB",
         "sort_order": 2,
     },
     {
@@ -104,7 +169,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
         "system_key": "rent",
         "name": "Rent",
         "icon": "home",
-        "color": "#14B8A6",
+        "color": "#0D9488",
         "sort_order": 4,
     },
     {
@@ -120,7 +185,7 @@ DEFAULT_SPEND_CATEGORIES: tuple[dict[str, object], ...] = (
         "system_key": "other",
         "name": "Other",
         "icon": "category",
-        "color": "#6B7280",
+        "color": "#475569",
         "sort_order": 6,
     },
 )

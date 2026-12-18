@@ -21,6 +21,37 @@ class ManageCategoriesScreen extends ConsumerStatefulWidget {
 class _ManageCategoriesScreenState extends ConsumerState<ManageCategoriesScreen> {
   bool _savingOrder = false;
 
+  Future<void> _addSuggestedCategory(
+    SuggestedCategoryOut sug,
+    AppConfigOut? config,
+  ) async {
+    setState(() => _savingOrder = true);
+    try {
+      final uniqueColor = CategoriesHelper.firstUnusedColor(config, preferredHex: sug.color);
+      await ref.read(spendsRepositoryProvider).createCustomCategory(
+            CategoryCreate(
+              name: sug.name,
+              slug: sug.slug,
+              icon: sug.icon,
+              color: uniqueColor,
+            ),
+          );
+      await ref.read(authProvider.notifier).refreshAppConfig();
+      refreshAllLedgerData(ref);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Added "${sug.name}"')),
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.detail)));
+      }
+    } finally {
+      if (mounted) setState(() => _savingOrder = false);
+    }
+  }
+
   Future<void> _onReorder(List<CategoryOut> active, int oldIndex, int newIndex) async {
     if (newIndex > oldIndex) newIndex -= 1;
     final list = List<CategoryOut>.from(active);
@@ -77,6 +108,15 @@ class _ManageCategoriesScreenState extends ConsumerState<ManageCategoriesScreen>
     final config = ref.watch(authProvider).config;
     final active = CategoriesHelper.effectiveCategories(config);
     final archived = config?.archivedCategories ?? const <CategoryOut>[];
+    final activeSlugs = active.map((c) => c.slug).toSet();
+    final activeNames = active.map((c) => c.name.trim().toLowerCase()).toSet();
+    final availableSuggested = CategoriesHelper.effectiveSuggestedCategories(config)
+        .where(
+          (s) =>
+              !activeSlugs.contains(s.slug) &&
+              !activeNames.contains(s.name.trim().toLowerCase()),
+        )
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -98,8 +138,51 @@ class _ManageCategoriesScreenState extends ConsumerState<ManageCategoriesScreen>
         child: Column(
           children: [
             if (_savingOrder) const LinearProgressIndicator(minHeight: 2),
+            if (availableSuggested.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Suggested (tap to add)',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    Text(
+                      '${availableSuggested.length} available',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: availableSuggested.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (ctx, idx) {
+                    final sug = availableSuggested[idx];
+                    final c = CategoriesHelper.parseHexColor(sug.color);
+                    return ActionChip(
+                      avatar: Icon(
+                        CategoriesHelper.iconForName(sug.icon),
+                        size: 17,
+                        color: c,
+                      ),
+                      label: Text('+ ${sug.name}'),
+                      onPressed: _savingOrder
+                          ? null
+                          : () => _addSuggestedCategory(sug, config),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Text(
                 'Drag handles to reorder. Tap a category to change name, color, or icon.',
                 style: Theme.of(context).textTheme.bodySmall,

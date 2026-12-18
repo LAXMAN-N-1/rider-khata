@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -7,15 +7,58 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.constants import MAX_DAY_KM
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.errors import AppError
 from app.models.income import IncomeEntry
 from app.models.user import User
+from app.models.vehicle import OdometerReading
 from app.schemas.income import IncomeCreate, IncomeListOut, IncomeOut, IncomeUpdate
-from app.services.crud import get_owned_or_404, soft_delete_owned
+from app.services.crud import get_owned_or_404
+from app.services.fuel import get_or_create_primary_vehicle
 
 router = APIRouter(prefix="/income", tags=["income"])
+
+
+def sync_duty_odometer_readings(db: Session, user_id: UUID, entry: IncomeEntry) -> None:
+    """Keep odometer_readings in sync with an IncomeEntry's duty start/end odometer."""
+    if entry.odometer_start_km is None and entry.odometer_end_km is None:
+        return
+    veh = get_or_create_primary_vehicle(db, user_id)
+    existing = list(
+        db.scalars(
+            select(OdometerReading).where(
+                OdometerReading.user_id == user_id,
+                OdometerReading.income_entry_id == entry.id,
+            )
+        ).all()
+    )
+    by_src = {r.source: r for r in existing}
+
+    for src, km_val in (
+        ("duty_start", entry.odometer_start_km),
+        ("duty_end", entry.odometer_end_km),
+    ):
+        row = by_src.get(src)
+        if km_val is not None:
+            if row is None:
+                row = OdometerReading(
+                    user_id=user_id,
+                    vehicle_id=veh.id,
+                    reading_date=entry.entry_date,
+                    odometer_km=km_val,
+                    source=src,
+                    income_entry_id=entry.id,
+                )
+            else:
+                row.reading_date = entry.entry_date
+                row.odometer_km = km_val
+                row.deleted_at = None
+            db.add(row)
+        elif row is not None and row.deleted_at is None:
+            row.deleted_at = datetime.now(UTC)
+            db.add(row)
 
 
 @router.get("", response_model=IncomeListOut)
@@ -81,11 +124,17 @@ def create_income(
         tips=payload.tips,
         orders_count=payload.orders_count,
         hours_worked=payload.hours_worked,
+        odometer_start_km=payload.odometer_start_km,
+        odometer_end_km=payload.odometer_end_km,
+        duty_started_at=payload.duty_started_at,
+        duty_ended_at=payload.duty_ended_at,
         note=payload.note,
         client_id=payload.client_id,
     )
     db.add(entry)
     try:
+        db.flush()
+        sync_duty_odometer_readings(db, current_user.id, entry)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -138,8 +187,23 @@ def update_income(
             detail="Enter earnings above 0, or log hours worked",
             code="validation_error",
         )
+    if entry.odometer_start_km is not None and entry.odometer_end_km is not None:
+        if entry.odometer_end_km <= entry.odometer_start_km:
+            raise AppError(
+                status_code=422,
+                detail="End odometer must be greater than start odometer",
+                code="validation_error",
+            )
+        if (entry.odometer_end_km - entry.odometer_start_km) > MAX_DAY_KM:
+            raise AppError(
+                status_code=422,
+                detail=f"Day km cannot exceed {MAX_DAY_KM:.0f} km",
+                code="validation_error",
+            )
 
     db.add(entry)
+    db.flush()
+    sync_duty_odometer_readings(db, current_user.id, entry)
     db.commit()
     db.refresh(entry)
     return IncomeOut.model_validate(entry)
@@ -151,8 +215,30 @@ def delete_income(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
-    """Soft-delete an income entry idempotently (204 if deleted, 404 if not owned)."""
-    soft_delete_owned(db, IncomeEntry, income_id, current_user.id, "Income entry")
+    """Soft-delete an income entry (and linked duty odometer snapshots) idempotently."""
+    entry = get_owned_or_404(
+        db,
+        IncomeEntry,
+        income_id,
+        current_user.id,
+        "Income entry",
+        include_deleted=True,
+    )
+    now = datetime.now(UTC)
+    if entry.deleted_at is None:
+        entry.deleted_at = now
+        db.add(entry)
+    linked_readings = db.scalars(
+        select(OdometerReading).where(
+            OdometerReading.user_id == current_user.id,
+            OdometerReading.income_entry_id == entry.id,
+            OdometerReading.deleted_at.is_(None),
+        )
+    ).all()
+    for rd in linked_readings:
+        rd.deleted_at = now
+        db.add(rd)
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -162,7 +248,7 @@ def restore_income(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> IncomeOut:
-    """Restore a soft-deleted income entry (supports persistent Undo)."""
+    """Restore a soft-deleted income entry and linked duty odometer snapshots."""
     entry = get_owned_or_404(
         db,
         IncomeEntry,
@@ -174,6 +260,16 @@ def restore_income(
     if entry.deleted_at is not None:
         entry.deleted_at = None
         db.add(entry)
-        db.commit()
-        db.refresh(entry)
+    linked_readings = db.scalars(
+        select(OdometerReading).where(
+            OdometerReading.user_id == current_user.id,
+            OdometerReading.income_entry_id == entry.id,
+            OdometerReading.deleted_at.is_not(None),
+        )
+    ).all()
+    for rd in linked_readings:
+        rd.deleted_at = None
+        db.add(rd)
+    db.commit()
+    db.refresh(entry)
     return IncomeOut.model_validate(entry)
