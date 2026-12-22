@@ -9,6 +9,10 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
+import 'package:rider_khata/events/christmas/festive_celebration_overlay.dart';
+import 'package:rider_khata/events/christmas/festive_widgets.dart';
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 import 'package:rider_khata/features/targets/providers/targets_provider.dart';
@@ -232,7 +236,19 @@ class TargetsScreen extends ConsumerWidget {
     );
     if (completed != null) {
       refreshAllLedgerData(ref);
-      if (context.mounted) {
+      final activeEvent = context.mounted
+          ? ProviderScope.containerOf(context).read(activeEventProvider)
+          : null;
+      if (completed == true &&
+          context.mounted &&
+          activeEvent != null &&
+          activeEvent.hasEffect(EventEffect.themedComponents)) {
+        await showTargetGiftUnwrapDialog(
+          context,
+          targetName: target.name,
+          fontFamily: activeEvent.displayFontFamily,
+        );
+      } else if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -263,7 +279,7 @@ class TargetsScreen extends ConsumerWidget {
   }
 }
 
-class _TargetCard extends StatelessWidget {
+class _TargetCard extends ConsumerWidget {
   final TargetOut target;
   final String typeLabel;
   final VoidCallback? onSetAside;
@@ -277,10 +293,12 @@ class _TargetCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final pct = (double.tryParse(target.progressPercent) ?? 0).clamp(0.0, 100.0);
     final isCompleted = target.status == 'completed';
     final accent = isCompleted ? AppColors.successGreen : AppColors.primaryRed;
+    final useCandyCane =
+        ref.watch(activeEventProvider)?.hasEffect(EventEffect.themedComponents) == true;
 
     return Card(
       child: Padding(
@@ -313,15 +331,18 @@ class _TargetCard extends StatelessWidget {
               style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
             ),
             const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: pct / 100.0,
-                minHeight: 10,
-                backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.25),
-                color: accent,
+            if (useCandyCane)
+              CandyCaneProgressBar(value: pct / 100.0, height: 10)
+            else
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: pct / 100.0,
+                  minHeight: 10,
+                  backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                  color: accent,
+                ),
               ),
-            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 12,

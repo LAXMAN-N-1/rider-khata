@@ -8,7 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.constants import MAX_DAY_KM, today_ist
+from app.core.constants import (
+    MAX_DAY_KM,
+    MAX_ORDER_PAYOUT,
+    MAX_TRIP_ORDER_COUNT,
+    today_ist,
+)
 from app.core.db import get_db
 from app.core.deps import get_current_user
 from app.core.errors import AppError
@@ -55,6 +60,11 @@ router = APIRouter(tags=["orders_and_days"])
 def _serialize_order(o: Order, avg_pay_per_km: Decimal | None = None) -> OrderOut:
     okm = o.order_km
     ppk = round_money(o.payout / okm) if okm > Decimal("0") else None
+    per_ord = (
+        round_money(o.payout / Decimal(o.order_count))
+        if o.order_count > 0
+        else round_money(o.payout)
+    )
     is_low = (
         ppk is not None
         and avg_pay_per_km is not None
@@ -73,9 +83,11 @@ def _serialize_order(o: Order, avg_pay_per_km: Decimal | None = None) -> OrderOu
         order_km=okm,
         order_count=o.order_count,
         kind=o.kind,  # type: ignore[arg-type]
+        km_mode=o.km_mode,  # type: ignore[arg-type]
         restaurant=o.restaurant,
         note=o.note,
         client_id=o.client_id,
+        per_order=per_ord,
         pay_per_km=ppk,
         is_low_pay=is_low,
         created_at=o.created_at,
@@ -166,6 +178,7 @@ def create_order(
         drop_km=payload.drop_km,
         order_count=payload.order_count,
         kind=payload.kind,
+        km_mode=payload.km_mode,
         restaurant=payload.restaurant,
         note=payload.note,
         client_id=payload.client_id,
@@ -211,6 +224,21 @@ def update_order(
     updates = payload.model_dump(exclude_unset=True)
     for field, value in updates.items():
         setattr(order, field, value)
+    if order.km_mode == "total":
+        order.pickup_km = Decimal("0.0")
+    if order.kind != "bulk":
+        if not (1 <= order.order_count <= MAX_TRIP_ORDER_COUNT):
+            raise AppError(
+                status_code=422,
+                detail=f"Order count must be 1 to {MAX_TRIP_ORDER_COUNT} (Single, Double, or Triple)",
+                code="validation_error",
+            )
+        if order.payout > MAX_ORDER_PAYOUT:
+            raise AppError(
+                status_code=422,
+                detail=f"Trip payout cannot exceed ₹{MAX_ORDER_PAYOUT:.0f}",
+                code="validation_error",
+            )
     if (order.payout + order.tip) <= Decimal("0.00"):
         raise AppError(
             status_code=422,

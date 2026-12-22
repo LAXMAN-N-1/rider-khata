@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/categories_helper.dart';
+import 'package:rider_khata/core/km_expression.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
@@ -92,6 +93,15 @@ class _FakeAuthRepo extends AuthRepository {
         ),
         timezone: 'Asia/Kolkata',
         currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+        serverTime: '2026-12-22T14:00:00Z',
+        events: [
+          AppEventOut(
+            id: 'christmas_2026',
+            startsAt: '2026-12-15T00:00:00+05:30',
+            endsAt: '2026-12-30T23:59:59+05:30',
+            enabled: false,
+          ),
+        ],
       );
 
   @override
@@ -477,6 +487,7 @@ void main() {
       ),
       timezone: 'Asia/Kolkata',
       currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+      serverTime: '2026-12-22T14:00:00Z',
     );
 
     expect(CategoriesHelper.autoSuggestForName('Hair cut', cfg)?.icon, 'content_cut');
@@ -535,7 +546,7 @@ void main() {
     await tester.tap(find.text('Open Add Order'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'Order payout (₹)'), '62');
+    await tester.enterText(find.widgetWithText(TextField, 'Trip payout (₹)'), '62');
     await tester.enterText(find.widgetWithText(TextField, 'Pickup (km)'), '1.3');
     await tester.enterText(find.widgetWithText(TextField, 'Drop (km)'), '3.0');
     await tester.pumpAndSettle();
@@ -546,6 +557,91 @@ void main() {
     expect(ordersRepo.lastCreatedOrder?.payoutPaise, 6200);
     expect(ordersRepo.lastCreatedOrder?.pickupKm, '1.3');
     expect(ordersRepo.lastCreatedOrder?.dropKm, '3.0');
+    expect(ordersRepo.lastCreatedOrder?.orderCount, 1);
+  });
+
+  test('KM expression parser evaluates sums, ignores trailing +, and rejects invalid syntax', () {
+    final sum = evaluateKmExpression('2.1+1.4', maxKm: 30.0);
+    expect(sum.isValid, isTrue);
+    expect(sum.isExpression, isTrue);
+    expect(sum.formattedOneDecimal, '3.5');
+
+    final trailing = evaluateKmExpression('2+', maxKm: 30.0);
+    expect(trailing.isValid, isTrue);
+    expect(trailing.formattedOneDecimal, '2.0');
+
+    expect(evaluateKmExpression('2a+1', maxKm: 30.0).isValid, isFalse);
+    expect(evaluateKmExpression('2++1', maxKm: 30.0).isValid, isFalse);
+    expect(evaluateKmExpression('-2', maxKm: 30.0).isValid, isFalse);
+    expect(evaluateKmExpression('25+10', maxKm: 30.0).isValid, isFalse);
+  });
+
+  testWidgets('AddOrderSheet Double order with expression and live summary saves accurately', (
+    tester,
+  ) async {
+    final ordersRepo = _FakeOrdersRepo();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(_MemTokenStore()),
+          authRepositoryProvider.overrideWithValue(_FakeAuthRepo()),
+          appDatabaseProvider.overrideWith((ref) {
+            final db = AppDatabase(NativeDatabase.memory());
+            ref.onDispose(db.close);
+            return db;
+          }),
+          ordersRepositoryProvider.overrideWithValue(ordersRepo),
+          dashboardRepositoryProvider.overrideWithValue(_FakeDashRepo()),
+          incomeRepositoryProvider.overrideWithValue(_FakeIncRepo()),
+          spendsRepositoryProvider.overrideWithValue(_FakeSpdRepo()),
+          targetsRepositoryProvider.overrideWithValue(_FakeTgtRepo()),
+          reportsRepositoryProvider.overrideWithValue(_FakeRepRepo()),
+        ],
+        child: MaterialApp(
+          home: _BootstrapHost(
+            child: Builder(
+              builder: (ctx) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showAddOrderSheet(ctx),
+                    child: const Text('Open Multi Order'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Open Multi Order'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('2 Orders'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'Trip payout (₹)'), '118');
+    await tester.enterText(find.widgetWithText(TextField, 'Pickup (km)'), '1.0+0.8');
+    await tester.enterText(find.widgetWithText(TextField, 'Drop (km)'), '3.1+2.5');
+    await tester.pumpAndSettle();
+
+    expect(find.text('= 1.8 km'), findsOneWidget);
+    expect(find.text('= 5.6 km'), findsOneWidget);
+    expect(find.text('2 orders'), findsOneWidget);
+    expect(find.textContaining('₹59 per order'), findsOneWidget);
+    expect(find.textContaining('7.4 km'), findsOneWidget);
+    expect(find.textContaining('₹16 per km'), findsOneWidget);
+
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(ordersRepo.lastCreatedOrder?.orderCount, 2);
+    expect(ordersRepo.lastCreatedOrder?.kmMode, 'split');
+    expect(ordersRepo.lastCreatedOrder?.payoutPaise, 11800);
+    expect(ordersRepo.lastCreatedOrder?.pickupKm, '1.8');
+    expect(ordersRepo.lastCreatedOrder?.dropKm, '5.6');
   });
 
   testWidgets('EndDutySheet live tally shows Matched, Missing, and Check dynamically', (

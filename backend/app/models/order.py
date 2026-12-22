@@ -38,6 +38,10 @@ class Order(Base):
             "kind IN ('delivered', 'cancelled_paid', 'other', 'bulk')",
             name="ck_orders_kind_valid",
         ),
+        CheckConstraint(
+            "km_mode IN ('split', 'total')",
+            name="ck_orders_km_mode_valid",
+        ),
         UniqueConstraint("user_id", "client_id", name="uq_orders_user_client_id"),
         Index("ix_orders_user_date", "user_id", "order_date"),
     )
@@ -90,6 +94,12 @@ class Order(Base):
         nullable=False,
         default="delivered",
         server_default=text("'delivered'"),
+    )
+    km_mode: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="split",
+        server_default=text("'split'"),
     )
     restaurant: Mapped[str | None] = mapped_column(Text, nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -495,3 +495,99 @@ def test_v121_dismiss_unlinked_petrol_and_cross_endpoint_consistency(client):
     assert home["today_per_order"] == day["per_order"] == rep["per_order"] == "95.00"
     assert home["today_tally_status"] == "day_entry_only"
     assert home["today_earnings_source"] == "day_entry"
+
+
+def test_multi_order_single_double_triple_tally_order_mix_and_edit(client):
+    """Part A tests: double trip math, total km mode, 3-order tally match, order mix, and editing order_count."""
+    headers = _auth(client, phone="9876590020")
+    d = today_ist().isoformat()
+
+    # Bounds checks: order_count > 3, payout > 3000, pickup > 30, drop > 80 rejected
+    for bad_payload in [
+        {"order_date": d, "payout": "100.00", "order_count": 4},
+        {"order_date": d, "payout": "3100.00", "order_count": 3},
+        {"order_date": d, "payout": "100.00", "pickup_km": "31.0"},
+        {"order_date": d, "payout": "100.00", "drop_km": "81.0"},
+    ]:
+        assert client.post("/api/v1/orders", headers=headers, json=bad_payload).status_code == 422
+
+    # 1. Double trip: ₹118, pickup 1.8, drop 5.6 => 2 orders, ₹59/order, 7.4 km, ₹15.95/km
+    r_double = client.post(
+        "/api/v1/orders",
+        headers=headers,
+        json={
+            "order_date": d,
+            "payout": "118.00",
+            "pickup_km": "1.8",
+            "drop_km": "5.6",
+            "order_count": 2,
+            "km_mode": "split",
+        },
+    )
+    assert r_double.status_code == 201, r_double.text
+    dbl = r_double.json()
+    assert dbl["order_count"] == 2
+    assert dbl["km_mode"] == "split"
+    assert dbl["per_order"] == "59.00"
+    assert dbl["order_km"] == "7.4"
+    assert dbl["pay_per_km"] == "15.95"
+
+    # 2. Single trip using Total km mode (₹40, pickup 2 ignored -> 0.0, drop 5.0)
+    r_single = client.post(
+        "/api/v1/orders",
+        headers=headers,
+        json={
+            "order_date": d,
+            "payout": "40.00",
+            "pickup_km": "2.0",
+            "drop_km": "5.0",
+            "order_count": 1,
+            "km_mode": "total",
+        },
+    )
+    assert r_single.status_code == 201, r_single.text
+    sng = r_single.json()
+    assert sng["km_mode"] == "total"
+    assert sng["pickup_km"] == "0.0"
+    assert sng["drop_km"] == "5.0"
+    assert sng["order_km"] == "5.0"
+    assert sng["per_order"] == "40.00"
+
+    # 3. Close day entry for 3 orders & ₹158 -> Matched!
+    day = client.put(
+        f"/api/v1/days/{d}/entry",
+        headers=headers,
+        json={"order_earnings": "158.00", "orders_count": 3, "hours_worked": "3.00"},
+    ).json()
+    assert day["orders_count"] == 3
+    assert day["tally"]["orders_count_sum"] == 3
+    assert day["tally"]["status"] == "matched"
+
+    # 4. Income analysis Order Mix: 50% Single (₹40/trip, ₹40/ord, ₹8/km), 50% Double (₹118/trip, ₹59/ord, ₹15.95/km)
+    an = client.get(f"/api/v1/reports/income-analysis?period=week&date={d}", headers=headers).json()
+    assert len(an["order_mix"]) == 2
+    by_cnt = {m["order_count"]: m for m in an["order_mix"]}
+    assert by_cnt[1]["share_percent"] == "50.00"
+    assert by_cnt[1]["avg_payout_per_order"] == "40.00"
+    assert by_cnt[2]["trips_count"] == 1
+    assert by_cnt[2]["orders_count"] == 2
+    assert by_cnt[2]["avg_payout_per_trip"] == "118.00"
+    assert by_cnt[2]["avg_payout_per_order"] == "59.00"
+    assert by_cnt[2]["avg_pay_per_km"] == "15.95"
+    assert "Double orders pay ₹59 per order versus ₹40 for singles" == an["order_mix_insight"]
+
+    # 5. Editing the double trip to a single order updates tally & order mix cleanly (never duplicates)
+    upd = client.put(
+        f"/api/v1/orders/{dbl['id']}",
+        headers=headers,
+        json={"order_count": 1},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["per_order"] == "118.00"
+    day_after = client.get(f"/api/v1/days/{d}", headers=headers).json()
+    assert day_after["tally"]["orders_count_sum"] == 2
+    assert day_after["tally"]["status"] == "missing"
+    an_after = client.get(f"/api/v1/reports/income-analysis?period=week&date={d}", headers=headers).json()
+    assert len(an_after["order_mix"]) == 1
+    assert an_after["order_mix"][0]["order_count"] == 1
+    assert an_after["order_mix"][0]["orders_count"] == 2

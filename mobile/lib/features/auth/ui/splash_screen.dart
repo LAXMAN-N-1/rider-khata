@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/brand_logo.dart';
+import 'package:rider_khata/events/christmas/festive_splash_view.dart';
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -58,6 +61,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final activeEvent = ref.watch(activeEventProvider);
+    if (activeEvent != null && activeEvent.hasEffect(EventEffect.festiveSplash)) {
+      final firstName = auth.user?.name.trim().split(RegExp(r'\s+')).firstOrNull;
+      return FestiveSplashBody(
+        event: activeEvent,
+        firstName: firstName,
+        error: auth.bootstrapError,
+        onRetry: () => ref.read(authProvider.notifier).bootstrap(),
+        onFinishedOrSkipped: () {
+          if (mounted) {
+            ref.read(splashDoneProvider.notifier).state = true;
+          }
+        },
+      );
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final gradientTop = isDark
         ? const Color(0xFF232738)

@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:rider_khata/events/event_controller.dart';
 
 /// Soft pulsing skeleton block used in loading states across Rider Khata.
-class ShimmerSkeleton extends StatefulWidget {
+class ShimmerSkeleton extends ConsumerStatefulWidget {
   final Widget child;
 
   const ShimmerSkeleton({super.key, required this.child});
 
   @override
-  State<ShimmerSkeleton> createState() => _ShimmerSkeletonState();
+  ConsumerState<ShimmerSkeleton> createState() => _ShimmerSkeletonState();
 }
 
-class _ShimmerSkeletonState extends State<ShimmerSkeleton>
+class _ShimmerSkeletonState extends ConsumerState<ShimmerSkeleton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
@@ -32,10 +35,12 @@ class _ShimmerSkeletonState extends State<ShimmerSkeleton>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final baseColor =
-        isDark ? const Color(0xFF2B3040) : const Color(0xFFEDE8E3);
-    final highlightColor =
-        isDark ? const Color(0xFF394055) : const Color(0xFFFAF7F4);
+    final activeEvent = ref.watch(activeEventProvider);
+    final palette = activeEvent?.paletteFor(Theme.of(context).brightness);
+    final baseColor = palette?.shimmerBase ??
+        (isDark ? const Color(0xFF2B3040) : const Color(0xFFEDE8E3));
+    final highlightColor = palette?.shimmerHighlight ??
+        (isDark ? const Color(0xFF394055) : const Color(0xFFFAF7F4));
 
     return AnimatedBuilder(
       animation: _controller,

@@ -35,7 +35,7 @@ from app.schemas.order import (
     DuplicateNoticeOut,
     OrderOut,
 )
-from app.schemas.report import HourlyEarningSlotOut
+from app.schemas.report import HourlyEarningSlotOut, OrderMixItemOut
 from app.services.categories import build_category_lookup
 from app.services.fuel import (
     ComputedSegment,
@@ -257,6 +257,8 @@ class PeriodMetrics:
     unlinked_petrol_amount: Decimal = Decimal("0.00")
     hourly_slots: list[HourlyEarningSlotOut] = field(default_factory=list)
     best_time_slot: HourlyEarningSlotOut | None = None
+    order_mix: list[OrderMixItemOut] = field(default_factory=list)
+    order_mix_insight: str | None = None
 
 
 def build_days_range(
@@ -583,6 +585,11 @@ def build_days_range(
             for o in day_orders:
                 okm = o.order_km
                 ppk = round_money(o.payout / okm) if okm > Decimal("0") else None
+                per_ord = (
+                    round_money(o.payout / Decimal(o.order_count))
+                    if o.order_count > 0
+                    else round_money(o.payout)
+                )
                 low_pay = (
                     ppk is not None
                     and avg_pay_per_km is not None
@@ -602,9 +609,11 @@ def build_days_range(
                         order_km=okm,
                         order_count=o.order_count,
                         kind=o.kind,  # type: ignore[arg-type]
+                        km_mode=o.km_mode,  # type: ignore[arg-type]
                         restaurant=o.restaurant,
                         note=o.note,
                         client_id=o.client_id,
+                        per_order=per_ord,
                         pay_per_km=ppk,
                         is_low_pay=low_pay,
                         created_at=o.created_at,
@@ -924,6 +933,57 @@ def build_period_metrics(
         max(hourly_slots, key=lambda x: x.earnings) if hourly_slots else None
     )
 
+    # Multi-order mix (Single=1, Double=2, Triple=3)
+    mix_labels = {1: "Single", 2: "Double", 3: "Triple"}
+    trip_orders = [o for o in all_orders if o.order_count in mix_labels]
+    total_trips = len(trip_orders)
+    order_mix: list[OrderMixItemOut] = []
+    mix_by_cnt: dict[int, OrderMixItemOut] = {}
+    if total_trips > 0:
+        for cnt, label in mix_labels.items():
+            grp = [o for o in trip_orders if o.order_count == cnt]
+            if not grp:
+                continue
+            trips_cnt = len(grp)
+            ord_cnt = sum(o.order_count for o in grp)
+            grp_payout = round_money(sum((o.payout for o in grp), Decimal("0.00")))
+            grp_km_payout = sum(
+                (o.payout for o in grp if o.order_km > Decimal("0")),
+                Decimal("0.00"),
+            )
+            grp_km_dist = sum(
+                (o.order_km for o in grp if o.order_km > Decimal("0")),
+                Decimal("0.0"),
+            )
+            item = OrderMixItemOut(
+                order_count=cnt,
+                label=label,
+                trips_count=trips_cnt,
+                orders_count=ord_cnt,
+                share_percent=round_money((Decimal(trips_cnt) / Decimal(total_trips)) * Decimal("100")),
+                total_payout=grp_payout,
+                avg_payout_per_trip=round_money(grp_payout / Decimal(trips_cnt)),
+                avg_payout_per_order=round_money(grp_payout / Decimal(ord_cnt)),
+                avg_pay_per_km=(
+                    round_money(grp_km_payout / grp_km_dist) if grp_km_dist > Decimal("0") else None
+                ),
+            )
+            order_mix.append(item)
+            mix_by_cnt[cnt] = item
+
+    order_mix_insight: str | None = None
+    if 1 in mix_by_cnt and 2 in mix_by_cnt:
+        s_avg = int(round_money(mix_by_cnt[1].avg_payout_per_order))
+        d_avg = int(round_money(mix_by_cnt[2].avg_payout_per_order))
+        if d_avg == s_avg:
+            order_mix_insight = f"Single and double orders both average ₹{s_avg} per order"
+        else:
+            order_mix_insight = f"Double orders pay ₹{d_avg} per order versus ₹{s_avg} for singles"
+    elif 1 in mix_by_cnt and 3 in mix_by_cnt:
+        s_avg = int(round_money(mix_by_cnt[1].avg_payout_per_order))
+        t_avg = int(round_money(mix_by_cnt[3].avg_payout_per_order))
+        order_mix_insight = f"Triple orders pay ₹{t_avg} per order versus ₹{s_avg} for singles"
+
     return PeriodMetrics(
         from_date=eff_from,
         to_date=eff_to,
@@ -961,6 +1021,8 @@ def build_period_metrics(
         ),
         hourly_slots=hourly_slots,
         best_time_slot=best_time_slot,
+        order_mix=order_mix,
+        order_mix_insight=order_mix_insight,
     )
 
 

@@ -49,6 +49,8 @@ class AppConfigOut {
   final AppLimitsOut limits;
   final String timezone;
   final CurrencyConfigOut currency;
+  final String serverTime;
+  final List<AppEventOut>? events;
 
   const AppConfigOut({
     required this.version,
@@ -61,6 +63,8 @@ class AppConfigOut {
     required this.limits,
     required this.timezone,
     required this.currency,
+    required this.serverTime,
+    this.events,
   });
 
   factory AppConfigOut.fromJson(Map<String, dynamic> json) {
@@ -75,6 +79,8 @@ class AppConfigOut {
       limits: AppLimitsOut.fromJson(json['limits'] as Map<String, dynamic>),
       timezone: (json['timezone'] ?? '').toString(),
       currency: CurrencyConfigOut.fromJson(json['currency'] as Map<String, dynamic>),
+      serverTime: (json['server_time'] ?? '').toString(),
+      events: json['events'] == null ? null : (json['events'] as List<dynamic>).map((e) => AppEventOut.fromJson(e as Map<String, dynamic>)).toList(),
     );
   }
 
@@ -90,6 +96,40 @@ class AppConfigOut {
       'limits': limits.toJson(),
       'timezone': timezone,
       'currency': currency.toJson(),
+      'server_time': serverTime,
+      if (events != null) 'events': events!.map((e) => e.toJson()).toList(),
+    };
+  }
+}
+
+class AppEventOut {
+  final String id;
+  final String startsAt;
+  final String endsAt;
+  final bool? enabled;
+
+  const AppEventOut({
+    required this.id,
+    required this.startsAt,
+    required this.endsAt,
+    this.enabled,
+  });
+
+  factory AppEventOut.fromJson(Map<String, dynamic> json) {
+    return AppEventOut(
+      id: (json['id'] ?? '').toString(),
+      startsAt: (json['starts_at'] ?? '').toString(),
+      endsAt: (json['ends_at'] ?? '').toString(),
+      enabled: json['enabled'] as bool?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'starts_at': startsAt,
+      'ends_at': endsAt,
+      if (enabled != null) 'enabled': enabled,
     };
   }
 }
@@ -2220,6 +2260,8 @@ class IncomeAnalysisOut {
   final int? totalLoggedDays;
   final HourlyEarningSlotOut? bestTimeSlot;
   final List<HourlyEarningSlotOut>? hourlySlots;
+  final List<OrderMixItemOut>? orderMix;
+  final String? orderMixInsight;
 
   const IncomeAnalysisOut({
     required this.period,
@@ -2243,6 +2285,8 @@ class IncomeAnalysisOut {
     this.totalLoggedDays,
     this.bestTimeSlot,
     this.hourlySlots,
+    this.orderMix,
+    this.orderMixInsight,
   });
 
   factory IncomeAnalysisOut.fromJson(Map<String, dynamic> json) {
@@ -2268,6 +2312,8 @@ class IncomeAnalysisOut {
       totalLoggedDays: json['total_logged_days'] as int?,
       bestTimeSlot: json['best_time_slot'] == null ? null : HourlyEarningSlotOut.fromJson(json['best_time_slot'] as Map<String, dynamic>),
       hourlySlots: json['hourly_slots'] == null ? null : (json['hourly_slots'] as List<dynamic>).map((e) => HourlyEarningSlotOut.fromJson(e as Map<String, dynamic>)).toList(),
+      orderMix: json['order_mix'] == null ? null : (json['order_mix'] as List<dynamic>).map((e) => OrderMixItemOut.fromJson(e as Map<String, dynamic>)).toList(),
+      orderMixInsight: json['order_mix_insight']?.toString(),
     );
   }
 
@@ -2294,6 +2340,8 @@ class IncomeAnalysisOut {
       if (totalLoggedDays != null) 'total_logged_days': totalLoggedDays,
       if (bestTimeSlot != null) 'best_time_slot': bestTimeSlot!.toJson(),
       if (hourlySlots != null) 'hourly_slots': hourlySlots!.map((e) => e.toJson()).toList(),
+      if (orderMix != null) 'order_mix': orderMix!.map((e) => e.toJson()).toList(),
+      if (orderMixInsight != null) 'order_mix_insight': orderMixInsight,
     };
   }
 }
@@ -2759,6 +2807,7 @@ class OrderCreate {
   final String? dropKm;
   final int? orderCount;
   final String? kind;
+  final String? kmMode;
   final String? restaurant;
   final String? note;
   final String? clientId;
@@ -2772,6 +2821,7 @@ class OrderCreate {
     this.dropKm,
     this.orderCount,
     this.kind,
+    this.kmMode,
     this.restaurant,
     this.note,
     this.clientId,
@@ -2787,6 +2837,7 @@ class OrderCreate {
       dropKm: json['drop_km']?.toString(),
       orderCount: json['order_count'] as int?,
       kind: json['kind']?.toString(),
+      kmMode: json['km_mode']?.toString(),
       restaurant: json['restaurant']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
@@ -2803,6 +2854,7 @@ class OrderCreate {
       if (dropKm != null) 'drop_km': dropKm,
       if (orderCount != null) 'order_count': orderCount,
       if (kind != null) 'kind': kind,
+      if (kmMode != null) 'km_mode': kmMode,
       if (restaurant != null) 'restaurant': restaurant,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
@@ -2862,6 +2914,58 @@ class OrderListOut {
   }
 }
 
+class OrderMixItemOut {
+  final int orderCount;
+  final String label;
+  final int tripsCount;
+  final int ordersCount;
+  final String sharePercent;
+  final int totalPayoutPaise;
+  final int avgPayoutPerTripPaise;
+  final int avgPayoutPerOrderPaise;
+  final int? avgPayPerKmPaise;
+
+  const OrderMixItemOut({
+    required this.orderCount,
+    required this.label,
+    required this.tripsCount,
+    required this.ordersCount,
+    required this.sharePercent,
+    required this.totalPayoutPaise,
+    required this.avgPayoutPerTripPaise,
+    required this.avgPayoutPerOrderPaise,
+    this.avgPayPerKmPaise,
+  });
+
+  factory OrderMixItemOut.fromJson(Map<String, dynamic> json) {
+    return OrderMixItemOut(
+      orderCount: (json['order_count'] as num).toInt(),
+      label: (json['label'] ?? '').toString(),
+      tripsCount: (json['trips_count'] as num).toInt(),
+      ordersCount: (json['orders_count'] as num).toInt(),
+      sharePercent: (json['share_percent'] ?? '').toString(),
+      totalPayoutPaise: MoneyFormatter.parsePaise(json['total_payout']),
+      avgPayoutPerTripPaise: MoneyFormatter.parsePaise(json['avg_payout_per_trip']),
+      avgPayoutPerOrderPaise: MoneyFormatter.parsePaise(json['avg_payout_per_order']),
+      avgPayPerKmPaise: json['avg_pay_per_km'] == null ? null : MoneyFormatter.parsePaise(json['avg_pay_per_km']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'order_count': orderCount,
+      'label': label,
+      'trips_count': tripsCount,
+      'orders_count': ordersCount,
+      'share_percent': sharePercent,
+      'total_payout': MoneyFormatter.paiseToApiString(totalPayoutPaise),
+      'avg_payout_per_trip': MoneyFormatter.paiseToApiString(avgPayoutPerTripPaise),
+      'avg_payout_per_order': MoneyFormatter.paiseToApiString(avgPayoutPerOrderPaise),
+      if (avgPayPerKmPaise != null) 'avg_pay_per_km': MoneyFormatter.paiseToApiString(avgPayPerKmPaise!),
+    };
+  }
+}
+
 class OrderOut {
   final String id;
   final String orderDate;
@@ -2874,9 +2978,11 @@ class OrderOut {
   final String orderKm;
   final int orderCount;
   final String kind;
+  final String? kmMode;
   final String? restaurant;
   final String? note;
   final String? clientId;
+  final int? perOrderPaise;
   final int? payPerKmPaise;
   final bool? isLowPay;
   final String createdAt;
@@ -2894,9 +3000,11 @@ class OrderOut {
     required this.orderKm,
     required this.orderCount,
     required this.kind,
+    this.kmMode,
     this.restaurant,
     this.note,
     this.clientId,
+    this.perOrderPaise,
     this.payPerKmPaise,
     this.isLowPay,
     required this.createdAt,
@@ -2916,9 +3024,11 @@ class OrderOut {
       orderKm: (json['order_km'] ?? '').toString(),
       orderCount: (json['order_count'] as num).toInt(),
       kind: (json['kind'] ?? '').toString(),
+      kmMode: json['km_mode']?.toString(),
       restaurant: json['restaurant']?.toString(),
       note: json['note']?.toString(),
       clientId: json['client_id']?.toString(),
+      perOrderPaise: json['per_order'] == null ? null : MoneyFormatter.parsePaise(json['per_order']),
       payPerKmPaise: json['pay_per_km'] == null ? null : MoneyFormatter.parsePaise(json['pay_per_km']),
       isLowPay: json['is_low_pay'] as bool?,
       createdAt: (json['created_at'] ?? '').toString(),
@@ -2939,9 +3049,11 @@ class OrderOut {
       'order_km': orderKm,
       'order_count': orderCount,
       'kind': kind,
+      if (kmMode != null) 'km_mode': kmMode,
       if (restaurant != null) 'restaurant': restaurant,
       if (note != null) 'note': note,
       if (clientId != null) 'client_id': clientId,
+      if (perOrderPaise != null) 'per_order': MoneyFormatter.paiseToApiString(perOrderPaise!),
       if (payPerKmPaise != null) 'pay_per_km': MoneyFormatter.paiseToApiString(payPerKmPaise!),
       if (isLowPay != null) 'is_low_pay': isLowPay,
       'created_at': createdAt,
@@ -2959,6 +3071,7 @@ class OrderUpdate {
   final String? dropKm;
   final int? orderCount;
   final String? kind;
+  final String? kmMode;
   final String? restaurant;
   final String? note;
 
@@ -2971,6 +3084,7 @@ class OrderUpdate {
     this.dropKm,
     this.orderCount,
     this.kind,
+    this.kmMode,
     this.restaurant,
     this.note,
   });
@@ -2985,6 +3099,7 @@ class OrderUpdate {
       dropKm: json['drop_km']?.toString(),
       orderCount: json['order_count'] as int?,
       kind: json['kind']?.toString(),
+      kmMode: json['km_mode']?.toString(),
       restaurant: json['restaurant']?.toString(),
       note: json['note']?.toString(),
     );
@@ -3000,6 +3115,7 @@ class OrderUpdate {
       if (dropKm != null) 'drop_km': dropKm,
       if (orderCount != null) 'order_count': orderCount,
       if (kind != null) 'kind': kind,
+      if (kmMode != null) 'km_mode': kmMode,
       if (restaurant != null) 'restaurant': restaurant,
       if (note != null) 'note': note,
     };

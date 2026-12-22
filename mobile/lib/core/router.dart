@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/auth/ui/login_screen.dart';
 import 'package:rider_khata/features/auth/ui/register_screen.dart';
@@ -14,6 +16,8 @@ import 'package:rider_khata/features/profile/ui/manage_categories_screen.dart';
 class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen<AuthState>(authProvider, (_, _) => notifyListeners());
+    ref.listen<bool>(splashDoneProvider, (_, _) => notifyListeners());
+    ref.listen<EventTheme?>(activeEventProvider, (_, _) => notifyListeners());
   }
 }
 
@@ -25,9 +29,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
       final authState = ref.read(authProvider);
+      final activeEvent = ref.read(activeEventProvider);
+      final splashDone = ref.read(splashDoneProvider);
+      final holdFestiveSplash =
+          activeEvent?.hasEffect(EventEffect.festiveSplash) == true && !splashDone;
       final location = state.matchedLocation;
 
-      if (authState.status == AuthStatus.loading) {
+      if (authState.status == AuthStatus.loading || holdFestiveSplash) {
         return location == '/splash' ? null : '/splash';
       }
 

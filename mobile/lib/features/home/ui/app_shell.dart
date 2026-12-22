@@ -13,6 +13,9 @@ import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/events/christmas/festive_widgets.dart';
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
@@ -302,51 +305,82 @@ class _AppShellState extends ConsumerState<AppShell> {
           : _tabIndex == 3
               ? FloatingActionButton.extended(
                   heroTag: 'global_add_fab',
-                  backgroundColor: AppColors.primaryRed,
+                  backgroundColor: Theme.of(context).colorScheme.primary,
                   foregroundColor: Colors.white,
                   onPressed: () => showTargetFormSheet(context, ref, null),
                   icon: const Icon(Icons.add),
                   label: const Text(AppStrings.addTarget),
                 )
-              : FloatingActionButton(
-                  heroTag: 'global_add_fab',
-                  backgroundColor: AppColors.primaryRed,
-                  foregroundColor: Colors.white,
-                  onPressed: () => _showQuickActionMenu(context),
-                  child: const Icon(Icons.add, size: 28),
-                ),
+              : (ref.watch(activeEventProvider)?.hasEffect(EventEffect.themedComponents) == true
+                  ? GiftBoxFab(
+                      tooltip: 'Add entry',
+                      onPressed: () => _showQuickActionMenu(context),
+                    )
+                  : FloatingActionButton(
+                      heroTag: 'global_add_fab',
+                      backgroundColor: AppColors.primaryRed,
+                      foregroundColor: Colors.white,
+                      onPressed: () => _showQuickActionMenu(context),
+                      child: const Icon(Icons.add, size: 28),
+                    )),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (index) => setState(() => _tabIndex = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: AppStrings.navHome,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.trending_up_outlined),
-            selectedIcon: Icon(Icons.trending_up),
-            label: AppStrings.navIncome,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: AppStrings.navSpends,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.flag_outlined),
-            selectedIcon: Icon(Icons.flag),
-            label: AppStrings.navTargets,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: AppStrings.navProfile,
-          ),
-        ],
+        destinations: _buildDestinations(
+          festiveNavStar:
+              ref.watch(activeEventProvider)?.hasEffect(EventEffect.themedComponents) == true,
+        ),
       ),
     );
+  }
+
+  Widget _navSelectedIcon(IconData icon, {required bool showStar}) {
+    if (!showStar) return Icon(icon);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(icon),
+        const Positioned(
+          right: -6,
+          top: -4,
+          child: SizedBox(
+            width: 11,
+            height: 11,
+            child: CustomPaint(painter: BethlehemStarPainter()),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<NavigationDestination> _buildDestinations({required bool festiveNavStar}) {
+    return [
+      NavigationDestination(
+        icon: const Icon(Icons.home_outlined),
+        selectedIcon: _navSelectedIcon(Icons.home, showStar: festiveNavStar),
+        label: AppStrings.navHome,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.trending_up_outlined),
+        selectedIcon: _navSelectedIcon(Icons.trending_up, showStar: festiveNavStar),
+        label: AppStrings.navIncome,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.receipt_long_outlined),
+        selectedIcon: _navSelectedIcon(Icons.receipt_long, showStar: festiveNavStar),
+        label: AppStrings.navSpends,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.flag_outlined),
+        selectedIcon: _navSelectedIcon(Icons.flag, showStar: festiveNavStar),
+        label: AppStrings.navTargets,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.person_outline),
+        selectedIcon: _navSelectedIcon(Icons.person, showStar: festiveNavStar),
+        label: AppStrings.navProfile,
+      ),
+    ];
   }
 
   Future<void> _showQuickActionMenu(BuildContext context) async {

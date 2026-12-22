@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rider_khata/core/router.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/events/christmas/snowfall_overlay.dart';
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
 void main() {
@@ -18,14 +21,31 @@ class RiderKhataApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final activeEvent = ref.watch(activeEventProvider);
 
     return MaterialApp.router(
       title: AppStrings.appName,
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(event: activeEvent),
+      darkTheme: AppTheme.dark(event: activeEvent),
       themeMode: themeMode,
       routerConfig: router,
+      builder: (context, child) {
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
+        final snowEnabled =
+            activeEvent?.hasEffect(EventEffect.snowfall) == true;
+        return AnimatedTheme(
+          data: Theme.of(context),
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 450),
+          child: SnowfallOverlay(
+            enabled: snowEnabled,
+            reduceMotion: reduceMotion,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        );
+      },
     );
   }
 }

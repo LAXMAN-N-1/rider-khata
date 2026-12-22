@@ -31,6 +31,10 @@ def test_swagger_docs_and_config_accessible(client: TestClient) -> None:
     assert cfg_body["limits"]["spend_max"] == "99999.00"
     assert cfg_body["timezone"] == "Asia/Kolkata"
     assert cfg_body["currency"]["code"] == "INR"
+    assert "server_time" in cfg_body
+    events = {e["id"]: e for e in cfg_body["events"]}
+    assert "christmas_2026" in events
+    assert events["christmas_2026"]["enabled"] is True
 
 
 def test_register_success_and_phone_normalization(client: TestClient) -> None:

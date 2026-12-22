@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
@@ -59,6 +60,13 @@ class SuggestedCategoryOut(BaseModel):
     color: str
 
 
+class AppEventOut(BaseModel):
+    id: str
+    starts_at: datetime
+    ends_at: datetime
+    enabled: bool = True
+
+
 class AppConfigOut(BaseModel):
     version: AppVersionOut
     categories: list[CategoryOut]
@@ -70,6 +78,8 @@ class AppConfigOut(BaseModel):
     limits: AppLimitsOut
     timezone: str
     currency: CurrencyConfigOut
+    server_time: datetime
+    events: list[AppEventOut] = []
 
 
 @router.get("/version", response_model=AppVersionOut)
@@ -127,4 +137,13 @@ def get_app_config(
         ),
         timezone="Asia/Kolkata",
         currency=CurrencyConfigOut(code="INR", symbol="₹", locale="en_IN"),
+        server_time=datetime.now(UTC),
+        events=[
+            AppEventOut(
+                id="christmas_2026",
+                starts_at=datetime.fromisoformat(settings.christmas_starts_at),
+                ends_at=datetime.fromisoformat(settings.christmas_ends_at),
+                enabled=settings.christmas_theme_enabled,
+            ),
+        ],
     )

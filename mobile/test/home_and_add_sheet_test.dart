@@ -85,6 +85,15 @@ class _FakeAuthRepo extends AuthRepository {
         ),
         timezone: 'Asia/Kolkata',
         currency: const CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+        serverTime: '2026-12-22T14:00:00Z',
+        events: const [
+          AppEventOut(
+            id: 'christmas_2026',
+            startsAt: '2026-12-15T00:00:00+05:30',
+            endsAt: '2026-12-30T23:59:59+05:30',
+            enabled: false,
+          ),
+        ],
       );
 
   @override

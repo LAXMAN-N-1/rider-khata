@@ -7,10 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from app.core.constants import (
     MAX_DAY_KM,
+    MAX_DROP_KM,
     MAX_HOURS_WORKED,
     MAX_ODOMETER_KM,
-    MAX_ORDER_KM,
     MAX_ORDER_PAYOUT,
+    MAX_PICKUP_KM,
+    MAX_TRIP_ORDER_COUNT,
     today_ist,
 )
 from app.schemas.common import MAX_MONEY, clean_optional_note, round_money, validate_not_future_date
@@ -18,6 +20,7 @@ from app.schemas.fuel import round_1
 from app.schemas.income import IncomeOut
 
 OrderKind = Literal["delivered", "cancelled_paid", "other", "bulk"]
+KmMode = Literal["split", "total"]
 TallyStatus = Literal["no_data", "open", "day_entry_only", "matched", "missing", "check"]
 KmTallyStatus = Literal["ok", "check", "no_km"]
 
@@ -27,10 +30,11 @@ class OrderCreate(BaseModel):
     ordered_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     payout: Decimal = Field(..., ge=0, le=MAX_MONEY)
     tip: Decimal = Field(default=Decimal("0.00"), ge=0, le=MAX_MONEY)
-    pickup_km: Decimal = Field(default=Decimal("0.0"), ge=0, le=MAX_ORDER_KM)
-    drop_km: Decimal = Field(default=Decimal("0.0"), ge=0, le=MAX_ORDER_KM)
+    pickup_km: Decimal = Field(default=Decimal("0.0"), ge=0, le=MAX_PICKUP_KM)
+    drop_km: Decimal = Field(default=Decimal("0.0"), ge=0, le=MAX_DROP_KM)
     order_count: int = Field(default=1, ge=0, le=500)
     kind: OrderKind = "delivered"
+    km_mode: KmMode = "split"
     restaurant: str | None = Field(default=None, max_length=100)
     note: str | None = None
     client_id: UUID | None = None
@@ -73,13 +77,17 @@ class OrderCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_bounds(self) -> "OrderCreate":
+        if self.km_mode == "total":
+            self.pickup_km = Decimal("0.0")
         if self.kind != "bulk":
-            if self.order_count != 1:
-                raise ValueError("Only bulk catch-up entries may have order_count > 1")
+            if not (1 <= self.order_count <= MAX_TRIP_ORDER_COUNT):
+                raise ValueError(
+                    f"Order count must be 1 to {MAX_TRIP_ORDER_COUNT} (Single, Double, or Triple)"
+                )
             if self.payout > MAX_ORDER_PAYOUT:
-                raise ValueError(f"Single order payout cannot exceed ₹{MAX_ORDER_PAYOUT:.0f}")
+                raise ValueError(f"Trip payout cannot exceed ₹{MAX_ORDER_PAYOUT:.0f}")
             if self.tip > MAX_ORDER_PAYOUT:
-                raise ValueError(f"Single order tip cannot exceed ₹{MAX_ORDER_PAYOUT:.0f}")
+                raise ValueError(f"Trip tip cannot exceed ₹{MAX_ORDER_PAYOUT:.0f}")
         if self.payout + self.tip <= Decimal("0.00"):
             raise ValueError("Enter payout or tip above 0")
         return self
@@ -90,10 +98,11 @@ class OrderUpdate(BaseModel):
     ordered_at: datetime | None = None
     payout: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
     tip: Decimal | None = Field(default=None, ge=0, le=MAX_MONEY)
-    pickup_km: Decimal | None = Field(default=None, ge=0, le=MAX_ORDER_KM)
-    drop_km: Decimal | None = Field(default=None, ge=0, le=MAX_ORDER_KM)
+    pickup_km: Decimal | None = Field(default=None, ge=0, le=MAX_PICKUP_KM)
+    drop_km: Decimal | None = Field(default=None, ge=0, le=MAX_DROP_KM)
     order_count: int | None = Field(default=None, ge=0, le=500)
     kind: OrderKind | None = None
+    km_mode: KmMode | None = None
     restaurant: str | None = Field(default=None, max_length=100)
     note: str | None = None
 
@@ -140,9 +149,11 @@ class OrderOut(BaseModel):
     order_km: Decimal
     order_count: int
     kind: OrderKind
+    km_mode: KmMode = "split"
     restaurant: str | None = None
     note: str | None = None
     client_id: UUID | None = None
+    per_order: Decimal | None = None
     pay_per_km: Decimal | None = None
     is_low_pay: bool = False
     created_at: datetime

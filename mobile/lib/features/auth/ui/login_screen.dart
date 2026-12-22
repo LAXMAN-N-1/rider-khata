@@ -10,6 +10,9 @@ import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/brand_logo.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
+import 'package:rider_khata/events/christmas/festive_widgets.dart';
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -61,26 +64,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final sessionError = ref.watch(authProvider).bootstrapError;
     final visibleError = _serverError ?? sessionError;
+    final activeEvent = ref.watch(activeEventProvider);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final showLights = activeEvent?.hasEffect(EventEffect.stringLights) == true;
+    final showSantaHat = activeEvent?.hasEffect(EventEffect.themedComponents) == true;
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 16),
+                if (showLights) ...[
+                  StringLightsBar(reduceMotion: reduceMotion),
+                  const SizedBox(height: 6),
+                ] else
+                  const SizedBox(height: 16),
                 Row(
                   children: [
-                    const RiderKhataLogo(size: 52, radius: 14),
+                    showSantaHat
+                        ? const SantaHatLogo(size: 52, radius: 14)
+                        : const RiderKhataLogo(size: 52, radius: 14),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        AppStrings.appName,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppStrings.appName,
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          if (activeEvent != null)
+                            Text(
+                              activeEvent.greetingTitle,
+                              style: TextStyle(
+                                fontFamily: activeEvent.displayFontFamily,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
                             ),
+                        ],
                       ),
                     ),
                     if (!kReleaseMode)

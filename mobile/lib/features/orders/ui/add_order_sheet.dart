@@ -7,12 +7,15 @@ import 'package:uuid/uuid.dart';
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
+import 'package:rider_khata/core/km_expression.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 const _uuid = Uuid();
+const _lastOrderCountPrefKey = 'order_last_count';
+const _lastKmModePrefKey = 'order_last_km_mode';
 const _lastPickupKmPrefKey = 'order_last_pickup_km';
 const _lastDropKmPrefKey = 'order_last_drop_km';
 
@@ -52,18 +55,28 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
   final _tipCtrl = TextEditingController();
   final _pickupKmCtrl = TextEditingController();
   final _dropKmCtrl = TextEditingController();
+  final _totalKmCtrl = TextEditingController();
   final _restaurantCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
+
   final _payoutFocus = FocusNode();
+  final _pickupFocus = FocusNode();
+  final _dropFocus = FocusNode();
+  final _totalKmFocus = FocusNode();
 
   late DateTime _selectedDate;
+  int _orderCount = 1; // 1=Single, 2=Double, 3=Triple (unless bulk)
+  String _kmMode = 'split'; // 'split' | 'total'
   String _kind = 'delivered';
   bool _submitting = false;
   String? _fieldError;
   String? _serverError;
+
+  int _lastTripCount = 1;
+  String _lastKmMode = 'split';
   String? _lastPickupKm;
   String? _lastDropKm;
-  int _sessionAddedCount = 0;
+  int _sessionAddedOrders = 0;
   int _sessionAddedPaise = 0;
   late String _actionClientId;
 
@@ -74,10 +87,16 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     final e = widget.editingOrder;
     if (e != null) {
       _selectedDate = DateTime.parse(e.orderDate);
+      _orderCount = e.kind == 'bulk' ? e.orderCount : e.orderCount.clamp(1, 3);
+      _kmMode = e.kmMode == 'total' ? 'total' : 'split';
       _payoutCtrl.text = _wholeRupees(e.payoutPaise);
       _tipCtrl.text = e.tipPaise > 0 ? _wholeRupees(e.tipPaise) : '';
-      _pickupKmCtrl.text = (double.tryParse(e.pickupKm) ?? 0) > 0 ? e.pickupKm : '';
-      _dropKmCtrl.text = (double.tryParse(e.dropKm) ?? 0) > 0 ? e.dropKm : '';
+      if (_kmMode == 'total') {
+        _totalKmCtrl.text = (double.tryParse(e.orderKm) ?? 0) > 0 ? e.orderKm : '';
+      } else {
+        _pickupKmCtrl.text = (double.tryParse(e.pickupKm) ?? 0) > 0 ? e.pickupKm : '';
+        _dropKmCtrl.text = (double.tryParse(e.dropKm) ?? 0) > 0 ? e.dropKm : '';
+      }
       _restaurantCtrl.text = e.restaurant ?? '';
       _noteCtrl.text = e.note ?? '';
       _kind = e.kind;
@@ -85,30 +104,50 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
       _selectedDate = widget.initialDate != null
           ? DateTime.parse(widget.initialDate!)
           : IstDateHelper.nowIst();
-      _loadLastKm();
+      _loadLastPrefs();
     }
+
     _payoutCtrl.addListener(_onChanged);
     _tipCtrl.addListener(_onChanged);
     _pickupKmCtrl.addListener(_onChanged);
     _dropKmCtrl.addListener(_onChanged);
+    _totalKmCtrl.addListener(_onChanged);
+    _pickupFocus.addListener(_onFocusChanged);
+    _dropFocus.addListener(_onFocusChanged);
+    _totalKmFocus.addListener(_onFocusChanged);
   }
 
-  Future<void> _loadLastKm() async {
+  Future<void> _loadLastPrefs() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
+        final savedCount = prefs.getInt(_lastOrderCountPrefKey) ?? 1;
+        _orderCount = savedCount.clamp(1, 3);
+        _lastTripCount = _orderCount;
+        final savedMode = prefs.getString(_lastKmModePrefKey) ?? 'split';
+        _kmMode = savedMode == 'total' ? 'total' : 'split';
+        _lastKmMode = _kmMode;
         _lastPickupKm = prefs.getString(_lastPickupKmPrefKey);
         _lastDropKm = prefs.getString(_lastDropKmPrefKey);
       });
     } catch (_) {}
   }
 
-  Future<void> _rememberLastKm(String pickup, String drop) async {
+  Future<void> _rememberTripPrefs({
+    required int orderCount,
+    required String kmMode,
+    required String pickup,
+    required String drop,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_lastOrderCountPrefKey, orderCount.clamp(1, 3));
+      await prefs.setString(_lastKmModePrefKey, kmMode);
       await prefs.setString(_lastPickupKmPrefKey, pickup);
       await prefs.setString(_lastDropKmPrefKey, drop);
+      _lastTripCount = orderCount.clamp(1, 3);
+      _lastKmMode = kmMode;
       _lastPickupKm = pickup;
       _lastDropKm = drop;
     } catch (_) {}
@@ -125,27 +164,75 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     }
   }
 
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _payoutCtrl.dispose();
     _tipCtrl.dispose();
     _pickupKmCtrl.dispose();
     _dropKmCtrl.dispose();
+    _totalKmCtrl.dispose();
     _restaurantCtrl.dispose();
     _noteCtrl.dispose();
     _payoutFocus.dispose();
+    _pickupFocus.dispose();
+    _dropFocus.dispose();
+    _totalKmFocus.dispose();
     super.dispose();
   }
+
+  KmEvalResult get _pickupEval =>
+      evaluateKmExpression(_pickupKmCtrl.text, maxKm: 30.0);
+  KmEvalResult get _dropEval =>
+      evaluateKmExpression(_dropKmCtrl.text, maxKm: 80.0);
+  KmEvalResult get _totalKmEval =>
+      evaluateKmExpression(_totalKmCtrl.text, maxKm: 80.0);
+
+  TextEditingController? get _activeKmController {
+    if (_totalKmFocus.hasFocus) return _totalKmCtrl;
+    if (_pickupFocus.hasFocus) return _pickupKmCtrl;
+    if (_dropFocus.hasFocus) return _dropKmCtrl;
+    return null;
+  }
+
+  void _insertPlusIntoActiveKm() {
+    final ctrl = _activeKmController;
+    if (ctrl == null) return;
+    final text = ctrl.text;
+    if (text.isEmpty || text.endsWith('+')) return;
+    final sel = ctrl.selection;
+    final insertAt = sel.isValid ? sel.start : text.length;
+    if (insertAt == 0 || text[insertAt - 1] == '+') return;
+    final updated = '${text.substring(0, insertAt)}+${text.substring(insertAt)}';
+    ctrl.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: insertAt + 1),
+    );
+  }
+
+  double get _resolvedPickupKm =>
+      _kmMode == 'total' ? 0.0 : (_pickupEval.value ?? 0.0);
+  double get _resolvedDropKm =>
+      _kmMode == 'total' ? (_totalKmEval.value ?? 0.0) : (_dropEval.value ?? 0.0);
+  double get _resolvedTotalKm =>
+      (((_resolvedPickupKm + _resolvedDropKm) * 10).round()) / 10.0;
 
   bool get _isValid {
     final payout = MoneyFormatter.parsePaise(_payoutCtrl.text);
     final tip = MoneyFormatter.parsePaise(_tipCtrl.text);
     if (payout + tip <= 0) return false;
-    if (_kind != 'bulk' && payout > 200000) return false;
-    final pKm = double.tryParse(_pickupKmCtrl.text.trim().isEmpty ? '0' : _pickupKmCtrl.text.trim());
-    final dKm = double.tryParse(_dropKmCtrl.text.trim().isEmpty ? '0' : _dropKmCtrl.text.trim());
-    if (pKm == null || pKm < 0 || pKm > 60) return false;
-    if (dKm == null || dKm < 0 || dKm > 60) return false;
+    if (_kind != 'bulk') {
+      if (_orderCount < 1 || _orderCount > 3) return false;
+      if (payout > 300000) return false;
+    }
+    if (_kmMode == 'total') {
+      if (!_totalKmEval.isValid) return false;
+    } else {
+      if (!_pickupEval.isValid || !_dropEval.isValid) return false;
+    }
     return true;
   }
 
@@ -165,27 +252,40 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     final payout = MoneyFormatter.parsePaise(_payoutCtrl.text);
     final tip = MoneyFormatter.parsePaise(_tipCtrl.text);
     if (payout + tip <= 0) {
-      setState(() => _fieldError = 'Enter order payout above ₹0');
+      setState(() => _fieldError = 'Enter trip payout above ₹0');
       return;
     }
-    if (_kind != 'bulk' && payout > 200000) {
-      setState(() => _fieldError = 'Single order payout max ₹2,000');
+    if (_kind != 'bulk' && payout > 300000) {
+      setState(() => _fieldError = 'Trip payout max ₹3,000');
       return;
     }
-    final pKm = double.tryParse(_pickupKmCtrl.text.trim().isEmpty ? '0' : _pickupKmCtrl.text.trim()) ?? -1;
-    final dKm = double.tryParse(_dropKmCtrl.text.trim().isEmpty ? '0' : _dropKmCtrl.text.trim()) ?? -1;
-    if (pKm < 0 || pKm > 60 || dKm < 0 || dKm > 60) {
-      setState(() => _fieldError = 'Pickup & drop km must be 0 to 60 km each');
-      return;
+    if (_kmMode == 'total') {
+      if (!_totalKmEval.isValid) {
+        setState(() => _fieldError = _totalKmEval.error ?? 'Total km must be 0 to 80 km');
+        return;
+      }
+    } else {
+      if (!_pickupEval.isValid) {
+        setState(() => _fieldError = 'Pickup km: ${_pickupEval.error ?? '0 to 30 km'}');
+        return;
+      }
+      if (!_dropEval.isValid) {
+        setState(() => _fieldError = 'Drop km: ${_dropEval.error ?? '0 to 80 km'}');
+        return;
+      }
     }
 
-    if (_kind != 'bulk' && payout > 0 && (payout < 1000 || payout > 40000)) {
+    final effectiveCount = _kind == 'bulk' ? _orderCount : _orderCount.clamp(1, 3);
+    final perOrderCheckPaise = effectiveCount > 0 ? (payout ~/ effectiveCount) : payout;
+    if (_kind != 'bulk' &&
+        payout > 0 &&
+        (perOrderCheckPaise < 1000 || perOrderCheckPaise > 40000)) {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Check order payout'),
           content: Text(
-            'Order payout is ${MoneyFormatter.formatInr(payout)} (usually ₹10–₹400). Save anyway?',
+            'Per-order average is ${MoneyFormatter.formatInr(perOrderCheckPaise)} (usually ₹10–₹400). Save anyway?',
           ),
           actions: [
             TextButton(
@@ -210,8 +310,8 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
 
     final repo = ref.read(ordersRepositoryProvider);
     final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
-    final pStr = pKm.toStringAsFixed(1);
-    final dStr = dKm.toStringAsFixed(1);
+    final pStr = _resolvedPickupKm.toStringAsFixed(1);
+    final dStr = _resolvedDropKm.toStringAsFixed(1);
     final rest = _restaurantCtrl.text.trim().isEmpty ? null : _restaurantCtrl.text.trim();
     final note = _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim();
 
@@ -225,7 +325,9 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
             tipPaise: tip,
             pickupKm: pStr,
             dropKm: dStr,
+            orderCount: effectiveCount,
             kind: _kind,
+            kmMode: _kmMode,
             restaurant: rest,
             note: note,
           ),
@@ -240,23 +342,27 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
             tipPaise: tip,
             pickupKm: pStr,
             dropKm: dStr,
-            orderCount: 1,
+            orderCount: effectiveCount,
             kind: _kind,
+            kmMode: _kmMode,
             restaurant: rest,
             note: note,
             clientId: _actionClientId,
           ),
         );
-        if (pKm > 0 || dKm > 0) {
-          await _rememberLastKm(pStr, dStr);
-        }
+        await _rememberTripPrefs(
+          orderCount: effectiveCount,
+          kmMode: _kmMode,
+          pickup: pStr,
+          drop: dStr,
+        );
       }
 
       refreshAllLedgerData(ref);
       if (!mounted) return;
 
       if (addAnother && widget.editingOrder == null) {
-        _sessionAddedCount += 1;
+        _sessionAddedOrders += effectiveCount;
         _sessionAddedPaise += payout + tip;
         _actionClientId = _uuid.v4();
         setState(() {
@@ -273,7 +379,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
             SnackBar(
               duration: const Duration(seconds: 2),
               content: Text(
-                'Order saved (${MoneyFormatter.formatInr(payout + tip)}) • Session: $_sessionAddedCount (${MoneyFormatter.formatInr(_sessionAddedPaise)})',
+                'Trip saved (${MoneyFormatter.formatInr(payout + tip)}) • Session: $_sessionAddedOrders orders (${MoneyFormatter.formatInr(_sessionAddedPaise)})',
               ),
             ),
           );
@@ -287,7 +393,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
           content: Text(
             widget.editingOrder != null
                 ? 'Order updated'
-                : 'Order saved • ${MoneyFormatter.formatInr(payout + tip)}',
+                : 'Trip saved • $effectiveCount ${effectiveCount == 1 ? 'order' : 'orders'} (${MoneyFormatter.formatInr(payout + tip)})',
           ),
         ),
       );
@@ -352,6 +458,19 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     }
   }
 
+  void _applySameAsLast() {
+    setState(() {
+      _orderCount = _lastTripCount.clamp(1, 3);
+      _kmMode = _lastKmMode == 'total' ? 'total' : 'split';
+      if (_kmMode == 'total') {
+        _totalKmCtrl.text = _lastDropKm ?? '0.0';
+      } else {
+        _pickupKmCtrl.text = _lastPickupKm ?? '0.0';
+        _dropKmCtrl.text = _lastDropKm ?? '0.0';
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
@@ -359,237 +478,515 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     final day = dayAsync.valueOrNull;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final isEditing = widget.editingOrder != null;
-    final hasRepeat = !isEditing &&
+    final hasLastKm = !isEditing &&
         ((_lastPickupKm != null && (double.tryParse(_lastPickupKm!) ?? 0) > 0) ||
             (_lastDropKm != null && (double.tryParse(_lastDropKm!) ?? 0) > 0));
 
+    final payoutPaise = MoneyFormatter.parsePaise(_payoutCtrl.text);
+    final tipPaise = MoneyFormatter.parsePaise(_tipCtrl.text);
+    final totalTripPaise = payoutPaise + tipPaise;
+    final effectiveCount = _kind == 'bulk' ? _orderCount : _orderCount.clamp(1, 3);
+    final perOrderPaise = effectiveCount > 0 ? (payoutPaise / effectiveCount).round() : payoutPaise;
+    final totalKm = _resolvedTotalKm;
+    final payPerKmPaise = totalKm > 0 && payoutPaise > 0
+        ? (payoutPaise / totalKm).round()
+        : null;
+    final showLiveSummary = totalTripPaise > 0 || totalKm > 0;
+    final kmHasFocus = _pickupFocus.hasFocus || _dropFocus.hasFocus || _totalKmFocus.hasFocus;
+
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    isEditing ? AppStrings.editOrderTitle : AppStrings.addOrderTitle,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          isEditing ? AppStrings.editOrderTitle : AppStrings.addOrderTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                         ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: ActionChip(
+                            avatar: const Icon(Icons.calendar_today_outlined, size: 15),
+                            label: Text(IstDateHelper.formatFriendlyDate(dateStr)),
+                            onPressed: _submitting ? null : _pickDate,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (_kind != 'bulk') ...[
+                    _MultiOrderSelector(
+                      selectedCount: _orderCount.clamp(1, 3),
+                      onSelect: (count) => setState(() => _orderCount = count),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (day != null && (day.tally.ordersCountSum ?? 0) > 0) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: AppColors.successGreen.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Running day orders: ${day.tally.ordersCountSum}',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            MoneyFormatter.formatInr(
+                              (day.tally.ordersPayoutSumPaise ?? 0) +
+                                  (day.tally.ordersTipSumPaise ?? 0),
+                            ),
+                            style: AppTheme.tabularAmountStyle.copyWith(
+                              color: AppColors.successGreen,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  TextField(
+                    controller: _payoutCtrl,
+                    focusNode: _payoutFocus,
+                    autofocus: !isEditing,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 24),
+                    decoration: InputDecoration(
+                      labelText: AppStrings.tripPayoutLabel,
+                      hintText: AppStrings.tripPayoutHint,
+                      prefixText: '${MoneyFormatter.currencySymbol} ',
+                      errorText: _fieldError,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Trip distance (supports + e.g. 2.1+1.4)',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                AppStrings.totalKmOnlyLabel,
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(width: 4),
+                              Switch.adaptive(
+                                value: _kmMode == 'total',
+                                onChanged: (val) {
+                                  setState(() {
+                                    if (val) {
+                                      if (_totalKmCtrl.text.trim().isEmpty &&
+                                          _resolvedTotalKm > 0) {
+                                        _totalKmCtrl.text = _resolvedTotalKm.toStringAsFixed(1);
+                                      }
+                                      _kmMode = 'total';
+                                    } else {
+                                      _kmMode = 'split';
+                                    }
+                                  });
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_kmMode == 'total') ...[
+                    TextField(
+                      controller: _totalKmCtrl,
+                      focusNode: _totalKmFocus,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      textInputAction: TextInputAction.next,
+                      inputFormatters: [KmExpressionInputFormatter(maxKm: 80.0)],
+                      style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                      decoration: InputDecoration(
+                        labelText: AppStrings.totalKmLabel,
+                        suffixText: _totalKmEval.isExpression &&
+                                _totalKmEval.formattedOneDecimal != null
+                            ? '= ${_totalKmEval.formattedOneDecimal} km'
+                            : 'km',
+                        errorText: _totalKmEval.error,
+                      ),
+                    ),
+                  ] else ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _pickupKmCtrl,
+                            focusNode: _pickupFocus,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(decimal: true),
+                            textInputAction: TextInputAction.next,
+                            inputFormatters: [KmExpressionInputFormatter(maxKm: 30.0)],
+                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                            decoration: InputDecoration(
+                              labelText: AppStrings.pickupKmLabel,
+                              suffixText: _pickupEval.isExpression &&
+                                      _pickupEval.formattedOneDecimal != null
+                                  ? '= ${_pickupEval.formattedOneDecimal} km'
+                                  : 'km',
+                              errorText: _pickupEval.error,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _dropKmCtrl,
+                            focusNode: _dropFocus,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(decimal: true),
+                            textInputAction: TextInputAction.next,
+                            inputFormatters: [KmExpressionInputFormatter(maxKm: 80.0)],
+                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                            decoration: InputDecoration(
+                              labelText: AppStrings.dropKmLabel,
+                              suffixText: _dropEval.isExpression &&
+                                      _dropEval.formattedOneDecimal != null
+                                  ? '= ${_dropEval.formattedOneDecimal} km'
+                                  : 'km',
+                              errorText: _dropEval.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (hasLastKm) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        avatar: const Icon(Icons.replay_outlined, size: 16),
+                        label: Text(
+                          _lastKmMode == 'total'
+                              ? '${AppStrings.sameAsLastLabel} (${_lastTripCount}x • ${_lastDropKm ?? '0'} km)'
+                              : '${AppStrings.sameAsLastLabel} (${_lastTripCount}x • ${_lastPickupKm ?? '0'} + ${_lastDropKm ?? '0'} km)',
+                        ),
+                        onPressed: _applySameAsLast,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _tipCtrl,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) {
+                      if (_isValid && !_submitting) _save(addAnother: false);
+                    },
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                    decoration: InputDecoration(
+                      labelText: 'Tip (optional)',
+                      prefixText: '${MoneyFormatter.currencySymbol} ',
+                    ),
+                  ),
+                  if (showLiveSummary) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '$effectiveCount ${effectiveCount == 1 ? 'order' : 'orders'}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                          ),
+                          Text(
+                            '• ${MoneyFormatter.formatInr(totalTripPaise)} total',
+                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
+                          ),
+                          if (effectiveCount > 1 && payoutPaise > 0)
+                            Text(
+                              '• ${MoneyFormatter.formatInr(perOrderPaise)} per order',
+                              style: AppTheme.tabularAmountStyle.copyWith(
+                                fontSize: 13,
+                                color: AppColors.successGreen,
+                              ),
+                            ),
+                          if (totalKm > 0)
+                            Text(
+                              '• ${totalKm.toStringAsFixed(1)} km',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                            ),
+                          if (payPerKmPaise != null)
+                            Text(
+                              '• ${MoneyFormatter.formatInr(payPerKmPaise)} per km',
+                              style: AppTheme.tabularAmountStyle.copyWith(
+                                fontSize: 13,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero,
+                      title: const Text(
+                        'More details (restaurant, note, type)',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                      ),
+                      children: [
+                        TextField(
+                          controller: _restaurantCtrl,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(labelText: 'Restaurant (optional)'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: _noteCtrl,
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: const InputDecoration(labelText: AppStrings.noteLabel),
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          initialValue: _kind,
+                          decoration: const InputDecoration(labelText: 'Order type'),
+                          items: const [
+                            DropdownMenuItem(value: 'delivered', child: Text('Delivered')),
+                            DropdownMenuItem(
+                              value: 'cancelled_paid',
+                              child: Text('Cancelled (paid)'),
+                            ),
+                            DropdownMenuItem(value: 'other', child: Text('Other / Cash')),
+                            DropdownMenuItem(value: 'bulk', child: Text('Bulk catch-up')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _kind = v);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_serverError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(_serverError!, style: const TextStyle(color: AppColors.primaryRed)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: isEditing
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _submitting ? null : _deleteOrder,
+                          icon: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
+                          label: const Text(
+                            AppStrings.delete,
+                            style: TextStyle(color: AppColors.primaryRed),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed:
+                              (_submitting || !_isValid) ? null : () => _save(addAnother: false),
+                          child: const Text(AppStrings.save),
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed:
+                              (_submitting || !_isValid) ? null : () => _save(addAnother: true),
+                          child: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Save & add another', maxLines: 1),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed:
+                              (_submitting || !_isValid) ? null : () => _save(addAnother: false),
+                          child: _submitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(AppStrings.save),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+          if (kmHasFocus)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+              ),
+              child: Row(
+                children: [
+                  FilledButton.tonalIcon(
+                    onPressed: _insertPlusIntoActiveKm,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('+ Add stop km'),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => FocusScope.of(context).unfocus(),
+                    child: const Text('Done'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MultiOrderSelector extends StatelessWidget {
+  final int selectedCount;
+  final ValueChanged<int> onSelect;
+
+  const _MultiOrderSelector({
+    required this.selectedCount,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <(int, String)>[
+      (1, AppStrings.singleOrderLabel),
+      (2, AppStrings.doubleOrderLabel),
+      (3, AppStrings.tripleOrderLabel),
+    ];
+    final primary = Theme.of(context).colorScheme.primary;
+    return Row(
+      children: options.map((opt) {
+        final count = opt.$1;
+        final label = opt.$2;
+        final selected = selectedCount == count;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: count < 3 ? 6 : 0),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => onSelect(count),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                constraints: const BoxConstraints(minHeight: 54),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? primary.withValues(alpha: 0.14)
+                      : Theme.of(context).cardTheme.color,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: selected ? primary : Theme.of(context).dividerColor,
+                    width: selected ? 1.6 : 1,
                   ),
                 ),
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_today_outlined, size: 15),
-                  label: Text(IstDateHelper.formatFriendlyDate(dateStr)),
-                  onPressed: _submitting ? null : _pickDate,
-                ),
-              ],
-            ),
-            if (day != null && (day.tally.ordersCountSum ?? 0) > 0) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.successGreen.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'Running day orders: ${day.tally.ordersCountSum}',
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                    Text(
-                      MoneyFormatter.formatInr(
-                        (day.tally.ordersPayoutSumPaise ?? 0) + (day.tally.ordersTipSumPaise ?? 0),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(
+                        count,
+                        (_) => Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 1),
+                          child: Icon(
+                            Icons.inventory_2_outlined,
+                            size: 15,
+                            color: selected ? primary : null,
+                          ),
+                        ),
                       ),
-                      style: AppTheme.tabularAmountStyle.copyWith(
-                        color: AppColors.successGreen,
-                        fontSize: 14,
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                          color: selected ? primary : null,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _payoutCtrl,
-              focusNode: _payoutFocus,
-              autofocus: !isEditing,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: AppTheme.tabularAmountStyle.copyWith(fontSize: 24),
-              decoration: InputDecoration(
-                labelText: 'Order payout (₹)',
-                prefixText: '${MoneyFormatter.currencySymbol} ',
-                errorText: _fieldError,
-              ),
             ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _pickupKmCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    textInputAction: TextInputAction.next,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d{0,2}(\.\d?)?')),
-                    ],
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
-                    decoration: const InputDecoration(
-                      labelText: 'Pickup (km)',
-                      suffixText: 'km',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _dropKmCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    textInputAction: TextInputAction.next,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d{0,2}(\.\d?)?')),
-                    ],
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
-                    decoration: const InputDecoration(
-                      labelText: 'Drop (km)',
-                      suffixText: 'km',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (hasRepeat) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ActionChip(
-                  avatar: const Icon(Icons.replay_outlined, size: 16),
-                  label: Text('Repeat last (${_lastPickupKm ?? '0'} + ${_lastDropKm ?? '0'} km)'),
-                  onPressed: () {
-                    setState(() {
-                      _pickupKmCtrl.text = _lastPickupKm ?? '0.0';
-                      _dropKmCtrl.text = _lastDropKm ?? '0.0';
-                    });
-                  },
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
-            TextField(
-              controller: _tipCtrl,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) {
-                if (_isValid && !_submitting) _save(addAnother: false);
-              },
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
-              decoration: InputDecoration(
-                labelText: 'Tip (optional)',
-                prefixText: '${MoneyFormatter.currencySymbol} ',
-              ),
-            ),
-            Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: const Text(
-                  'More details (type, restaurant, note)',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-                ),
-                children: [
-                  DropdownButtonFormField<String>(
-                    initialValue: _kind,
-                    decoration: const InputDecoration(labelText: 'Order type'),
-                    items: const [
-                      DropdownMenuItem(value: 'delivered', child: Text('Delivered')),
-                      DropdownMenuItem(value: 'cancelled_paid', child: Text('Cancelled (paid)')),
-                      DropdownMenuItem(value: 'other', child: Text('Other / Cash')),
-                      DropdownMenuItem(value: 'bulk', child: Text('Bulk catch-up')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _kind = v);
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _restaurantCtrl,
-                    textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(labelText: 'Restaurant (optional)'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _noteCtrl,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: AppStrings.noteLabel),
-                  ),
-                ],
-              ),
-            ),
-            if (_serverError != null) ...[
-              const SizedBox(height: 6),
-              Text(_serverError!, style: const TextStyle(color: AppColors.primaryRed)),
-            ],
-            const SizedBox(height: 12),
-            if (isEditing) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _submitting ? null : _deleteOrder,
-                      icon: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
-                      label: const Text(
-                        AppStrings.delete,
-                        style: TextStyle(color: AppColors.primaryRed),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: (_submitting || !_isValid) ? null : () => _save(addAnother: false),
-                      child: const Text(AppStrings.save),
-                    ),
-                  ),
-                ],
-              ),
-            ] else ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: (_submitting || !_isValid) ? null : () => _save(addAnother: true),
-                      child: const Text('Save & add another'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: (_submitting || !_isValid) ? null : () => _save(addAnother: false),
-                      child: _submitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Text(AppStrings.save),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+      }).toList(),
     );
   }
 }

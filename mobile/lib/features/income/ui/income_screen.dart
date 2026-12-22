@@ -11,6 +11,7 @@ import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
+import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
 import 'package:rider_khata/features/orders/providers/orders_provider.dart';
@@ -43,40 +44,47 @@ class IncomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 12,
         title: const Text(
           AppStrings.navIncome,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
           IconButton(
             tooltip: 'Export PDF',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            visualDensity: VisualDensity.compact,
             onPressed: () => showExportReportSheet(context),
             icon: const Icon(Icons.picture_as_pdf_outlined),
           ),
           Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: SegmentedButton<String>(
-              showSelectedIcon: false,
-              style: ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.only(right: 8),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                segments: const [
+                  ButtonSegment(value: 'day', label: Text('Day')),
+                  ButtonSegment(value: 'week', label: Text('Week')),
+                  ButtonSegment(value: 'month', label: Text('Month')),
+                ],
+                selected: {viewMode},
+                onSelectionChanged: (sel) {
+                  final next = sel.first;
+                  ref.read(earningsViewModeProvider.notifier).state = next;
+                  if (next == 'week' || next == 'month') {
+                    ref.read(reportPeriodProvider.notifier).state = next;
+                    ref.read(incomeRangeProvider.notifier).state =
+                        next == 'month' ? DateFilterRange.thisMonth : DateFilterRange.last7Days;
+                  }
+                },
               ),
-              segments: const [
-                ButtonSegment(value: 'day', label: Text('Day')),
-                ButtonSegment(value: 'week', label: Text('Week')),
-                ButtonSegment(value: 'month', label: Text('Month')),
-              ],
-              selected: {viewMode},
-              onSelectionChanged: (sel) {
-                final next = sel.first;
-                ref.read(earningsViewModeProvider.notifier).state = next;
-                if (next == 'week' || next == 'month') {
-                  ref.read(reportPeriodProvider.notifier).state = next;
-                  ref.read(incomeRangeProvider.notifier).state =
-                      next == 'month' ? DateFilterRange.thisMonth : DateFilterRange.last7Days;
-                }
-              },
             ),
           ),
         ],
@@ -656,12 +664,15 @@ class _DayViewBodyState extends ConsumerState<_DayViewBody> {
                   key: _ordersSectionKey,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Orders (${orders.length})',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                    Expanded(
+                      child: Text(
+                        'Orders (${orders.length})',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     FilledButton.tonalIcon(
                       onPressed: () => showAddOrderSheet(context, initialDate: selectedDate),
                       icon: const Icon(Icons.add, size: 18),
@@ -676,6 +687,24 @@ class _DayViewBodyState extends ConsumerState<_DayViewBody> {
                       padding: const EdgeInsets.all(18),
                       child: Column(
                         children: [
+                          if (ref.watch(activeEventProvider) != null) ...[
+                            Icon(
+                              Icons.delivery_dining_outlined,
+                              size: 30,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Holiday road awaits — log your first festive trip!',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontFamily: ref.watch(activeEventProvider)?.displayFontFamily,
+                                fontSize: 19,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                          ],
                           const Text(
                             'No individual orders logged for this day yet.',
                             textAlign: TextAlign.center,
@@ -823,8 +852,10 @@ class _DayTallyCard extends StatelessWidget {
               Text(t.tallyNote!, style: Theme.of(context).textTheme.bodySmall),
             ],
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
               children: [
                 if (t.status == 'day_entry_only')
                   Text(
@@ -918,8 +949,11 @@ class _DayKmCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Distance & Dead KM', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                if (prodPct != null)
+                const Expanded(
+                  child: Text('Distance & Dead KM', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                ),
+                if (prodPct != null) ...[
+                  const SizedBox(width: 8),
                   Text(
                     '${prodPct.toStringAsFixed(0)}% productive',
                     style: const TextStyle(
@@ -928,6 +962,7 @@ class _DayKmCard extends StatelessWidget {
                       fontSize: 12.5,
                     ),
                   ),
+                ],
               ],
             ),
             const SizedBox(height: 10),
@@ -967,7 +1002,10 @@ class _DayFuelCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Day Efficiency & Fuel Used', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                const Expanded(
+                  child: Text('Day Efficiency & Fuel Used', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                ),
+                const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
@@ -1081,6 +1119,24 @@ class _OrderTileCard extends StatelessWidget {
                 fontSize: 16,
               ),
             ),
+            if (order.kind != 'bulk' && order.orderCount > 1) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '×${order.orderCount}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(width: 8),
             Text(timeStr, style: Theme.of(context).textTheme.bodySmall),
             if (order.kind == 'bulk') ...[
@@ -1105,8 +1161,14 @@ class _OrderTileCard extends StatelessWidget {
         ),
         subtitle: Text(
           [
+            if (order.kind != 'bulk' &&
+                order.orderCount > 1 &&
+                order.perOrderPaise != null)
+              '${MoneyFormatter.formatInr(order.perOrderPaise!)}/order',
             if ((double.tryParse(order.orderKm) ?? 0) > 0)
-              '${order.pickupKm} + ${order.dropKm} = ${order.orderKm} km',
+              order.kmMode == 'total'
+                  ? '${order.orderKm} km total'
+                  : '${order.pickupKm} + ${order.dropKm} = ${order.orderKm} km',
             if (order.payPerKmPaise != null)
               '${MoneyFormatter.formatInr(order.payPerKmPaise!, showDecimals: true)}/km',
             if (order.restaurant != null) order.restaurant!,
@@ -1461,6 +1523,82 @@ class _IncomeAnalyticsSection extends StatelessWidget {
                   color: AppColors.successGreen,
                   fontSize: 16,
                 ),
+              ),
+            ),
+          ),
+        ],
+        if ((analysis.orderMix?.isNotEmpty ?? false)) ...[
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    AppStrings.orderMixTitle,
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                  ),
+                  if (analysis.orderMixInsight != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      analysis.orderMixInsight!,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.successGreen,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  ...analysis.orderMix!.map((mix) {
+                    final share = (double.tryParse(mix.sharePercent) ?? 0).clamp(0.0, 100.0);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${mix.label} (×${mix.orderCount}) • ${mix.tripsCount} trips (${share.toStringAsFixed(0)}%)',
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                              ),
+                              Text(
+                                '${MoneyFormatter.formatInr(mix.avgPayoutPerOrderPaise)}/ord',
+                                style: AppTheme.tabularAmountStyle.copyWith(
+                                  fontSize: 13,
+                                  color: AppColors.successGreen,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            [
+                              '${MoneyFormatter.formatInr(mix.avgPayoutPerTripPaise)}/trip',
+                              if (mix.avgPayPerKmPaise != null)
+                                '${MoneyFormatter.formatInr(mix.avgPayPerKmPaise!, showDecimals: true)}/km',
+                              '${mix.ordersCount} orders total',
+                            ].join(' • '),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          const SizedBox(height: 4),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: share / 100.0,
+                              minHeight: 6,
+                              backgroundColor:
+                                  Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
               ),
             ),
           ),

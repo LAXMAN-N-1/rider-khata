@@ -18,8 +18,11 @@ MIN_VALID_MILEAGE_KM_L = Decimal("10.0")
 MAX_VALID_MILEAGE_KM_L = Decimal("120.0")
 MIN_SEGMENT_DISTANCE_KM = Decimal("5.0")
 
-MAX_ORDER_PAYOUT = Decimal("2000.00")
-MAX_ORDER_KM = Decimal("60.0")
+MAX_ORDER_PAYOUT = Decimal("3000.00")
+MAX_TRIP_ORDER_COUNT = 3
+MAX_PICKUP_KM = Decimal("30.0")
+MAX_DROP_KM = Decimal("80.0")
+MAX_ORDER_KM = Decimal("80.0")
 MAX_DAY_KM = Decimal("400.0")
 WARN_DAY_KM = Decimal("250.0")
 ORDER_KM_CHECK_TOLERANCE = Decimal("2.0")

@@ -87,6 +87,15 @@ class _FakeAuthRepository extends AuthRepository {
       ),
       timezone: 'Asia/Kolkata',
       currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+      serverTime: '2026-12-22T14:00:00Z',
+      events: [
+        AppEventOut(
+          id: 'christmas_2026',
+          startsAt: '2026-12-15T00:00:00+05:30',
+          endsAt: '2026-12-30T23:59:59+05:30',
+          enabled: false,
+        ),
+      ],
     );
   }
 
@@ -414,7 +423,7 @@ void main() {
     final store = _InMemoryTokenStore('saved-jwt');
     final repo = _FakeAuthRepository(
       userToReturn: _sampleUser(),
-      latestVersion: '1.3.0',
+      latestVersion: '1.9.0',
       minVersion: '1.0.0',
       apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
     );
@@ -441,7 +450,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Update available: v1.3.0'), findsOneWidget);
+    expect(find.text('Update available: v1.9.0'), findsOneWidget);
     expect(find.text(AppStrings.downloadUpdate), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -516,7 +525,7 @@ void main() {
       final store = _InMemoryTokenStore('saved-jwt');
       final repo = _FakeAuthRepository(
         userToReturn: _sampleUser(),
-        latestVersion: '1.3.0',
+        latestVersion: '1.9.0',
         minVersion: '1.0.0',
         apkUrl: 'https://github.com/LAXMAN-N-1/rider-khata/releases/latest/download/app-arm64-v8a-release.apk',
       );
@@ -543,7 +552,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Update available: v1.3.0'), findsOneWidget);
+      expect(find.text('Update available: v1.9.0'), findsOneWidget);
       expect(find.text(AppStrings.downloadUpdate), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());

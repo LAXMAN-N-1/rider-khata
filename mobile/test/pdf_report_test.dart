@@ -63,6 +63,7 @@ AppConfigOut _sampleConfig() => const AppConfigOut(
       ),
       timezone: 'Asia/Kolkata',
       currency: CurrencyConfigOut(code: 'INR', symbol: '₹', locale: 'en_IN'),
+      serverTime: '2026-12-22T14:00:00Z',
     );
 
 void main() {

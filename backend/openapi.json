@@ -4168,6 +4168,19 @@
           },
           "currency": {
             "$ref": "#/components/schemas/CurrencyConfigOut"
+          },
+          "server_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Server Time"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AppEventOut"
+            },
+            "type": "array",
+            "title": "Events",
+            "default": []
           }
         },
         "type": "object",
@@ -4180,9 +4193,40 @@
           "target_types",
           "limits",
           "timezone",
-          "currency"
+          "currency",
+          "server_time"
         ],
         "title": "AppConfigOut"
+      },
+      "AppEventOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "AppEventOut"
       },
       "AppLimitsOut": {
         "properties": {
@@ -7593,6 +7637,25 @@
             "type": "array",
             "title": "Hourly Slots",
             "default": []
+          },
+          "order_mix": {
+            "items": {
+              "$ref": "#/components/schemas/OrderMixItemOut"
+            },
+            "type": "array",
+            "title": "Order Mix",
+            "default": []
+          },
+          "order_mix_insight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Mix Insight"
           }
         },
         "type": "object",
@@ -8358,7 +8421,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 60.0,
+                "maximum": 30.0,
                 "minimum": 0.0
               },
               {
@@ -8372,7 +8435,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 60.0,
+                "maximum": 80.0,
                 "minimum": 0.0
               },
               {
@@ -8399,6 +8462,15 @@
             ],
             "title": "Kind",
             "default": "delivered"
+          },
+          "km_mode": {
+            "type": "string",
+            "enum": [
+              "split",
+              "total"
+            ],
+            "title": "Km Mode",
+            "default": "split"
           },
           "restaurant": {
             "anyOf": [
@@ -8498,6 +8570,65 @@
         ],
         "title": "OrderListOut"
       },
+      "OrderMixItemOut": {
+        "properties": {
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "trips_count": {
+            "type": "integer",
+            "title": "Trips Count"
+          },
+          "orders_count": {
+            "type": "integer",
+            "title": "Orders Count"
+          },
+          "share_percent": {
+            "type": "string",
+            "title": "Share Percent"
+          },
+          "total_payout": {
+            "type": "string",
+            "title": "Total Payout"
+          },
+          "avg_payout_per_trip": {
+            "type": "string",
+            "title": "Avg Payout Per Trip"
+          },
+          "avg_payout_per_order": {
+            "type": "string",
+            "title": "Avg Payout Per Order"
+          },
+          "avg_pay_per_km": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Pay Per Km"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_count",
+          "label",
+          "trips_count",
+          "orders_count",
+          "share_percent",
+          "total_payout",
+          "avg_payout_per_trip",
+          "avg_payout_per_order"
+        ],
+        "title": "OrderMixItemOut"
+      },
       "OrderOut": {
         "properties": {
           "id": {
@@ -8553,6 +8684,15 @@
             ],
             "title": "Kind"
           },
+          "km_mode": {
+            "type": "string",
+            "enum": [
+              "split",
+              "total"
+            ],
+            "title": "Km Mode",
+            "default": "split"
+          },
           "restaurant": {
             "anyOf": [
               {
@@ -8586,6 +8726,17 @@
               }
             ],
             "title": "Client Id"
+          },
+          "per_order": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Order"
           },
           "pay_per_km": {
             "anyOf": [
@@ -8694,7 +8845,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 60.0,
+                "maximum": 30.0,
                 "minimum": 0.0
               },
               {
@@ -8710,7 +8861,7 @@
             "anyOf": [
               {
                 "type": "number",
-                "maximum": 60.0,
+                "maximum": 80.0,
                 "minimum": 0.0
               },
               {
@@ -8751,6 +8902,21 @@
               }
             ],
             "title": "Kind"
+          },
+          "km_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "split",
+                  "total"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Km Mode"
           },
           "restaurant": {
             "anyOf": [

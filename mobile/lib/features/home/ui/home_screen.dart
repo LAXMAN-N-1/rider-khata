@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
@@ -12,6 +13,14 @@ import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
+import 'package:rider_khata/events/christmas/christmas_theme.dart';
+import 'package:rider_khata/events/christmas/festive_celebration_overlay.dart';
+import 'package:rider_khata/events/christmas/festive_feedback.dart';
+import 'package:rider_khata/events/christmas/festive_widgets.dart';
+import 'package:rider_khata/events/christmas/nativity_card.dart';
+import 'package:rider_khata/events/christmas/santa_scooter_banner.dart';
+import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/fuel/ui/vehicle_settings_sheet.dart';
@@ -23,8 +32,78 @@ import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
 const _uuid = Uuid();
 
-class HomeScreen extends ConsumerWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+
+  bool _refreshing = false;
+  bool _showGoalCelebration = false;
+  bool _goalCheckedThisSession = false;
+  String? _dismissedNativityDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(() {
+      _scrollOffset.value = _scrollController.offset;
+    });
+    _loadFestiveDismissals();
+  }
+
+  Future<void> _loadFestiveDismissals() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _dismissedNativityDate = prefs.getString('christmas_nativity_dismissed_date');
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _dismissNativityForDate(String dateKey) async {
+    setState(() => _dismissedNativityDate = dateKey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('christmas_nativity_dismissed_date', dateKey);
+    } catch (_) {}
+  }
+
+  Future<void> _maybeTriggerGoalCelebration(
+    HomeMoneyOut home,
+    EventTheme? activeEvent,
+    bool festiveSoundsEnabled,
+  ) async {
+    if (_goalCheckedThisSession) return;
+    _goalCheckedThisSession = true;
+    if (!home.goalReached ||
+        activeEvent == null ||
+        !activeEvent.hasEffect(EventEffect.goalCelebration)) {
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final key = '${activeEvent.id}_goal_celebrated';
+      if (prefs.getBool(key) == true) return;
+      await prefs.setBool(key, true);
+      if (!mounted) return;
+      setState(() => _showGoalCelebration = true);
+      await playGentleFestiveJingle(enabled: festiveSoundsEnabled);
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _scrollOffset.dispose();
+    super.dispose();
+  }
 
   String _firstName(String fullName) {
     final trimmed = fullName.trim();
@@ -32,14 +111,37 @@ class HomeScreen extends ConsumerWidget {
     return trimmed.split(RegExp(r'\s+')).first;
   }
 
+  String _timeOfDayGreeting(DateTime istNow, String firstName) {
+    final hour = istNow.hour;
+    final prefix = hour < 12
+        ? 'Good morning'
+        : (hour < 17 ? 'Good afternoon' : 'Good evening');
+    return firstName.isEmpty ? '$prefix, rider' : '$prefix, $firstName';
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
     final homeAsync = ref.watch(homeMoneyProvider);
     final period = ref.watch(homePeriodProvider);
     final metric = ref.watch(homeMetricProvider);
     final quickAddsAsync = ref.watch(quickAddsProvider);
+    final activeEvent = ref.watch(activeEventProvider);
+    final eventState = ref.watch(eventControllerProvider);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final user = auth.user;
+
+    final istNow = ref
+        .read(eventControllerProvider.notifier)
+        .effectiveNowUtc()
+        .add(const Duration(hours: 5, minutes: 30));
+    final istDateKey =
+        '${istNow.year}-${istNow.month.toString().padLeft(2, '0')}-${istNow.day.toString().padLeft(2, '0')}';
+    final isChristmasEveOrDay = istNow.month == 12 && (istNow.day == 24 || istNow.day == 25);
+    final showNativityCard =
+        activeEvent?.hasEffect(EventEffect.nativityCard) == true &&
+            isChristmasEveOrDay &&
+            _dismissedNativityDate != istDateKey;
 
     return Scaffold(
       appBar: AppBar(
@@ -48,6 +150,15 @@ class HomeScreen extends ConsumerWidget {
           style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
+          if (activeEvent != null && _refreshing)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: Icon(Icons.ac_unit, color: ChristmasColors.gold, size: 22),
+              ),
+            ),
           IconButton(
             tooltip: 'Refresh',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -57,133 +168,218 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            refreshAllLedgerData(ref);
-            await ref.read(homeMoneyProvider.future);
-          },
-          child: homeAsync.when(
-            loading: () => const HomeSkeletonView(),
-            error: (err, _) => ListView(
-              padding: const EdgeInsets.all(16),
+        child: Stack(
+          children: [
+            Column(
               children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.cloud_off_outlined,
-                          size: 42,
-                          color: AppColors.primaryRed,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(err.toString(), textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: () => refreshAllLedgerData(ref),
-                          icon: const Icon(Icons.refresh_outlined),
-                          label: const Text(AppStrings.retry),
-                        ),
-                      ],
+                if (activeEvent?.hasEffect(EventEffect.stringLights) == true)
+                  StringLightsBar(reduceMotion: reduceMotion),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: activeEvent
+                        ?.paletteFor(Theme.of(context).brightness)
+                        .accentPrimary,
+                    onRefresh: () async {
+                      if (mounted) setState(() => _refreshing = true);
+                      try {
+                        refreshAllLedgerData(ref);
+                        await ref.read(homeMoneyProvider.future);
+                      } finally {
+                        if (mounted) setState(() => _refreshing = false);
+                      }
+                    },
+                    child: homeAsync.when(
+                      loading: () => const HomeSkeletonView(),
+                      error: (err, _) => ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                children: [
+                                  const Icon(
+                                    Icons.cloud_off_outlined,
+                                    size: 42,
+                                    color: AppColors.primaryRed,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(err.toString(), textAlign: TextAlign.center),
+                                  const SizedBox(height: 16),
+                                  FilledButton.icon(
+                                    onPressed: () => refreshAllLedgerData(ref),
+                                    icon: const Icon(Icons.refresh_outlined),
+                                    label: const Text(AppStrings.retry),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      data: (home) {
+                        final quickAdds = quickAddsAsync.valueOrNull ?? const <QuickAddOut>[];
+                        Future.microtask(
+                          () => _maybeTriggerGoalCelebration(
+                            home,
+                            activeEvent,
+                            eventState.festiveSoundsEnabled,
+                          ),
+                        );
+                        return ListView(
+                          controller: _scrollController,
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          children: [
+                            if (activeEvent != null) ...[
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _timeOfDayGreeting(
+                                        istNow,
+                                        user == null ? '' : _firstName(user.name),
+                                      ),
+                                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    Text(
+                                      activeEvent.greetingTitle,
+                                      style: TextStyle(
+                                        fontFamily: activeEvent.displayFontFamily,
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w700,
+                                        color: Theme.of(context).colorScheme.primary,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (activeEvent.hasEffect(EventEffect.headerScene)) ...[
+                                ValueListenableBuilder<double>(
+                                  valueListenable: _scrollOffset,
+                                  builder: (context, offset, _) =>
+                                      SnowyVillageHeader(parallaxOffset: offset),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                              if (activeEvent.hasEffect(EventEffect.santaScooter)) ...[
+                                SantaScooterBanner(
+                                  reduceMotion: reduceMotion,
+                                  fontFamily: activeEvent.displayFontFamily,
+                                ),
+                                const SizedBox(height: 10),
+                              ],
+                              if (showNativityCard) ...[
+                                NativityGreetingCard(
+                                  fontFamily: activeEvent.displayFontFamily,
+                                  reduceMotion: reduceMotion,
+                                  onDismiss: () => _dismissNativityForDate(istDateKey),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                            ],
+                            // 1. Money card (Today | Week | Month + Profit | Earnings)
+                            _HomeMoneyCard(
+                              home: home,
+                              period: period,
+                              metric: metric,
+                              useFestiveComponents:
+                                  activeEvent?.hasEffect(EventEffect.themedComponents) == true,
+                              onSelectPeriod: (p) =>
+                                  ref.read(homePeriodProvider.notifier).select(p),
+                              onSelectMetric: (m) =>
+                                  ref.read(homeMetricProvider.notifier).select(m),
+                              onEditGoal: () =>
+                                  _showEditGoalDialog(context, ref, home.dailyGoalPaise),
+                              onWhyNumber: () => _showWhyMoneyDialog(context, home),
+                            ),
+                            const SizedBox(height: 12),
+                            // 2. Today's duty card (orders, km, hours, tally badge, Start/End duty)
+                            _TodayDutyCard(
+                              home: home,
+                              onAddOrder: () => showAddOrderSheet(context),
+                              onStartDuty: () => showStartDutySheet(
+                                context,
+                                date: IstDateHelper.todayIstString(),
+                                lastOdometerKm: home.fuel?.lastOdometerKm,
+                              ),
+                              onEndDuty: () async {
+                                final todayStr = IstDateHelper.todayIstString();
+                                final day = await ref
+                                    .read(ordersRepositoryProvider)
+                                    .getDayMetrics(todayStr);
+                                if (!context.mounted) return;
+                                await showEndDutySheet(
+                                  context,
+                                  day: day,
+                                  lastOdometerKm: home.fuel?.lastOdometerKm,
+                                );
+                              },
+                              onEditDayTotal: () async {
+                                final todayStr = IstDateHelper.todayIstString();
+                                final day = await ref
+                                    .read(ordersRepositoryProvider)
+                                    .getDayMetrics(todayStr);
+                                if (!context.mounted) return;
+                                await showEndDutySheet(
+                                  context,
+                                  day: day,
+                                  lastOdometerKm: home.fuel?.lastOdometerKm,
+                                );
+                              },
+                              onTapTargetsBadge: () => DefaultTabController.maybeOf(context),
+                            ),
+                            const SizedBox(height: 12),
+                            // 3. Quick Add card (4 chips + More, Petrol asks optional Odometer)
+                            _QuickAddCard(
+                              quickAdds: quickAdds,
+                              config: auth.config,
+                              onTapQuickAdd: (qa) => _handleQuickAddTap(context, ref, qa, home),
+                              onLongPressQuickAdd: (qa) =>
+                                  _showQuickAddManageDialog(context, ref, qa, auth.config),
+                              onTapNew: () => _showQuickAddFormDialog(
+                                context,
+                                ref,
+                                null,
+                                auth.config,
+                                quickAdds,
+                              ),
+                            ),
+                            if (home.fuel != null) ...[
+                              const SizedBox(height: 12),
+                              // 4. Bike card
+                              _HomeFuelCard(
+                                fuel: home.fuel!,
+                                onTap: () => context.push('/fuel'),
+                                onUpdateOdometer: () => showUpdateOdometerDialog(context, ref),
+                              ),
+                            ],
+                            if ((home.insights?.isNotEmpty ?? false)) ...[
+                              const SizedBox(height: 12),
+                              // 5. One insight at a time (swipe for more)
+                              _SwipeableInsightsCard(insights: home.insights!),
+                            ],
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
               ],
             ),
-            data: (home) {
-              final quickAdds = quickAddsAsync.valueOrNull ?? const <QuickAddOut>[];
-              return TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutCubic,
-                builder: (context, anim, child) => Opacity(
-                  opacity: anim,
-                  child: Transform.translate(
-                    offset: Offset(0, (1 - anim) * 10),
-                    child: child,
-                  ),
+            if (_showGoalCelebration && activeEvent != null)
+              Positioned.fill(
+                child: GoalCelebrationOverlay(
+                  fontFamily: activeEvent.displayFontFamily,
+                  reduceMotion: reduceMotion,
+                  onDismiss: () => setState(() => _showGoalCelebration = false),
                 ),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                  children: [
-                    // 1. Money card (Today | Week | Month + Profit | Earnings)
-                    _HomeMoneyCard(
-                      home: home,
-                      period: period,
-                      metric: metric,
-                      onSelectPeriod: (p) => ref.read(homePeriodProvider.notifier).select(p),
-                      onSelectMetric: (m) => ref.read(homeMetricProvider.notifier).select(m),
-                      onEditGoal: () => _showEditGoalDialog(context, ref, home.dailyGoalPaise),
-                      onWhyNumber: () => _showWhyMoneyDialog(context, home),
-                    ),
-                    const SizedBox(height: 12),
-                    // 2. Today's duty card (orders, km, hours, tally badge, Start/End duty)
-                    _TodayDutyCard(
-                      home: home,
-                      onAddOrder: () => showAddOrderSheet(context),
-                      onStartDuty: () => showStartDutySheet(
-                        context,
-                        date: IstDateHelper.todayIstString(),
-                        lastOdometerKm: home.fuel?.lastOdometerKm,
-                      ),
-                      onEndDuty: () async {
-                        final todayStr = IstDateHelper.todayIstString();
-                        final day = await ref.read(ordersRepositoryProvider).getDayMetrics(todayStr);
-                        if (!context.mounted) return;
-                        await showEndDutySheet(
-                          context,
-                          day: day,
-                          lastOdometerKm: home.fuel?.lastOdometerKm,
-                        );
-                      },
-                      onEditDayTotal: () async {
-                        final todayStr = IstDateHelper.todayIstString();
-                        final day = await ref.read(ordersRepositoryProvider).getDayMetrics(todayStr);
-                        if (!context.mounted) return;
-                        await showEndDutySheet(
-                          context,
-                          day: day,
-                          lastOdometerKm: home.fuel?.lastOdometerKm,
-                        );
-                      },
-                      onTapTargetsBadge: () => DefaultTabController.maybeOf(context),
-                    ),
-                    const SizedBox(height: 12),
-                    // 3. Quick Add card (4 chips + More, Petrol asks optional Odometer)
-                    _QuickAddCard(
-                      quickAdds: quickAdds,
-                      config: auth.config,
-                      onTapQuickAdd: (qa) => _handleQuickAddTap(context, ref, qa, home),
-                      onLongPressQuickAdd: (qa) =>
-                          _showQuickAddManageDialog(context, ref, qa, auth.config),
-                      onTapNew: () => _showQuickAddFormDialog(
-                        context,
-                        ref,
-                        null,
-                        auth.config,
-                        quickAdds,
-                      ),
-                    ),
-                    if (home.fuel != null) ...[
-                      const SizedBox(height: 12),
-                      // 4. Bike card
-                      _HomeFuelCard(
-                        fuel: home.fuel!,
-                        onTap: () => context.push('/fuel'),
-                        onUpdateOdometer: () => showUpdateOdometerDialog(context, ref),
-                      ),
-                    ],
-                    if ((home.insights?.isNotEmpty ?? false)) ...[
-                      const SizedBox(height: 12),
-                      // 5. One insight at a time (swipe for more)
-                      _SwipeableInsightsCard(insights: home.insights!),
-                    ],
-                  ],
-                ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
       ),
     );
@@ -574,6 +770,7 @@ class _HomeMoneyCard extends StatelessWidget {
   final HomeMoneyOut home;
   final String period;
   final String metric;
+  final bool useFestiveComponents;
   final ValueChanged<String> onSelectPeriod;
   final ValueChanged<String> onSelectMetric;
   final VoidCallback onEditGoal;
@@ -583,6 +780,7 @@ class _HomeMoneyCard extends StatelessWidget {
     required this.home,
     required this.period,
     required this.metric,
+    this.useFestiveComponents = false,
     required this.onSelectPeriod,
     required this.onSelectMetric,
     required this.onEditGoal,
@@ -706,28 +904,39 @@ class _HomeMoneyCard extends StatelessWidget {
                       onTap: onEditGoal,
                       child: Column(
                         children: [
-                          SizedBox(
-                            width: 72,
-                            height: 72,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                CircularProgressIndicator(
-                                  value: pct / 100.0,
-                                  strokeWidth: 7,
-                                  backgroundColor:
-                                      Theme.of(context).dividerColor.withValues(alpha: 0.25),
-                                  color: home.goalReached
-                                      ? AppColors.successGreen
-                                      : AppColors.primaryRed,
-                                ),
-                                Text(
-                                  '${pct.round()}%',
-                                  style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12),
-                                ),
-                              ],
+                          if (useFestiveComponents)
+                            WreathGoalRing(
+                              progress: pct / 100.0,
+                              goalReached: home.goalReached,
+                              size: 76,
+                              centerChild: Text(
+                                '${pct.round()}%',
+                                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12),
+                              ),
+                            )
+                          else
+                            SizedBox(
+                              width: 72,
+                              height: 72,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  CircularProgressIndicator(
+                                    value: pct / 100.0,
+                                    strokeWidth: 7,
+                                    backgroundColor:
+                                        Theme.of(context).dividerColor.withValues(alpha: 0.25),
+                                    color: home.goalReached
+                                        ? AppColors.successGreen
+                                        : AppColors.primaryRed,
+                                  ),
+                                  Text(
+                                    '${pct.round()}%',
+                                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
                           const SizedBox(height: 4),
                           Text(
                             home.goalReached
@@ -743,15 +952,18 @@ class _HomeMoneyCard extends StatelessWidget {
               ),
               if (period != 'today') ...[
                 const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: pct / 100.0,
-                    minHeight: 7,
-                    backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.22),
-                    color: home.goalReached ? AppColors.successGreen : AppColors.primaryRed,
+                if (useFestiveComponents)
+                  CandyCaneProgressBar(value: pct / 100.0, height: 8)
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: pct / 100.0,
+                      minHeight: 7,
+                      backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.22),
+                      color: home.goalReached ? AppColors.successGreen : AppColors.primaryRed,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 4),
                 Text(
                   'Pace: ${MoneyFormatter.formatInr(home.earnedPaise)} of ${MoneyFormatter.formatInr(home.goalTargetForPeriodPaise)} goal (${home.daysElapsed} of ${home.totalDaysInPeriod} days)',

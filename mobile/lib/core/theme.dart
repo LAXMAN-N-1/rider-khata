@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:rider_khata/events/event_theme.dart';
+
 class AppColors {
   AppColors._();
 
@@ -33,25 +35,30 @@ class AppTheme {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
-  static ThemeData light() => _buildTheme(Brightness.light);
-  static ThemeData dark() => _buildTheme(Brightness.dark);
+  static ThemeData light({EventTheme? event}) => _buildTheme(Brightness.light, event: event);
+  static ThemeData dark({EventTheme? event}) => _buildTheme(Brightness.dark, event: event);
 
-  static ThemeData _buildTheme(Brightness brightness) {
+  static ThemeData _buildTheme(Brightness brightness, {EventTheme? event}) {
     final isDark = brightness == Brightness.dark;
-    final primary = isDark ? AppColors.primaryRedDark : AppColors.primaryRed;
-    final bg = isDark ? AppColors.darkBackground : AppColors.lightBackground;
-    final card = isDark ? AppColors.darkCard : AppColors.lightCard;
-    final text = isDark ? AppColors.darkText : AppColors.lightText;
-    final muted = isDark ? AppColors.darkMuted : AppColors.lightMuted;
-    final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
-    final pillTint = primary.withValues(alpha: isDark ? 0.22 : 0.14);
+    final palette = event?.paletteFor(brightness);
+    final primary = palette?.accentPrimary ??
+        (isDark ? AppColors.primaryRedDark : AppColors.primaryRed);
+    final secondary = palette?.accentSecondary ?? AppColors.successGreen;
+    final bg = palette?.background ??
+        (isDark ? AppColors.darkBackground : AppColors.lightBackground);
+    final card = palette?.card ?? (isDark ? AppColors.darkCard : AppColors.lightCard);
+    final text = palette?.text ?? (isDark ? AppColors.darkText : AppColors.lightText);
+    final muted = palette?.muted ?? (isDark ? AppColors.darkMuted : AppColors.lightMuted);
+    final border = palette?.cardBorder ??
+        (isDark ? AppColors.darkBorder : AppColors.lightBorder);
+    final pillTint = palette?.pillTint ?? primary.withValues(alpha: isDark ? 0.22 : 0.14);
 
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primaryRed,
+      seedColor: primary,
       brightness: brightness,
       primary: primary,
-      secondary: AppColors.successGreen,
-      tertiary: AppColors.warmAmber,
+      secondary: secondary,
+      tertiary: palette?.goldAccent ?? AppColors.warmAmber,
       surface: card,
       onSurface: text,
       error: AppColors.negativeRed,

@@ -11,7 +11,11 @@ import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
 import 'package:rider_khata/core/strings.dart';
+import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
+
+/// Marks when the splash intro (e.g. 2.5s festive animation or tap-skip) has finished.
+final splashDoneProvider = StateProvider<bool>((ref) => false);
 
 enum AuthStatus {
   loading,
@@ -141,6 +145,9 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
     unauthorizedStream: ref.read(unauthorizedEventsProvider).stream,
     db: ref.read(appDatabaseProvider),
     loadServerUrl: () => ref.read(serverUrlProvider.notifier).loadSavedUrl(),
+    onConfigLoaded: (config, isLive) => ref
+        .read(eventControllerProvider.notifier)
+        .applyAppConfig(config, fromLiveServer: isLive),
   );
 });
 
@@ -149,6 +156,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final TokenStore _tokenStore;
   final AppDatabase? _db;
   late final StreamSubscription<void> _unauthSub;
+  final Future<void> Function(AppConfigOut config, bool isLive)? _onConfigLoaded;
 
   AuthNotifier({
     required AuthRepository repo,
@@ -156,10 +164,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required Stream<void> unauthorizedStream,
     AppDatabase? db,
     Future<void> Function()? loadServerUrl,
+    Future<void> Function(AppConfigOut config, bool isLive)? onConfigLoaded,
   })  : _repo = repo,
         _tokenStore = tokenStore,
         _db = db,
         _loadServerUrl = loadServerUrl,
+        _onConfigLoaded = onConfigLoaded,
         super(const AuthState.loading()) {
     _unauthSub = unauthorizedStream.listen(
       (_) => markUnauthenticated(reason: AppStrings.errSessionEnded),
@@ -182,6 +192,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       config = await _repo.fetchAppConfig();
       MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
+      await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
     } catch (_) {
       // Non-fatal at boot if offline; login/register will still work when network returns.
     }
@@ -201,6 +212,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       try {
         config = await _repo.fetchAppConfig();
         MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
+        await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
       } catch (_) {}
       state = AuthState(
         status: AuthStatus.authenticated,
@@ -234,6 +246,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       config = await _repo.fetchAppConfig();
       MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
+      await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
     } catch (_) {}
     state = AuthState(
       status: AuthStatus.authenticated,
@@ -259,6 +272,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       config = await _repo.fetchAppConfig();
       MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
+      await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
     } catch (_) {}
     state = AuthState(
       status: AuthStatus.authenticated,
@@ -271,6 +285,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final config = await _repo.fetchAppConfig();
       MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
+      await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
       state = state.copyWith(config: config);
     } catch (_) {}
   }

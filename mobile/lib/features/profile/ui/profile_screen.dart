@@ -12,6 +12,7 @@ import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
+import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/fuel/ui/vehicle_settings_sheet.dart';
@@ -270,6 +271,28 @@ class ProfileScreen extends ConsumerWidget {
                           refreshAllLedgerData(ref);
                         }
                       },
+                    ),
+                  ],
+                  if (ref.watch(eventControllerProvider).scheduledEvent != null) ...[
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.park_outlined),
+                      title: const Text(AppStrings.festiveThemeTitle),
+                      subtitle: const Text(AppStrings.festiveThemeSubtitle),
+                      value: ref.watch(eventControllerProvider).festiveThemeEnabled,
+                      onChanged: (val) => ref
+                          .read(eventControllerProvider.notifier)
+                          .setFestiveThemeEnabled(val),
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.music_note_outlined),
+                      title: const Text(AppStrings.festiveSoundsTitle),
+                      subtitle: const Text(AppStrings.festiveSoundsSubtitle),
+                      value: ref.watch(eventControllerProvider).festiveSoundsEnabled,
+                      onChanged: (val) => ref
+                          .read(eventControllerProvider.notifier)
+                          .setFestiveSoundsEnabled(val),
                     ),
                   ],
                   const Divider(height: 1),
@@ -600,10 +623,16 @@ class _ReportRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label),
-          Text(
-            value,
-            style: AppTheme.tabularAmountStyle.copyWith(color: color),
+          Expanded(
+            child: Text(label),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: AppTheme.tabularAmountStyle.copyWith(color: color),
+            ),
           ),
         ],
       ),

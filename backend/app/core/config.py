@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     apk_url: str = ""
     ios_url: str = ""
 
+    christmas_theme_enabled: bool = True
+    christmas_starts_at: str = "2026-12-15T00:00:00+05:30"
+    christmas_ends_at: str = "2026-12-30T23:59:59+05:30"
+
     cors_origins: str = "*"
     rate_limit_enabled: bool = True
     sentry_dsn: str = ""

@@ -397,6 +397,15 @@ def build_report_summary(
     for fi in fuel_summary.insights:
         insights.append(SmartInsightOut(code=fi.code, title=fi.title, tone=fi.tone))
 
+    if pm.order_mix_insight:
+        insights.append(
+            SmartInsightOut(
+                code="order_mix",
+                title=pm.order_mix_insight,
+                tone="info",
+            )
+        )
+
     fuel_block = ReportFuelSummary(
         km_ridden=fuel_summary.km_ridden,
         litres=fuel_summary.litres,
@@ -531,6 +540,8 @@ def build_income_analysis(
         total_logged_days=pm.total_logged_days,
         best_time_slot=pm.best_time_slot,
         hourly_slots=pm.hourly_slots,
+        order_mix=pm.order_mix,
+        order_mix_insight=pm.order_mix_insight,
     )
 
 

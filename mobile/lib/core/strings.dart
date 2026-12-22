@@ -136,4 +136,23 @@ class AppStrings {
   static const String forgotPasswordNote = 'Forgot password? Contact admin to reset it.';
   static const String exportReport = 'Export report';
   static const String themeLabel = 'App theme';
+
+  // Multi-order trip entry
+  static const String tripPayoutLabel = 'Trip payout (₹)';
+  static const String tripPayoutHint = 'Total for all orders in this trip';
+  static const String singleOrderLabel = '1 Order';
+  static const String doubleOrderLabel = '2 Orders';
+  static const String tripleOrderLabel = '3 Orders';
+  static const String totalKmOnlyLabel = 'Total km only';
+  static const String totalKmLabel = 'Total (km)';
+  static const String pickupKmLabel = 'Pickup (km)';
+  static const String dropKmLabel = 'Drop (km)';
+  static const String sameAsLastLabel = 'Same as last';
+  static const String orderMixTitle = 'Order Mix';
+
+  // Festive & Event Theme
+  static const String festiveThemeTitle = 'Festive theme';
+  static const String festiveThemeSubtitle = 'Christmas lights, snow & holiday colours';
+  static const String festiveSoundsTitle = 'Festive sounds';
+  static const String festiveSoundsSubtitle = 'Soft jingle when daily goal is reached';
 }

@@ -82,6 +82,10 @@ MONEY_FIELDS = {
     "previous_headline_amount",
     "goal_target_for_period",
     "today_per_order",
+    "total_payout",
+    "avg_payout_per_trip",
+    "avg_payout_per_order",
+    "avg_pay_per_km",
 }
 
 SKIP_SCHEMAS = {"HTTPValidationError", "ValidationError"}

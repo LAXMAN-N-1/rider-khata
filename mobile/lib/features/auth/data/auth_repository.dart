@@ -7,6 +7,7 @@ import 'package:rider_khata/core/offline/app_database.dart';
 class AuthRepository {
   final ApiClient _client;
   final AppDatabase? _db;
+  bool lastConfigWasLive = false;
 
   AuthRepository(this._client, {AppDatabase? db}) : _db = db;
 
@@ -15,12 +16,14 @@ class AuthRepository {
     try {
       final res = await _client.dio.get<Map<String, dynamic>>(ApiPaths.appConfig);
       await _db?.saveSnapshot(cacheKey, res.data!);
+      lastConfigWasLive = true;
       return AppConfigOut.fromJson(res.data!);
     } on DioException catch (e) {
       final apiErr = ApiException.fromDio(e);
       if (apiErr.code == 'network_error' && _db != null) {
         final cached = await _db.readSnapshot(cacheKey);
         if (cached is Map<String, dynamic>) {
+          lastConfigWasLive = false;
           return AppConfigOut.fromJson(cached);
         }
       }

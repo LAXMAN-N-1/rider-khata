@@ -117,6 +117,18 @@ class HourlyEarningSlotOut(BaseModel):
     hours_logged: int = 1
 
 
+class OrderMixItemOut(BaseModel):
+    order_count: int
+    label: str
+    trips_count: int
+    orders_count: int
+    share_percent: Decimal
+    total_payout: Decimal
+    avg_payout_per_trip: Decimal
+    avg_payout_per_order: Decimal
+    avg_pay_per_km: Decimal | None = None
+
+
 class IncomeAnalysisOut(BaseModel):
     period: ReportPeriod
     from_date: date
@@ -139,6 +151,8 @@ class IncomeAnalysisOut(BaseModel):
     total_logged_days: int = 0
     best_time_slot: HourlyEarningSlotOut | None = None
     hourly_slots: list[HourlyEarningSlotOut] = []
+    order_mix: list[OrderMixItemOut] = []
+    order_mix_insight: str | None = None
 
 
 class SpendCategoryBreakdownItem(BaseModel):
