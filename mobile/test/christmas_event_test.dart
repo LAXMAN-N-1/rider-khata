@@ -745,5 +745,49 @@ void main() {
       await tester.tap(find.byType(GiftBoxFab));
       expect(fabTapped, isTrue);
     });
+
+    testWidgets('SantaScooterBanner cycles tricks, shows next joke, and triggers functional quick shortcuts', (
+      tester,
+    ) async {
+      var orderTapped = false;
+      var fuelTapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SantaScooterBanner(
+                reduceMotion: true,
+                fontFamily: christmas2026Event.displayFontFamily,
+                onAddOrder: () => orderTapped = true,
+                onOpenFuel: () => fuelTapped = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Switch Santa to another funny trick via Next Santa trick button
+      await tester.tap(find.byTooltip('Next Santa trick'));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Open Santa's helper dialog -> verify mood badge, Next joke, and Add Order shortcut
+      await tester.tap(find.byType(SantaScooterBanner));
+      await tester.pumpAndSettle();
+      expect(find.text('Holiday Delivery Gift'), findsOneWidget);
+      expect(find.textContaining('Mood:'), findsOneWidget);
+      expect(find.text('Next joke'), findsOneWidget);
+
+      await tester.tap(find.text('Next joke'));
+      await tester.pump();
+
+      await tester.tap(find.text('Add Order'));
+      await tester.pumpAndSettle();
+      expect(orderTapped, isTrue);
+      expect(fuelTapped, isFalse);
+    });
   });
 }

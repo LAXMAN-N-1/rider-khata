@@ -22,6 +22,7 @@ import 'package:rider_khata/events/christmas/santa_scooter_banner.dart';
 import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/events/event_theme.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
+import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/fuel/ui/vehicle_settings_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
@@ -270,6 +271,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 SantaScooterBanner(
                                   reduceMotion: reduceMotion,
                                   fontFamily: activeEvent.displayFontFamily,
+                                  onAddOrder: () => showAddOrderSheet(context),
+                                  onAddSpend: () => showAddEntrySheet(context, initialTab: 1),
+                                  onOpenFuel: () => context.push('/fuel'),
                                 ),
                                 const SizedBox(height: 10),
                               ],
