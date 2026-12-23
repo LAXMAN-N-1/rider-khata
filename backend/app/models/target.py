@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     Text,
     UniqueConstraint,
@@ -28,6 +29,11 @@ class Target(Base):
         CheckConstraint("total_amount > 0", name="ck_target_total_positive"),
         CheckConstraint("type IN ('loan', 'emi', 'savings', 'other')", name="ck_target_type_valid"),
         CheckConstraint("status IN ('active', 'completed')", name="ck_target_status_valid"),
+        CheckConstraint("recurrence IN ('none', 'monthly')", name="ck_target_recurrence_valid"),
+        CheckConstraint(
+            "recurrence_day IS NULL OR (recurrence_day >= 1 AND recurrence_day <= 31)",
+            name="ck_target_recurrence_day_valid",
+        ),
         Index("ix_targets_user_status", "user_id", "status"),
     )
 
@@ -52,6 +58,28 @@ class Target(Base):
         default="active",
         server_default=text("'active'"),
     )
+    priority: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    icon_key: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="flag",
+        server_default=text("'flag'"),
+    )
+    recurrence: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="none",
+        server_default=text("'none'"),
+    )
+    recurrence_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    next_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

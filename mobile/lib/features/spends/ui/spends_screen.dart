@@ -9,8 +9,7 @@ import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
-import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/income/providers/income_provider.dart';
@@ -23,6 +22,11 @@ class SpendsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final s = context.rkSpacing;
+    final r = context.rkRadii;
+
     final period = ref.watch(reportPeriodProvider);
     final analysisAsync = ref.watch(spendAnalysisProvider);
     final range = ref.watch(spendRangeProvider);
@@ -39,30 +43,27 @@ class SpendsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          AppStrings.navSpends,
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: Text(AppStrings.navSpends, style: t.title),
         actions: [
           IconButton(
             tooltip: 'Export PDF',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () => showExportReportSheet(context),
-            icon: const Icon(Icons.picture_as_pdf_outlined),
+            icon: Icon(AppIcons.pdf, color: c.textPrimary),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'week', label: Text('Week')),
-                ButtonSegment(value: 'month', label: Text('Month')),
+            child: RkSegmentedBar<String>(
+              options: const [
+                RkSegmentOption(value: 'week', label: 'Week'),
+                RkSegmentOption(value: 'month', label: 'Month'),
               ],
-              selected: {period},
-              onSelectionChanged: (sel) {
-                final next = sel.first;
+              selected: period,
+              onChanged: (next) {
                 ref.read(reportPeriodProvider.notifier).state = next;
-                ref.read(spendRangeProvider.notifier).state =
-                    next == 'month' ? DateFilterRange.thisMonth : DateFilterRange.last7Days;
+                ref.read(spendRangeProvider.notifier).state = next == 'month'
+                    ? DateFilterRange.thisMonth
+                    : DateFilterRange.last7Days;
               },
             ),
           ),
@@ -75,23 +76,17 @@ class SpendsScreen extends ConsumerWidget {
             await ref.read(spendsListProvider.future);
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, s.scrollBottomClearance),
             children: [
               analysisAsync.when(
-                loading: () => const AnalyticsCardSkeleton(chartHeight: 148),
-                error: (err, _) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(err.toString())),
-                        TextButton(
-                          onPressed: () => refreshAllLedgerData(ref),
-                          child: const Text(AppStrings.retry),
-                        ),
-                      ],
-                    ),
-                  ),
+                loading: () => const RkSkeletonCard(includeChart: true),
+                error: (err, _) => RkEmptyState(
+                  icon: AppIcons.alert,
+                  title: 'Could not load breakdown',
+                  message: err.toString(),
+                  actionLabel: AppStrings.retry,
+                  onAction: () => refreshAllLedgerData(ref),
+                  isError: true,
                 ),
                 data: (analysis) => _SpendBreakdownCard(
                   analysis: analysis,
@@ -99,43 +94,59 @@ class SpendsScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.local_gas_station_outlined,
-                    color: AppColors.primaryRed,
-                  ),
-                  title: const Text(
-                    AppStrings.fuelAndMileageTitle,
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: const Text('Track bike km/l, cost per km & range'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push('/fuel'),
+              RkCard(
+                onTap: () => context.push('/fuel'),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: c.badgeBackground(c.flame),
+                        borderRadius: r.smRadius,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(AppIcons.fuel, size: 20, color: c.flame),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            AppStrings.fuelAndMileageTitle,
+                            style: t.subtitle,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Track bike km/l, cost per km & range',
+                            style: t.caption,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(AppIcons.chevronRight, color: c.textMuted, size: 20),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
-                'All Spends',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
+              Text('All Spends', style: t.subtitle),
               const SizedBox(height: 8),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
-                  children: DateFilterRange.values.map((r) {
+                  children: DateFilterRange.values.map((rItem) {
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        selected: range == r,
-                        label: Text(_rangeLabel(r)),
-                        onSelected: (_) {
-                          ref.read(spendRangeProvider.notifier).state = r;
-                          if (r == DateFilterRange.last7Days) {
+                      child: RkChip(
+                        selected: range == rItem,
+                        label: _rangeLabel(rItem),
+                        onTap: () {
+                          ref.read(spendRangeProvider.notifier).state = rItem;
+                          if (rItem == DateFilterRange.last7Days) {
                             ref.read(reportPeriodProvider.notifier).state = 'week';
-                          } else if (r == DateFilterRange.thisMonth) {
+                          } else if (rItem == DateFilterRange.thisMonth) {
                             ref.read(reportPeriodProvider.notifier).state = 'month';
                           }
                         },
@@ -144,27 +155,30 @@ class SpendsScreen extends ConsumerWidget {
                   }).toList(),
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
+                      child: RkChip(
                         selected: selectedCat == null,
-                        label: const Text('All'),
-                        onSelected: (_) =>
+                        label: 'All',
+                        onTap: () =>
                             ref.read(spendCategoryFilterProvider.notifier).state = null,
                       ),
                     ),
                     ...categories.map((cat) {
+                      final catColor = CategoriesHelper.parseHexColor(cat.color);
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
+                        child: RkChip(
                           selected: selectedCat == cat.slug,
-                          label: Text(cat.name),
-                          onSelected: (_) =>
+                          label: cat.name,
+                          icon: AppIcons.forCategory(cat.icon),
+                          iconColor: catColor,
+                          onTap: () =>
                               ref.read(spendCategoryFilterProvider.notifier).state =
                                   selectedCat == cat.slug ? null : cat.slug,
                         ),
@@ -173,59 +187,32 @@ class SpendsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               spendsAsync.when(
-                loading: () => const ListSkeletonView(count: 4),
-                error: (err, _) => Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        Text(err.toString(), textAlign: TextAlign.center),
-                        const SizedBox(height: 8),
-                        FilledButton(
-                          onPressed: () => refreshAllLedgerData(ref),
-                          child: const Text(AppStrings.retry),
-                        ),
-                      ],
-                    ),
-                  ),
+                loading: () => const Column(
+                  children: [
+                    RkSkeletonCard(),
+                    SizedBox(height: 10),
+                    RkSkeletonCard(),
+                  ],
+                ),
+                error: (err, _) => RkEmptyState(
+                  icon: AppIcons.alert,
+                  title: 'Could not load spends',
+                  message: err.toString(),
+                  actionLabel: AppStrings.retry,
+                  onAction: () => refreshAllLedgerData(ref),
+                  isError: true,
                 ),
                 data: (data) {
                   final items = applyOfflineSpendOverlay(data.items, queueItems);
                   if (items.isEmpty) {
-                    return Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            const Icon(
-                              Icons.receipt_long_outlined,
-                              size: 48,
-                              color: AppColors.primaryRed,
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              AppStrings.spendsEmptyTitle,
-                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              AppStrings.spendsEmptyBody,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            FilledButton.icon(
-                              onPressed: () =>
-                                  showAddEntrySheet(context, initialTab: 1),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Add Spend'),
-                            ),
-                          ],
-                        ),
-                      ),
+                    return RkEmptyState(
+                      icon: AppIcons.spends,
+                      title: AppStrings.spendsEmptyTitle,
+                      message: AppStrings.spendsEmptyBody,
+                      actionLabel: 'Add Spend',
+                      onAction: () => showAddEntrySheet(context, initialTab: 1),
                     );
                   }
 
@@ -241,49 +228,36 @@ class SpendsScreen extends ConsumerWidget {
                       );
                       final isPending = spend.id.startsWith('offline-') ||
                           pendingIds.contains(spend.id);
+                      final title = spend.note?.isNotEmpty == true
+                          ? '${style.name} • ${spend.note}'
+                          : style.name;
+                      final subtitle =
+                          IstDateHelper.formatFriendlyDate(spend.entryDate);
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
-                        child: Card(
-                          child: ListTile(
-                            minVerticalPadding: 12,
-                            leading: CircleAvatar(
-                              backgroundColor: style.color.withValues(alpha: 0.14),
-                              child: Icon(style.icon, color: style.color, size: 20),
-                            ),
-                            title: Text(
-                              spend.note?.isNotEmpty == true
-                                  ? '${style.name} • ${spend.note}'
-                                  : style.name,
-                              style: const TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Row(
-                              children: [
-                                Text(IstDateHelper.formatFriendlyDate(spend.entryDate)),
-                                if (isPending) ...[
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '• Pending sync',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.amber.shade900,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            trailing: Text(
+                        child: RkListTile(
+                          title: title,
+                          subtitle: subtitle,
+                          amountText:
                               '-${MoneyFormatter.formatInr(spend.amountPaise)}',
-                              style: AppTheme.tabularAmountStyle.copyWith(
-                                color: AppColors.negativeRed,
-                                fontSize: 16,
-                              ),
-                            ),
-                            onTap: () => showAddEntrySheet(
-                              context,
-                              editingSpend: spend,
-                            ),
+                          amountColor: c.spendInk,
+                          icon: style.icon,
+                          iconColor: style.color,
+                          badge: isPending
+                              ? const RkBadge(
+                                  label: 'Pending sync',
+                                  tone: RkBadgeTone.warning,
+                                )
+                              : null,
+                          onTap: () => showAddEntrySheet(
+                            context,
+                            editingSpend: spend,
                           ),
+                          onEdit: () => showAddEntrySheet(
+                            context,
+                            editingSpend: spend,
+                          ),
+                          onDelete: () => _deleteSpend(context, ref, spend),
                         ),
                       );
                     }).toList(),
@@ -293,6 +267,32 @@ class SpendsScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _deleteSpend(
+    BuildContext context,
+    WidgetRef ref,
+    SpendOut spend,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(spendsRepositoryProvider);
+    await repo.deleteSpend(spend.id, clientId: spend.clientId);
+    refreshAllLedgerData(ref);
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 5),
+        content: const Text(AppStrings.entryDeleted),
+        action: spend.id.startsWith('offline-')
+            ? null
+            : SnackBarAction(
+                label: AppStrings.undo,
+                onPressed: () async {
+                  await repo.restoreSpend(spend.id);
+                  refreshAllLedgerData(ref);
+                },
+              ),
       ),
     );
   }
@@ -307,7 +307,7 @@ class SpendsScreen extends ConsumerWidget {
   }
 }
 
-class _SpendBreakdownCard extends StatelessWidget {
+class _SpendBreakdownCard extends StatefulWidget {
   final SpendAnalysisOut analysis;
   final AppConfigOut? config;
 
@@ -317,92 +317,175 @@ class _SpendBreakdownCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final changeNum = double.tryParse(analysis.changePercent ?? '');
+  State<_SpendBreakdownCard> createState() => _SpendBreakdownCardState();
+}
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
+class _SpendBreakdownCardState extends State<_SpendBreakdownCard> {
+  int _touchedIndex = -1;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
+    final analysis = widget.analysis;
+    final changeNum = double.tryParse(analysis.changePercent ?? '');
+    final activeIdx = (_touchedIndex >= 0 &&
+            _touchedIndex < analysis.categories.length)
+        ? _touchedIndex
+        : -1;
+    final activeCat = activeIdx >= 0 ? analysis.categories[activeIdx] : null;
+    final activePct = activeCat != null
+        ? (double.tryParse(activeCat.percent) ?? 0).toStringAsFixed(0)
+        : null;
+
+    return RkCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       analysis.period == 'week'
                           ? 'This week (${IstDateHelper.formatFriendlyDate(analysis.fromDate)} – ${IstDateHelper.formatFriendlyDate(analysis.toDate)})'
                           : 'This month (${IstDateHelper.formatFriendlyDate(analysis.fromDate)} – ${IstDateHelper.formatFriendlyDate(analysis.toDate)})',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: t.caption,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '-${MoneyFormatter.formatInr(analysis.totalPaise)}',
-                      style: AppTheme.tabularAmountStyle.copyWith(
-                        fontSize: 24,
-                        color: AppColors.negativeRed,
+                      style: t.tabularHero.copyWith(
+                        fontSize: 26,
+                        color: c.spendInk,
                       ),
                     ),
                   ],
                 ),
-                if (changeNum != null)
-                  Text(
-                    '${changeNum >= 0 ? '+' : ''}${changeNum.toStringAsFixed(0)}% vs prev',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: changeNum > 0 ? AppColors.negativeRed : AppColors.successGreen,
-                    ),
-                  ),
+              ),
+              if (changeNum != null) ...[
+                const SizedBox(width: 8),
+                RkBadge(
+                  label:
+                      '${changeNum >= 0 ? '+' : ''}${changeNum.toStringAsFixed(0)}% vs prev',
+                  tone: changeNum > 0 ? RkBadgeTone.warning : RkBadgeTone.income,
+                ),
               ],
-            ),
-            if (analysis.categories.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 110,
-                    height: 110,
-                    child: PieChart(
-                      PieChartData(
-                        centerSpaceRadius: 28,
-                        sectionsSpace: 2,
-                        sections: analysis.categories.map((cat) {
-                          final style = CategoriesHelper.styleFor(
-                            cat.category,
-                            config,
-                            categoryId: cat.categoryId,
-                            overrideName: cat.categoryName,
-                            overrideColor: cat.color,
-                            overrideIcon: cat.icon,
-                          );
-                          return PieChartSectionData(
-                            value: cat.amountPaise / 100.0,
-                            color: style.color,
-                            radius: 24,
-                            showTitle: false,
-                          );
-                        }).toList(),
+            ],
+          ),
+          if (analysis.categories.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 122,
+                  height: 122,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      PieChart(
+                        PieChartData(
+                          centerSpaceRadius: 34,
+                          sectionsSpace: 2,
+                          pieTouchData: PieTouchData(
+                            touchCallback: (event, response) {
+                              if (!event.isInterestedForInteractions ||
+                                  response == null ||
+                                  response.touchedSection == null) {
+                                return;
+                              }
+                              final idx =
+                                  response.touchedSection!.touchedSectionIndex;
+                              if (event is FlTapUpEvent) {
+                                setState(() {
+                                  _touchedIndex =
+                                      (_touchedIndex == idx) ? -1 : idx;
+                                });
+                              }
+                            },
+                          ),
+                          sections: analysis.categories
+                              .asMap()
+                              .entries
+                              .map((entry) {
+                            final idx = entry.key;
+                            final cat = entry.value;
+                            final style = CategoriesHelper.styleFor(
+                              cat.category,
+                              widget.config,
+                              categoryId: cat.categoryId,
+                              overrideName: cat.categoryName,
+                              overrideColor: cat.color,
+                              overrideIcon: cat.icon,
+                            );
+                            final isSelected = idx == activeIdx;
+                            return PieChartSectionData(
+                              value: cat.amountPaise / 100.0,
+                              color: style.color,
+                              radius: isSelected ? 28 : 22,
+                              showTitle: false,
+                            );
+                          }).toList(),
+                        ),
                       ),
-                    ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            activePct != null ? '$activePct%' : '100%',
+                            style: t.tabularMetric.copyWith(fontSize: 15),
+                          ),
+                          Text(
+                            activeCat != null ? 'Share' : 'Total',
+                            style: t.caption.copyWith(fontSize: 10),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      children: analysis.categories.map((cat) {
-                        final style = CategoriesHelper.styleFor(
-                          cat.category,
-                          config,
-                          categoryId: cat.categoryId,
-                          overrideName: cat.categoryName,
-                          overrideColor: cat.color,
-                          overrideIcon: cat.icon,
-                        );
-                        final pct = double.tryParse(cat.percent) ?? 0;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    children: analysis.categories.asMap().entries.map((entry) {
+                      final idx = entry.key;
+                      final cat = entry.value;
+                      final style = CategoriesHelper.styleFor(
+                        cat.category,
+                        widget.config,
+                        categoryId: cat.categoryId,
+                        overrideName: cat.categoryName,
+                        overrideColor: cat.color,
+                        overrideIcon: cat.icon,
+                      );
+                      final pct = double.tryParse(cat.percent) ?? 0;
+                      final isSelected = idx == activeIdx;
+                      return InkWell(
+                        borderRadius: r.smRadius,
+                        onTap: () => setState(() {
+                          _touchedIndex = (_touchedIndex == idx) ? -1 : idx;
+                        }),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          decoration: isSelected
+                              ? BoxDecoration(
+                                  color: c.badgeBackground(c.violet),
+                                  borderRadius: r.smRadius,
+                                  border: Border.all(
+                                    color: c.violet.withValues(alpha: 0.4),
+                                  ),
+                                )
+                              : null,
                           child: Row(
                             children: [
                               Container(
@@ -414,30 +497,35 @@ class _SpendBreakdownCard extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              Icon(style.icon, size: 16, color: style.color),
+                              Icon(style.icon, size: 15, color: style.color),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   style.name,
-                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                  style: t.label.copyWith(
+                                    fontWeight: isSelected
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              const SizedBox(width: 4),
                               Text(
                                 '${MoneyFormatter.formatInr(cat.amountPaise)} (${pct.toStringAsFixed(0)}%)',
-                                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12.5),
+                                style: t.tabularMetric.copyWith(fontSize: 12),
                               ),
                             ],
                           ),
-                        );
-                      }).toList(),
-                    ),
+                        ),
+                      );
+                    }).toList(),
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

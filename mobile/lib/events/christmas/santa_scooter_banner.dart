@@ -91,7 +91,9 @@ class _SantaScooterBannerState extends State<SantaScooterBanner>
   @override
   void initState() {
     super.initState();
-    _activity = SantaActivity.values[_rng.nextInt(SantaActivity.values.length)];
+    _activity = widget.reduceMotion
+        ? SantaActivity.values.first
+        : SantaActivity.values[_rng.nextInt(SantaActivity.values.length)];
     _rideCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 5800),

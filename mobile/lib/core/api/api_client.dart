@@ -89,6 +89,7 @@ class ApiClient {
     required TokenReader readToken,
     required UnauthorizedHandler onUnauthorized,
     String baseUrl = AppEnv.apiBaseUrl,
+    bool enableTransientWakeRetry = true,
   }) {
     final effectiveBaseUrl =
         kReleaseMode && !baseUrl.startsWith('https://')
@@ -121,8 +122,32 @@ class ApiClient {
           final path = err.requestOptions.path;
           final isAuthAttempt =
               path.endsWith('/auth/login') || path.endsWith('/auth/register');
-          if (err.response?.statusCode == 401 && !isAuthAttempt) {
+          final status = err.response?.statusCode;
+          if (status == 401 && !isAuthAttempt) {
             await onUnauthorized();
+            handler.next(err);
+            return;
+          }
+
+          // First post-login GET on Render/Neon free tier can hit 502/503/504
+          // while waking; perform one bounded retry before surfacing fallback.
+          final isGet = err.requestOptions.method.toUpperCase() == 'GET';
+          final retried = err.requestOptions.extra['_wake_retried'] == true;
+          if (enableTransientWakeRetry &&
+              isGet &&
+              !retried &&
+              (status == 502 || status == 503 || status == 504)) {
+            await Future<void>.delayed(const Duration(seconds: 2));
+            final retryOpts = err.requestOptions;
+            retryOpts.extra['_wake_retried'] = true;
+            try {
+              final res = await dio.fetch<dynamic>(retryOpts);
+              handler.resolve(res);
+              return;
+            } on DioException catch (retryErr) {
+              handler.next(retryErr);
+              return;
+            }
           }
           handler.next(err);
         },

@@ -3823,12 +3823,22 @@ class TargetCreate {
   final String type;
   final int totalAmountPaise;
   final String? deadline;
+  final int priority;
+  final String iconKey;
+  final String recurrence;
+  final int? recurrenceDay;
+  final String? nextDueDate;
 
   const TargetCreate({
     required this.name,
     required this.type,
     required this.totalAmountPaise,
     this.deadline,
+    this.priority = 0,
+    this.iconKey = 'flag',
+    this.recurrence = 'none',
+    this.recurrenceDay,
+    this.nextDueDate,
   });
 
   factory TargetCreate.fromJson(Map<String, dynamic> json) {
@@ -3837,6 +3847,11 @@ class TargetCreate {
       type: (json['type'] ?? '').toString(),
       totalAmountPaise: MoneyFormatter.parsePaise(json['total_amount']),
       deadline: json['deadline']?.toString(),
+      priority: (json['priority'] as num?)?.toInt() ?? 0,
+      iconKey: (json['icon_key'] ?? 'flag').toString(),
+      recurrence: (json['recurrence'] ?? 'none').toString(),
+      recurrenceDay: (json['recurrence_day'] as num?)?.toInt(),
+      nextDueDate: json['next_due_date']?.toString(),
     );
   }
 
@@ -3846,6 +3861,11 @@ class TargetCreate {
       'type': type,
       'total_amount': MoneyFormatter.paiseToApiString(totalAmountPaise),
       if (deadline != null) 'deadline': deadline,
+      'priority': priority,
+      'icon_key': iconKey,
+      'recurrence': recurrence,
+      if (recurrenceDay != null) 'recurrence_day': recurrenceDay,
+      if (nextDueDate != null) 'next_due_date': nextDueDate,
     };
   }
 }
@@ -3862,6 +3882,15 @@ class TargetOut {
   final String? estimatedFinishDate;
   final String? deadline;
   final String status;
+  final int priority;
+  final String? pausedAt;
+  final String? archivedAt;
+  final String iconKey;
+  final String recurrence;
+  final int? recurrenceDay;
+  final String? nextDueDate;
+  final String paceStatus;
+  final int? dueDaysRemaining;
   final String createdAt;
   final String updatedAt;
 
@@ -3877,9 +3906,23 @@ class TargetOut {
     this.estimatedFinishDate,
     this.deadline,
     required this.status,
+    this.priority = 0,
+    this.pausedAt,
+    this.archivedAt,
+    this.iconKey = 'flag',
+    this.recurrence = 'none',
+    this.recurrenceDay,
+    this.nextDueDate,
+    this.paceStatus = 'on_track',
+    this.dueDaysRemaining,
     required this.createdAt,
     required this.updatedAt,
   });
+
+  bool get isPaused => pausedAt != null && pausedAt!.isNotEmpty;
+  bool get isRecurringMonthly => recurrence == 'monthly';
+  String? get effectiveDueDate =>
+      isRecurringMonthly && nextDueDate != null ? nextDueDate : deadline;
 
   factory TargetOut.fromJson(Map<String, dynamic> json) {
     return TargetOut(
@@ -3894,6 +3937,15 @@ class TargetOut {
       estimatedFinishDate: json['estimated_finish_date']?.toString(),
       deadline: json['deadline']?.toString(),
       status: (json['status'] ?? '').toString(),
+      priority: (json['priority'] as num?)?.toInt() ?? 0,
+      pausedAt: json['paused_at']?.toString(),
+      archivedAt: json['archived_at']?.toString(),
+      iconKey: (json['icon_key'] ?? 'flag').toString(),
+      recurrence: (json['recurrence'] ?? 'none').toString(),
+      recurrenceDay: (json['recurrence_day'] as num?)?.toInt(),
+      nextDueDate: json['next_due_date']?.toString(),
+      paceStatus: (json['pace_status'] ?? 'on_track').toString(),
+      dueDaysRemaining: (json['due_days_remaining'] as num?)?.toInt(),
       createdAt: (json['created_at'] ?? '').toString(),
       updatedAt: (json['updated_at'] ?? '').toString(),
     );
@@ -3912,6 +3964,15 @@ class TargetOut {
       if (estimatedFinishDate != null) 'estimated_finish_date': estimatedFinishDate,
       if (deadline != null) 'deadline': deadline,
       'status': status,
+      'priority': priority,
+      if (pausedAt != null) 'paused_at': pausedAt,
+      if (archivedAt != null) 'archived_at': archivedAt,
+      'icon_key': iconKey,
+      'recurrence': recurrence,
+      if (recurrenceDay != null) 'recurrence_day': recurrenceDay,
+      if (nextDueDate != null) 'next_due_date': nextDueDate,
+      'pace_status': paceStatus,
+      if (dueDaysRemaining != null) 'due_days_remaining': dueDaysRemaining,
       'created_at': createdAt,
       'updated_at': updatedAt,
     };
@@ -3947,12 +4008,22 @@ class TargetUpdate {
   final String? type;
   final int? totalAmountPaise;
   final String? deadline;
+  final int? priority;
+  final String? iconKey;
+  final String? recurrence;
+  final int? recurrenceDay;
+  final String? nextDueDate;
 
   const TargetUpdate({
     this.name,
     this.type,
     this.totalAmountPaise,
     this.deadline,
+    this.priority,
+    this.iconKey,
+    this.recurrence,
+    this.recurrenceDay,
+    this.nextDueDate,
   });
 
   factory TargetUpdate.fromJson(Map<String, dynamic> json) {
@@ -3961,6 +4032,11 @@ class TargetUpdate {
       type: json['type']?.toString(),
       totalAmountPaise: json['total_amount'] == null ? null : MoneyFormatter.parsePaise(json['total_amount']),
       deadline: json['deadline']?.toString(),
+      priority: (json['priority'] as num?)?.toInt(),
+      iconKey: json['icon_key']?.toString(),
+      recurrence: json['recurrence']?.toString(),
+      recurrenceDay: (json['recurrence_day'] as num?)?.toInt(),
+      nextDueDate: json['next_due_date']?.toString(),
     );
   }
 
@@ -3970,7 +4046,65 @@ class TargetUpdate {
       if (type != null) 'type': type,
       if (totalAmountPaise != null) 'total_amount': MoneyFormatter.paiseToApiString(totalAmountPaise!),
       if (deadline != null) 'deadline': deadline,
+      if (priority != null) 'priority': priority,
+      if (iconKey != null) 'icon_key': iconKey,
+      if (recurrence != null) 'recurrence': recurrence,
+      if (recurrenceDay != null) 'recurrence_day': recurrenceDay,
+      if (nextDueDate != null) 'next_due_date': nextDueDate,
     };
+  }
+}
+
+class SmartSetAsideItem {
+  final String targetId;
+  final String targetName;
+  final int amountPaise;
+  final int remainingAfterPaise;
+  final String reason;
+
+  const SmartSetAsideItem({
+    required this.targetId,
+    required this.targetName,
+    required this.amountPaise,
+    required this.remainingAfterPaise,
+    required this.reason,
+  });
+
+  factory SmartSetAsideItem.fromJson(Map<String, dynamic> json) {
+    return SmartSetAsideItem(
+      targetId: (json['target_id'] ?? '').toString(),
+      targetName: (json['target_name'] ?? '').toString(),
+      amountPaise: MoneyFormatter.parsePaise(json['amount']),
+      remainingAfterPaise: MoneyFormatter.parsePaise(json['remaining_after']),
+      reason: (json['reason'] ?? '').toString(),
+    );
+  }
+}
+
+class SmartSetAsidePreviewOut {
+  final int totalAmountPaise;
+  final int allocatedTotalPaise;
+  final int unallocatedAmountPaise;
+  final List<SmartSetAsideItem> allocations;
+
+  const SmartSetAsidePreviewOut({
+    required this.totalAmountPaise,
+    required this.allocatedTotalPaise,
+    required this.unallocatedAmountPaise,
+    required this.allocations,
+  });
+
+  factory SmartSetAsidePreviewOut.fromJson(Map<String, dynamic> json) {
+    final raw = json['allocations'] as List<dynamic>? ?? const [];
+    return SmartSetAsidePreviewOut(
+      totalAmountPaise: MoneyFormatter.parsePaise(json['total_amount']),
+      allocatedTotalPaise: MoneyFormatter.parsePaise(json['allocated_total']),
+      unallocatedAmountPaise: MoneyFormatter.parsePaise(json['unallocated_amount']),
+      allocations: raw
+          .whereType<Map<String, dynamic>>()
+          .map(SmartSetAsideItem.fromJson)
+          .toList(),
+    );
   }
 }
 
@@ -4136,6 +4270,7 @@ class UpdateMeRequest {
   final int? dailyGoalPaise;
   final bool? reminderEnabled;
   final String? reminderTime;
+  final Map<String, dynamic>? preferences;
 
   const UpdateMeRequest({
     this.name,
@@ -4143,6 +4278,7 @@ class UpdateMeRequest {
     this.dailyGoalPaise,
     this.reminderEnabled,
     this.reminderTime,
+    this.preferences,
   });
 
   factory UpdateMeRequest.fromJson(Map<String, dynamic> json) {
@@ -4152,6 +4288,7 @@ class UpdateMeRequest {
       dailyGoalPaise: json['daily_goal'] == null ? null : MoneyFormatter.parsePaise(json['daily_goal']),
       reminderEnabled: json['reminder_enabled'] as bool?,
       reminderTime: json['reminder_time']?.toString(),
+      preferences: json['preferences'] == null ? null : Map<String, dynamic>.from(json['preferences'] as Map),
     );
   }
 
@@ -4162,6 +4299,7 @@ class UpdateMeRequest {
       if (dailyGoalPaise != null) 'daily_goal': MoneyFormatter.paiseToApiString(dailyGoalPaise!),
       if (reminderEnabled != null) 'reminder_enabled': reminderEnabled,
       if (reminderTime != null) 'reminder_time': reminderTime,
+      if (preferences != null) 'preferences': preferences,
     };
   }
 }
@@ -4174,6 +4312,7 @@ class UserOut {
   final int dailyGoalPaise;
   final bool reminderEnabled;
   final String reminderTime;
+  final Map<String, dynamic>? preferences;
   final String createdAt;
   final String updatedAt;
 
@@ -4185,6 +4324,7 @@ class UserOut {
     required this.dailyGoalPaise,
     required this.reminderEnabled,
     required this.reminderTime,
+    this.preferences,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -4198,6 +4338,7 @@ class UserOut {
       dailyGoalPaise: MoneyFormatter.parsePaise(json['daily_goal']),
       reminderEnabled: json['reminder_enabled'] as bool,
       reminderTime: (json['reminder_time'] ?? '').toString(),
+      preferences: json['preferences'] == null ? null : Map<String, dynamic>.from(json['preferences'] as Map),
       createdAt: (json['created_at'] ?? '').toString(),
       updatedAt: (json['updated_at'] ?? '').toString(),
     );
@@ -4212,6 +4353,7 @@ class UserOut {
       'daily_goal': MoneyFormatter.paiseToApiString(dailyGoalPaise),
       'reminder_enabled': reminderEnabled,
       'reminder_time': reminderTime,
+      if (preferences != null) 'preferences': preferences,
       'created_at': createdAt,
       'updated_at': updatedAt,
     };

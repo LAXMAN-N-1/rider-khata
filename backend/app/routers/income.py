@@ -15,6 +15,7 @@ from app.models.income import IncomeEntry
 from app.models.user import User
 from app.models.vehicle import OdometerReading
 from app.schemas.income import IncomeCreate, IncomeListOut, IncomeOut, IncomeUpdate
+from app.services.achievements import evaluate_user_achievements
 from app.services.crud import get_owned_or_404
 from app.services.fuel import get_or_create_primary_vehicle
 
@@ -146,6 +147,7 @@ def create_income(
         sync_duty_odometer_readings(db, current_user.id, existing_for_date)
         db.commit()
         db.refresh(existing_for_date)
+        evaluate_user_achievements(db, current_user)
         response.status_code = status.HTTP_200_OK
         return IncomeOut.model_validate(existing_for_date)
 
@@ -183,6 +185,7 @@ def create_income(
                 return IncomeOut.model_validate(existing)
         raise
     db.refresh(entry)
+    evaluate_user_achievements(db, current_user)
     return IncomeOut.model_validate(entry)
 
 
@@ -253,6 +256,7 @@ def update_income(
             code="duplicate_day_entry",
         ) from exc
     db.refresh(entry)
+    evaluate_user_achievements(db, current_user)
     return IncomeOut.model_validate(entry)
 
 

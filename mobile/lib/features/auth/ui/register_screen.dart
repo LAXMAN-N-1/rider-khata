@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/auth/ui/auth_animations.dart';
 
@@ -130,11 +130,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       size: 70,
                       radius: 21,
                       reduceMotion: reduceMotion,
-                      gradientColors: [
-                        cs.primary,
-                        Color.lerp(cs.primary, const Color(0xFF5B6BFF), 0.50)!,
-                      ],
-                      glowColor: cs.primary,
+                        gradientColors: [
+                          context.rkColors.heroStart,
+                          context.rkColors.heroEnd,
+                        ],
+                        glowColor: context.rkColors.heroStart,
                     ),
                   ),
                 ),
@@ -172,19 +172,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.primaryRed.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.primaryRed),
+                      color: context.rkColors.badgeBackground(context.rkColors.destructive),
+                      borderRadius: context.rkRadii.smRadius,
+                      border: Border.all(color: context.rkColors.destructive),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline, color: AppColors.primaryRed),
+                        Icon(AppIcons.alert, color: context.rkColors.destructive),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             _serverError!,
-                            style: const TextStyle(
-                              color: AppColors.primaryRed,
+                            style: TextStyle(
+                              color: context.rkColors.destructive,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -315,10 +315,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                   ? Duration.zero
                                   : const Duration(milliseconds: 200),
                               child: passMatch
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_circle_rounded,
-                                      key: ValueKey('match_ok'),
-                                      color: AppColors.successGreen,
+                                      key: const ValueKey('match_ok'),
+                                      color: context.rkColors.incomeInk,
                                     )
                                   : const SizedBox.shrink(key: ValueKey('match_none')),
                             ),

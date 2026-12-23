@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/api/cold_start_retry.dart';
 import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
@@ -14,8 +15,13 @@ import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
 
-/// Marks when the splash intro (e.g. 2.5s festive animation or tap-skip) has finished.
+/// Marks when the splash intro (or tap-to-skip) has finished.
 final splashDoneProvider = StateProvider<bool>((ref) => false);
+
+/// Injectable cold-start retry configuration (overridable in tests for speed).
+final coldStartRetryConfigProvider = Provider<ColdStartRetryConfig>(
+  (ref) => const ColdStartRetryConfig(),
+);
 
 enum AuthStatus {
   loading,
@@ -28,25 +34,29 @@ class AuthState {
   final UserOut? user;
   final AppConfigOut? config;
   final String? bootstrapError;
+  final bool isWakingServer;
 
   const AuthState({
     required this.status,
     this.user,
     this.config,
     this.bootstrapError,
+    this.isWakingServer = false,
   });
 
   const AuthState.loading()
       : status = AuthStatus.loading,
         user = null,
         config = null,
-        bootstrapError = null;
+        bootstrapError = null,
+        isWakingServer = false;
 
   AuthState copyWith({
     AuthStatus? status,
     UserOut? user,
     AppConfigOut? config,
     String? bootstrapError,
+    bool? isWakingServer,
     bool clearError = false,
     bool clearUser = false,
   }) {
@@ -55,6 +65,7 @@ class AuthState {
       user: clearUser ? null : (user ?? this.user),
       config: config ?? this.config,
       bootstrapError: clearError ? null : (bootstrapError ?? this.bootstrapError),
+      isWakingServer: isWakingServer ?? this.isWakingServer,
     );
   }
 }
@@ -148,6 +159,7 @@ final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
     onConfigLoaded: (config, isLive) => ref
         .read(eventControllerProvider.notifier)
         .applyAppConfig(config, fromLiveServer: isLive),
+    coldStartConfig: ref.read(coldStartRetryConfigProvider),
   );
 });
 
@@ -157,6 +169,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final AppDatabase? _db;
   late final StreamSubscription<void> _unauthSub;
   final Future<void> Function(AppConfigOut config, bool isLive)? _onConfigLoaded;
+  final ColdStartRetryConfig _coldStartConfig;
 
   AuthNotifier({
     required AuthRepository repo,
@@ -165,11 +178,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     AppDatabase? db,
     Future<void> Function()? loadServerUrl,
     Future<void> Function(AppConfigOut config, bool isLive)? onConfigLoaded,
+    ColdStartRetryConfig coldStartConfig = const ColdStartRetryConfig(),
   })  : _repo = repo,
         _tokenStore = tokenStore,
         _db = db,
         _loadServerUrl = loadServerUrl,
         _onConfigLoaded = onConfigLoaded,
+        _coldStartConfig = coldStartConfig,
         super(const AuthState.loading()) {
     _unauthSub = unauthorizedStream.listen(
       (_) => markUnauthenticated(reason: AppStrings.errSessionEnded),
@@ -185,39 +200,71 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> bootstrap() async {
-    state = state.copyWith(status: AuthStatus.loading, clearError: true);
+    state = state.copyWith(
+      status: AuthStatus.loading,
+      isWakingServer: false,
+      clearError: true,
+    );
     await _loadServerUrl?.call();
 
+    final token = await _tokenStore.readToken();
     AppConfigOut? config;
     try {
-      config = await _repo.fetchAppConfig();
-      MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
-      await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
+      final loadedConfig = await runWithColdStartRetry<AppConfigOut>(
+        operation: _repo.fetchAppConfig,
+        config: _coldStartConfig,
+        onWakingUp: (_, _) {
+          if (mounted) {
+            state = state.copyWith(
+              status: AuthStatus.loading,
+              isWakingServer: true,
+              clearError: true,
+            );
+          }
+        },
+      );
+      config = loadedConfig;
+      MoneyFormatter.applyCurrencySymbol(loadedConfig.currency.symbol);
+      await _onConfigLoaded?.call(loadedConfig, _repo.lastConfigWasLive);
     } catch (_) {
-      // Non-fatal at boot if offline; login/register will still work when network returns.
+      // Non-fatal if offline cache already exists or unauthenticated login handles retry.
     }
 
-    final token = await _tokenStore.readToken();
     if (token == null || token.isEmpty) {
       state = AuthState(
         status: AuthStatus.unauthenticated,
         config: config ?? state.config,
+        isWakingServer: false,
       );
       return;
     }
 
     try {
-      final user = await _repo.getMe();
+      final user = await runWithColdStartRetry<UserOut>(
+        operation: _repo.getMe,
+        config: _coldStartConfig,
+        onWakingUp: (_, _) {
+          if (mounted) {
+            state = state.copyWith(
+              status: AuthStatus.loading,
+              isWakingServer: true,
+              clearError: true,
+            );
+          }
+        },
+      );
       // Refresh config with user's custom categories now that token is verified.
       try {
-        config = await _repo.fetchAppConfig();
-        MoneyFormatter.applyCurrencySymbol(config.currency.symbol);
-        await _onConfigLoaded?.call(config, _repo.lastConfigWasLive);
+        final refreshedConfig = await _repo.fetchAppConfig();
+        config = refreshedConfig;
+        MoneyFormatter.applyCurrencySymbol(refreshedConfig.currency.symbol);
+        await _onConfigLoaded?.call(refreshedConfig, _repo.lastConfigWasLive);
       } catch (_) {}
       state = AuthState(
         status: AuthStatus.authenticated,
         user: user,
         config: config ?? state.config,
+        isWakingServer: false,
       );
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
@@ -225,12 +272,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
         state = AuthState(
           status: AuthStatus.unauthenticated,
           config: config ?? state.config,
+          isWakingServer: false,
         );
       } else {
+        final calmMessage = isColdStartRecoverable(e)
+            ? AppStrings.serverWakeFailed
+            : e.detail;
         state = state.copyWith(
           status: AuthStatus.loading,
           config: config ?? state.config,
-          bootstrapError: e.detail,
+          isWakingServer: false,
+          bootstrapError: calmMessage,
         );
       }
     }

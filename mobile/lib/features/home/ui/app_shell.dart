@@ -12,10 +12,12 @@ import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/design/appearance_controller.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/events/christmas/festive_widgets.dart';
-import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/events/event_theme.dart';
+import 'package:rider_khata/features/achievements/providers/achievements_provider.dart';
+import 'package:rider_khata/features/achievements/ui/celebration_overlay.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/entries/ui/add_entry_sheet.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
@@ -52,6 +54,9 @@ class _AppShellState extends ConsumerState<AppShell> {
   bool _updateBannerDismissed = false;
   late final AppLifecycleListener _lifecycleListener;
   StreamSubscription<void>? _notifTapSub;
+  bool _lastKeyboardOpen = false;
+  bool _lastReduceMotion = false;
+  bool _lastModalCovered = false;
 
   static const _screens = <Widget>[
     HomeScreen(),
@@ -65,13 +70,58 @@ class _AppShellState extends ConsumerState<AppShell> {
   void initState() {
     super.initState();
     Future.microtask(_initServices);
+    FocusManager.instance.addListener(_onFocusChanged);
     _lifecycleListener = AppLifecycleListener(
+      onPause: () {
+        if (!mounted) return;
+        ref.read(rideBuddyProvider.notifier).setSuppression(appBackgrounded: true);
+      },
+      onHide: () {
+        if (!mounted) return;
+        ref.read(rideBuddyProvider.notifier).setSuppression(appBackgrounded: true);
+      },
       onResume: () {
         if (!mounted) return;
+        ref.read(rideBuddyProvider.notifier).setSuppression(appBackgrounded: false);
         ref.read(syncServiceProvider).flushQueue();
         _rescheduleReminder();
       },
     );
+  }
+
+  void _onFocusChanged() {
+    if (!mounted) return;
+    final focusedWidget = FocusManager.instance.primaryFocus?.context?.widget;
+    final isEditingText = focusedWidget is EditableText;
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(rideBuddyProvider.notifier).setSuppression(
+            textFieldFocused: isEditingText,
+          );
+    });
+  }
+
+  void _syncEnvironmentSignals(BuildContext context) {
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final modalCovered = !(ModalRoute.of(context)?.isCurrent ?? true);
+
+    if (keyboardOpen != _lastKeyboardOpen ||
+        reduceMotion != _lastReduceMotion ||
+        modalCovered != _lastModalCovered) {
+      _lastKeyboardOpen = keyboardOpen;
+      _lastReduceMotion = reduceMotion;
+      _lastModalCovered = modalCovered;
+      Future.microtask(() {
+        if (!mounted) return;
+        final routeOverlay = ref.read(rkOverlayRouteCountProvider) > 0;
+        ref.read(rideBuddyProvider.notifier).setSuppression(
+              keyboardOpen: keyboardOpen,
+              reduceMotion: reduceMotion,
+              modalOpen: modalCovered || routeOverlay,
+            );
+      });
+    }
   }
 
   Future<void> _initServices() async {
@@ -179,6 +229,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_onFocusChanged);
     _lifecycleListener.dispose();
     _notifTapSub?.cancel();
     super.dispose();
@@ -186,9 +237,38 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    _syncEnvironmentSignals(context);
     ref.listen<int>(syncRevisionProvider, (_, _) => refreshAllLedgerData(ref));
     ref.listen(dashboardTodayProvider, (_, next) {
       if (next.hasValue) _rescheduleReminder();
+    });
+    ref.listen(homeMoneyProvider, (_, next) {
+      final home = next.valueOrNull;
+      if (home == null) return;
+      final user = ref.read(authProvider).user;
+      final firstName = user?.name.trim().split(RegExp(r'\s+')).firstOrNull;
+      final istHour = DateTime.now()
+          .toUtc()
+          .add(const Duration(hours: 5, minutes: 30))
+          .hour;
+      final buddy = ref.read(rideBuddyProvider.notifier);
+      buddy.updateRiderContext(
+        RideBuddyContext(
+          firstName: firstName,
+          hourIst: istHour,
+          goalReached: home.goalReached,
+          ordersToday: home.todayOrdersCount ?? home.ordersCount,
+          dutyOpen: home.todayDutyState == 'in_progress',
+        ),
+      );
+      buddy.scheduleInitialAppearance();
+      unawaited(ref.read(celebrationQueueProvider.notifier).pollPending());
+    });
+    ref.listen<CelebrationQueueState>(celebrationQueueProvider, (_, next) {
+      final routeOverlay = ref.read(rkOverlayRouteCountProvider) > 0;
+      ref.read(rideBuddyProvider.notifier).setSuppression(
+            modalOpen: next.active != null || routeOverlay || !(ModalRoute.of(context)?.isCurrent ?? true),
+          );
     });
 
     final version = ref.watch(authProvider).config?.version;
@@ -197,6 +277,10 @@ class _AppShellState extends ConsumerState<AppShell> {
         : (defaultTargetPlatform == TargetPlatform.iOS
             ? (version.iosUrl ?? '')
             : version.apkUrl);
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
+
     if (version != null && compareSemver(AppEnv.appVersion, version.minVersion) < 0) {
       return Scaffold(
         body: SafeArea(
@@ -206,37 +290,34 @@ class _AppShellState extends ConsumerState<AppShell> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(
-                    Icons.system_update_outlined,
+                  Icon(
+                    AppIcons.alert,
                     size: 56,
-                    color: AppColors.primaryRed,
+                    color: c.flameInk,
                   ),
                   const SizedBox(height: 16),
                   Text(
                     AppStrings.updateRequiredTitle,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                    style: t.title,
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     AppStrings.updateRequiredBody,
                     textAlign: TextAlign.center,
+                    style: t.body.copyWith(color: c.textMuted),
                   ),
                   if (updateUrl.isNotEmpty) ...[
                     const SizedBox(height: 20),
-                    FilledButton.icon(
+                    RkButton(
+                      label: AppStrings.downloadUpdate,
+                      icon: AppIcons.add,
                       onPressed: () => _openApkUrl(updateUrl),
-                      icon: const Icon(Icons.download_outlined),
-                      label: const Text(AppStrings.downloadUpdate),
                     ),
                     const SizedBox(height: 12),
                     SelectableText(
                       updateUrl,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.primaryRed,
-                          ),
+                      style: t.caption.copyWith(color: c.flameInk),
                     ),
                   ],
                 ],
@@ -256,9 +337,12 @@ class _AppShellState extends ConsumerState<AppShell> {
     final pendingCount = queueItems.where((q) => q.status == 'pending').length;
     final failedItems = queueItems.where((q) => q.status == 'failed').toList();
 
-    return Scaffold(
-      body: Column(
-        children: [
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Scaffold(
+          body: Column(
+            children: [
           if (showUpdateBanner)
             SafeArea(
               bottom: false,
@@ -266,7 +350,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                 content: Text(
                   '${AppStrings.updateAvailableBanner}: v${version.latestVersion}',
                 ),
-                leading: const Icon(Icons.new_releases_outlined, color: AppColors.primaryRed),
+                leading: Icon(AppIcons.sparkles, color: c.flameInk),
                 actions: [
                   if (updateUrl.isNotEmpty)
                     TextButton(
@@ -293,9 +377,26 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ),
           Expanded(
-            child: IndexedStack(
-              index: _tabIndex,
-              children: _screens,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification is ScrollUpdateNotification &&
+                        (notification.scrollDelta?.abs() ?? 0) > 6.0) {
+                      ref.read(rideBuddyProvider.notifier).notifyFastScroll();
+                    }
+                    return false;
+                  },
+                  child: IndexedStack(
+                    index: _tabIndex,
+                    children: _screens,
+                  ),
+                ),
+                const Positioned.fill(
+                  child: RideBuddyOverlay(),
+                ),
+              ],
             ),
           ),
         ],
@@ -305,82 +406,46 @@ class _AppShellState extends ConsumerState<AppShell> {
           : _tabIndex == 3
               ? FloatingActionButton.extended(
                   heroTag: 'global_add_fab',
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: c.flame,
+                  foregroundColor: c.heroText,
+                  shape: RoundedRectangleBorder(borderRadius: r.mdRadius),
                   onPressed: () => showTargetFormSheet(context, ref, null),
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(AppIcons.add),
                   label: const Text(AppStrings.addTarget),
                 )
-              : (ref.watch(activeEventProvider)?.hasEffect(EventEffect.themedComponents) == true
+              : (ref.watch(effectiveStyleEventProvider)?.hasEffect(EventEffect.themedComponents) == true
                   ? GiftBoxFab(
                       tooltip: 'Add entry',
                       onPressed: () => _showQuickActionMenu(context),
                     )
                   : FloatingActionButton(
                       heroTag: 'global_add_fab',
-                      backgroundColor: AppColors.primaryRed,
-                      foregroundColor: Colors.white,
+                      backgroundColor: c.flame,
+                      foregroundColor: c.heroText,
+                      shape: RoundedRectangleBorder(borderRadius: r.mdRadius),
                       onPressed: () => _showQuickActionMenu(context),
-                      child: const Icon(Icons.add, size: 28),
+                      child: const Icon(AppIcons.add, size: 26),
                     )),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (index) => setState(() => _tabIndex = index),
-        destinations: _buildDestinations(
-          festiveNavStar:
-              ref.watch(activeEventProvider)?.hasEffect(EventEffect.themedComponents) == true,
-        ),
+      bottomNavigationBar: RkNavBar(
+        currentIndex: _tabIndex,
+        onTap: (index) {
+          setState(() => _tabIndex = index);
+          ref.read(rideBuddyProvider.notifier).setActiveTab(index);
+        },
+        destinations: const [
+          RkNavDestination(icon: AppIcons.home, label: AppStrings.navHome),
+          RkNavDestination(icon: AppIcons.earnings, label: AppStrings.navIncome),
+          RkNavDestination(icon: AppIcons.spends, label: AppStrings.navSpends),
+          RkNavDestination(icon: AppIcons.targets, label: AppStrings.navTargets),
+          RkNavDestination(icon: AppIcons.profile, label: AppStrings.navProfile),
+        ],
       ),
-    );
-  }
-
-  Widget _navSelectedIcon(IconData icon, {required bool showStar}) {
-    if (!showStar) return Icon(icon);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Icon(icon),
-        const Positioned(
-          right: -6,
-          top: -4,
-          child: SizedBox(
-            width: 11,
-            height: 11,
-            child: CustomPaint(painter: BethlehemStarPainter()),
-          ),
+        ),
+        const Positioned.fill(
+          child: CelebrationHostOverlay(),
         ),
       ],
     );
-  }
-
-  List<NavigationDestination> _buildDestinations({required bool festiveNavStar}) {
-    return [
-      NavigationDestination(
-        icon: const Icon(Icons.home_outlined),
-        selectedIcon: _navSelectedIcon(Icons.home, showStar: festiveNavStar),
-        label: AppStrings.navHome,
-      ),
-      NavigationDestination(
-        icon: const Icon(Icons.trending_up_outlined),
-        selectedIcon: _navSelectedIcon(Icons.trending_up, showStar: festiveNavStar),
-        label: AppStrings.navIncome,
-      ),
-      NavigationDestination(
-        icon: const Icon(Icons.receipt_long_outlined),
-        selectedIcon: _navSelectedIcon(Icons.receipt_long, showStar: festiveNavStar),
-        label: AppStrings.navSpends,
-      ),
-      NavigationDestination(
-        icon: const Icon(Icons.flag_outlined),
-        selectedIcon: _navSelectedIcon(Icons.flag, showStar: festiveNavStar),
-        label: AppStrings.navTargets,
-      ),
-      NavigationDestination(
-        icon: const Icon(Icons.person_outline),
-        selectedIcon: _navSelectedIcon(Icons.person, showStar: festiveNavStar),
-        label: AppStrings.navProfile,
-      ),
-    ];
   }
 
   Future<void> _showQuickActionMenu(BuildContext context) async {
@@ -390,27 +455,25 @@ class _AppShellState extends ConsumerState<AppShell> {
     final isDutyOpen = (day?.dutyState ?? home?.todayDutyState) == 'in_progress';
     final lastOdo = home?.fuel?.lastOdometerKm;
 
-    await showModalBottomSheet<void>(
+    await showRkSheet<void>(
       context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
+      builder: (ctx) {
+        final c = ctx.rkColors;
+        final t = ctx.rkType;
+        return Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'What do you want to log?',
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-              ),
+              Text('What do you want to log?', style: t.subtitle),
               const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
                     child: _ActionTileButton(
-                      icon: Icons.delivery_dining_outlined,
-                      color: AppColors.successGreen,
+                      icon: AppIcons.parcel,
+                      color: c.incomeInk,
                       label: AppStrings.addOrderTitle,
                       subtitle: 'Under 10s',
                       onTap: () {
@@ -422,8 +485,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _ActionTileButton(
-                      icon: Icons.receipt_long_outlined,
-                      color: AppColors.negativeRed,
+                      icon: AppIcons.spends,
+                      color: c.spendInk,
                       label: 'Add Spend',
                       subtitle: 'Every rupee',
                       onTap: () {
@@ -439,8 +502,8 @@ class _AppShellState extends ConsumerState<AppShell> {
                 children: [
                   Expanded(
                     child: _ActionTileButton(
-                      icon: Icons.local_gas_station_outlined,
-                      color: AppColors.warmAmber,
+                      icon: AppIcons.fuel,
+                      color: c.aquaInk,
                       label: 'Fuel Fill',
                       subtitle: 'Auto mileage',
                       onTap: () {
@@ -452,9 +515,11 @@ class _AppShellState extends ConsumerState<AppShell> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _ActionTileButton(
-                      icon: isDutyOpen ? Icons.stop_circle_outlined : Icons.play_circle_outline,
-                      color: AppColors.primaryRed,
-                      label: isDutyOpen ? AppStrings.endDutyTitle : AppStrings.startDutyTitle,
+                      icon: AppIcons.bike,
+                      color: c.violet,
+                      label: isDutyOpen
+                          ? AppStrings.endDutyTitle
+                          : AppStrings.startDutyTitle,
                       subtitle: isDutyOpen ? 'Close & tally' : 'Log start odo',
                       onTap: () async {
                         Navigator.of(ctx).pop();
@@ -477,8 +542,8 @@ class _AppShellState extends ConsumerState<AppShell> {
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -508,7 +573,7 @@ class _AppShellState extends ConsumerState<AppShell> {
                   ),
                   Text(
                     item.errorMessage ?? 'Rejected by server',
-                    style: const TextStyle(color: AppColors.primaryRed),
+                    style: TextStyle(color: context.rkColors.destructive),
                   ),
                   Text(
                     payload.toString(),
@@ -568,11 +633,11 @@ class _SyncStatusBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
     final isError = failedItems.isNotEmpty;
-    final bg = isError
-        ? AppColors.primaryRed.withValues(alpha: 0.12)
-        : Colors.amber.withValues(alpha: 0.16);
-    final fg = isError ? AppColors.primaryRed : Colors.amber.shade900;
+    final fg = isError ? c.destructive : c.warningInk;
+    final bg = c.badgeBackground(fg);
 
     final message = isError
         ? '${failedItems.length} item(s) failed to sync'
@@ -591,9 +656,7 @@ class _SyncStatusBanner extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              isError
-                  ? Icons.sync_problem_outlined
-                  : (isOffline ? Icons.cloud_off_outlined : Icons.sync_outlined),
+              isError ? AppIcons.alert : (isOffline ? AppIcons.info : AppIcons.repeat),
               size: 18,
               color: fg,
             ),
@@ -601,12 +664,12 @@ class _SyncStatusBanner extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: fg),
+                style: t.label.copyWith(fontSize: 13, color: fg),
               ),
             ),
             Text(
               isError ? 'Review' : 'Sync now',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: fg),
+              style: t.label.copyWith(fontSize: 12.5, color: fg),
             ),
           ],
         ),
@@ -632,30 +695,28 @@ class _ActionTileButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
+
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: r.mdRadius,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.28)),
+          color: c.badgeBackground(color),
+          borderRadius: r.mdRadius,
+          border: Border.all(color: color.withValues(alpha: 0.30)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 26),
+            Icon(icon, color: color, size: 24),
             const SizedBox(height: 8),
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-            ),
+            Text(label, style: t.body.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            Text(subtitle, style: t.caption),
           ],
         ),
       ),

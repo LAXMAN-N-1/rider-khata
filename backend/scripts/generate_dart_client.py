@@ -193,6 +193,13 @@ def _dart_type_and_parser(
             if nullable
             else f"json['{prop_name}'] as bool"
         )
+    elif schema_type == "object":
+        dart_type = f"Map<String, dynamic>{q}"
+        from_json = (
+            f"json['{prop_name}'] == null ? null : Map<String, dynamic>.from(json['{prop_name}'] as Map)"
+            if nullable
+            else f"json['{prop_name}'] == null ? const {{}} : Map<String, dynamic>.from(json['{prop_name}'] as Map)"
+        )
     else:
         dart_type = f"String{q}"
         from_json = (

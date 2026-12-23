@@ -1,0 +1,148 @@
+{
+  "today": "2026-12-23",
+  "daily_goal": 1500,
+  "home_today": {
+    "earned": 1420,
+    "spent": 250,
+    "net_profit": 1170,
+    "goal_percent": 95,
+    "shortfall": 80,
+    "orders": 18,
+    "day_km": 48.5,
+    "hours": 6.5,
+    "per_order": 79,
+    "streak_days": 3
+  },
+  "week_summary": {
+    "period_label": "Mon 21 \u2013 Sun 27 Dec",
+    "total_earnings": 3480,
+    "prev_partial_earnings": 3050,
+    "change_percent": 14,
+    "orders": 46,
+    "hours": 16.0,
+    "per_hour": 218,
+    "day_km": 113.5,
+    "per_km": 30.66,
+    "days": [
+      {
+        "date": "2026-12-21",
+        "day": "M",
+        "label": "Mon 21 Dec",
+        "earnings": 920,
+        "orders": 13,
+        "hours": 4.0,
+        "day_km": 30.2,
+        "spend": 120
+      },
+      {
+        "date": "2026-12-22",
+        "day": "T",
+        "label": "Tue 22 Dec",
+        "earnings": 1140,
+        "orders": 15,
+        "hours": 5.5,
+        "day_km": 34.8,
+        "spend": 90
+      },
+      {
+        "date": "2026-12-23",
+        "day": "W",
+        "label": "Wed 23 Dec",
+        "earnings": 1420,
+        "orders": 18,
+        "hours": 6.5,
+        "day_km": 48.5,
+        "spend": 250,
+        "is_today": true
+      },
+      {
+        "date": "2026-12-24",
+        "day": "T",
+        "label": "Thu 24 Dec",
+        "earnings": null,
+        "future": true
+      },
+      {
+        "date": "2026-12-25",
+        "day": "F",
+        "label": "Fri 25 Dec",
+        "earnings": null,
+        "future": true
+      },
+      {
+        "date": "2026-12-26",
+        "day": "S",
+        "label": "Sat 26 Dec",
+        "earnings": null,
+        "future": true
+      },
+      {
+        "date": "2026-12-27",
+        "day": "S",
+        "label": "Sun 27 Dec",
+        "earnings": null,
+        "future": true
+      }
+    ]
+  },
+  "order_mix": {
+    "unit": "Share of trips",
+    "single": {
+      "share_pct": 48,
+      "per_order": 53
+    },
+    "double": {
+      "share_pct": 44,
+      "per_order": 59
+    },
+    "triple": {
+      "share_pct": 8,
+      "per_order": 66
+    },
+    "insight": "Doubles pay \u20b96 more per order than singles"
+  },
+  "add_order_preview": {
+    "order_count": 2,
+    "payout": 118,
+    "tip": 10,
+    "pickup_expr": "2.1+1.4",
+    "pickup_km": 3.5,
+    "drop_km": 3.9,
+    "total_km": 7.4,
+    "per_order_payout": 59,
+    "per_km_payout": 15.9
+  },
+  "targets": {
+    "active_count": 2,
+    "total_remaining": 15500,
+    "total_daily_needed": 479,
+    "goal_share_pct": 32,
+    "overview_status": "On track",
+    "milestones_hit": 4,
+    "milestones_total": 8,
+    "items": [
+      {
+        "name": "Bike EMI \u00b7 Monthly 5th",
+        "paid": 3400,
+        "total": 5000,
+        "remaining": 1600,
+        "progress_pct": 68,
+        "days_left": 13,
+        "daily_needed": 123,
+        "status": "Ahead",
+        "est_finish": "4 Jan"
+      },
+      {
+        "name": "Emergency Fund",
+        "paid": 7100,
+        "total": 21000,
+        "remaining": 13900,
+        "progress_pct": 34,
+        "days_left": 39,
+        "daily_needed": 356,
+        "status": "Behind",
+        "est_finish": "19 Feb"
+      }
+    ]
+  }
+}

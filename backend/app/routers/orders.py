@@ -39,6 +39,7 @@ from app.schemas.order import (
     OrderUpdate,
 )
 from app.schemas.report import SmartInsightOut
+from app.services.achievements import evaluate_user_achievements
 from app.services.categories import build_category_lookup, spend_to_out
 from app.services.crud import get_owned_or_404, soft_delete_owned
 from app.services.day_metrics import (
@@ -200,6 +201,7 @@ def create_order(
                 return _serialize_order(existing)
         raise
     db.refresh(order)
+    evaluate_user_achievements(db, current_user)
     return _serialize_order(order)
 
 
@@ -248,6 +250,7 @@ def update_order(
     db.add(order)
     db.commit()
     db.refresh(order)
+    evaluate_user_achievements(db, current_user)
     return _serialize_order(order)
 
 
@@ -395,6 +398,7 @@ def end_duty(
     db.flush()
     sync_duty_odometer_readings(db, current_user.id, target)
     db.commit()
+    evaluate_user_achievements(db, current_user)
     days, _ = build_days_range(db, current_user.id, payload.entry_date, payload.entry_date)
     return days[0]
 
@@ -444,6 +448,7 @@ def upsert_day_entry(
     db.flush()
     sync_duty_odometer_readings(db, current_user.id, target)
     db.commit()
+    evaluate_user_achievements(db, current_user)
     days, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
     return days[0]
 
@@ -549,6 +554,7 @@ def resolve_missing_orders(
                 )
                 return updated[0]
         raise
+    evaluate_user_achievements(db, current_user)
     updated, _ = build_days_range(db, current_user.id, target_date, target_date, include_lists=True)
     return updated[0]
 

@@ -31,8 +31,13 @@ def update_me(
 ) -> UserOut:
     """Update editable rider profile and notification settings."""
     updates = payload.model_dump(exclude_unset=True)
+    prefs_patch = updates.pop("preferences", None)
     for field, value in updates.items():
         setattr(current_user, field, value)
+    if prefs_patch is not None:
+        merged = dict(current_user.preferences or {})
+        merged.update(prefs_patch)
+        current_user.preferences = merged
 
     db.add(current_user)
     db.commit()

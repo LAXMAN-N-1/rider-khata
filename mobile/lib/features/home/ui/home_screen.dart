@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,9 +12,10 @@ import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
+import 'package:rider_khata/design/appearance_controller.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/events/christmas/christmas_theme.dart';
 import 'package:rider_khata/events/christmas/festive_celebration_overlay.dart';
 import 'package:rider_khata/events/christmas/festive_feedback.dart';
@@ -127,10 +130,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final period = ref.watch(homePeriodProvider);
     final metric = ref.watch(homeMetricProvider);
     final quickAddsAsync = ref.watch(quickAddsProvider);
-    final activeEvent = ref.watch(activeEventProvider);
+    final activeEvent = ref.watch(effectiveStyleEventProvider);
     final eventState = ref.watch(eventControllerProvider);
+    final appearance = ref.watch(appearanceProvider);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final user = auth.user;
+    final c = context.rkColors;
+    final t = context.rkType;
+    final s = context.rkSpacing;
 
     final istNow = ref
         .read(eventControllerProvider.notifier)
@@ -146,9 +153,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          user == null ? AppStrings.appName : 'Hi, ${_firstName(user.name)}',
-          style: const TextStyle(fontWeight: FontWeight.w700),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _timeOfDayGreeting(istNow, ''),
+              style: t.caption,
+            ),
+            Text(
+              user == null ? AppStrings.appName : 'Hi, ${_firstName(user.name)}',
+              style: t.title,
+            ),
+          ],
         ),
         actions: [
           if (activeEvent != null && _refreshing)
@@ -164,7 +180,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             tooltip: 'Refresh',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () => refreshAllLedgerData(ref),
-            icon: const Icon(Icons.refresh_outlined),
+            icon: const Icon(AppIcons.repeat, size: 20),
           ),
         ],
       ),
@@ -177,9 +193,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   StringLightsBar(reduceMotion: reduceMotion),
                 Expanded(
                   child: RefreshIndicator(
-                    color: activeEvent
-                        ?.paletteFor(Theme.of(context).brightness)
-                        .accentPrimary,
+                    color: c.violet,
                     onRefresh: () async {
                       if (mounted) setState(() => _refreshing = true);
                       try {
@@ -192,29 +206,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: homeAsync.when(
                       loading: () => const HomeSkeletonView(),
                       error: (err, _) => ListView(
-                        padding: const EdgeInsets.all(16),
+                        padding: EdgeInsets.all(s.md),
                         children: [
-                          Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Column(
-                                children: [
-                                  const Icon(
-                                    Icons.cloud_off_outlined,
-                                    size: 42,
-                                    color: AppColors.primaryRed,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(err.toString(), textAlign: TextAlign.center),
-                                  const SizedBox(height: 16),
-                                  FilledButton.icon(
-                                    onPressed: () => refreshAllLedgerData(ref),
-                                    icon: const Icon(Icons.refresh_outlined),
-                                    label: const Text(AppStrings.retry),
-                                  ),
-                                ],
-                              ),
-                            ),
+                          RkEmptyState(
+                            icon: AppIcons.alert,
+                            isError: true,
+                            title: 'Could not load Home',
+                            message: err.toString(),
+                            actionLabel: AppStrings.retry,
+                            onAction: () => refreshAllLedgerData(ref),
                           ),
                         ],
                       ),
@@ -224,12 +224,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           () => _maybeTriggerGoalCelebration(
                             home,
                             activeEvent,
-                            eventState.festiveSoundsEnabled,
+                            appearance.soundsEnabled || eventState.festiveSoundsEnabled,
                           ),
                         );
                         return ListView(
                           controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          padding: EdgeInsets.fromLTRB(
+                            s.md,
+                            s.xs,
+                            s.md,
+                            s.scrollBottomClearance,
+                          ),
                           children: [
                             if (activeEvent != null) ...[
                               Padding(
@@ -678,15 +683,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.edit_outlined),
+              leading: const Icon(AppIcons.edit),
               title: Text('${AppStrings.edit} "${qa.label}"'),
               onTap: () => Navigator.of(ctx).pop('edit'),
             ),
             ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
-              title: const Text(
+              leading: Icon(AppIcons.delete, color: ctx.rkColors.destructive),
+              title: Text(
                 AppStrings.delete,
-                style: TextStyle(color: AppColors.primaryRed),
+                style: TextStyle(color: ctx.rkColors.destructive),
               ),
               onTap: () => Navigator.of(ctx).pop('delete'),
             ),
@@ -762,8 +767,8 @@ class _FormulaRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(child: Text(label)),
-          Text(value, style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13.5)),
+          Expanded(child: Text(label, style: context.rkType.body)),
+          Text(value, style: context.rkType.tabularMetric.copyWith(fontSize: 13.5)),
         ],
       ),
     );
@@ -793,231 +798,287 @@ class _HomeMoneyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
     final isProfit = metric == 'profit';
-    final isPositive = home.headlineAmountPaise >= 0;
-    final accent = isPositive ? AppColors.successGreen : AppColors.negativeRed;
     final pct = (double.tryParse(home.goalProgressPercent) ?? 0).clamp(0.0, 100.0);
     final changeNum = double.tryParse(home.changePercent ?? '');
+    final shortfallPaise = math.max(0, home.dailyGoalPaise - home.earnedPaise);
 
-    return Card(
-      color: accent.withValues(alpha: 0.08),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: accent.withValues(alpha: 0.28)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onWhyNumber,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Period & Metric toggles
-              Row(
-                children: [
-                  Expanded(
-                    child: SegmentedButton<String>(
-                      showSelectedIcon: false,
-                      style: ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    return GestureDetector(
+      onTap: onWhyNumber,
+      child: HeroGradientCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                RkSegmentedBar<String>(
+                  onHeroGradient: true,
+                  selected: period,
+                  onChanged: onSelectPeriod,
+                  options: const [
+                    RkSegmentOption(value: 'today', label: 'Today'),
+                    RkSegmentOption(value: 'week', label: 'Week'),
+                    RkSegmentOption(value: 'month', label: 'Month'),
+                  ],
+                ),
+                RkSegmentedBar<String>(
+                  onHeroGradient: true,
+                  selected: metric,
+                  onChanged: onSelectMetric,
+                  options: const [
+                    RkSegmentOption(value: 'profit', label: 'Profit'),
+                    RkSegmentOption(value: 'earnings', label: 'Earned'),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isProfit
+                            ? (period == 'today'
+                                ? 'Net Profit Today'
+                                : (period == 'week' ? 'Net Profit (Week)' : 'Net Profit (Month)'))
+                            : (period == 'today'
+                                ? 'Earnings Today'
+                                : (period == 'week' ? 'Earnings (Week)' : 'Earnings (Month)')),
+                        style: t.label.copyWith(color: c.heroText),
                       ),
-                      segments: const [
-                        ButtonSegment(value: 'today', label: Text('Today')),
-                        ButtonSegment(value: 'week', label: Text('Week')),
-                        ButtonSegment(value: 'month', label: Text('Month')),
-                      ],
-                      selected: {period},
-                      onSelectionChanged: (sel) => onSelectPeriod(sel.first),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    style: ButtonStyle(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    segments: const [
-                      ButtonSegment(value: 'profit', label: Text('Profit')),
-                      ButtonSegment(value: 'earnings', label: Text('Earned')),
-                    ],
-                    selected: {metric},
-                    onSelectionChanged: (sel) => onSelectMetric(sel.first),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isProfit
-                              ? (period == 'today'
-                                  ? 'Net Profit Today'
-                                  : (period == 'week' ? 'Net Profit (Week)' : 'Net Profit (Month)'))
-                              : (period == 'today'
-                                  ? 'Earnings Today'
-                                  : (period == 'week' ? 'Earnings (Week)' : 'Earnings (Month)')),
-                          style: TextStyle(fontWeight: FontWeight.w700, color: accent),
+                      const SizedBox(height: 2),
+                      RkAnimatedNumber(
+                        value: home.headlineAmountPaise,
+                        formatter: (v) => MoneyFormatter.formatInr(v, showPlusSign: isProfit),
+                        style: t.tabularHero.copyWith(color: c.heroText),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: c.heroScrim,
+                          borderRadius: r.pillRadius,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          MoneyFormatter.formatInr(
-                            home.headlineAmountPaise,
-                            showPlusSign: isProfit,
-                          ),
-                          style: AppTheme.tabularAmountStyle.copyWith(
-                            fontSize: 30,
-                            color: accent,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Wrap(
+                        child: Wrap(
                           spacing: 8,
                           runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
+                              '${AppStrings.earned}: ${MoneyFormatter.formatInr(home.earnedPaise, showPlusSign: true)}',
+                              style: t.caption.copyWith(color: c.heroText),
+                            ),
+                            Text(
+                              '${AppStrings.spent}: -${MoneyFormatter.formatInr(home.spentPaise)}',
+                              style: t.caption.copyWith(color: c.heroText),
+                            ),
+                            Text(
                               '${home.keepPercent}% kept',
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: accent),
+                              style: t.caption.copyWith(color: c.heroText),
                             ),
                             if (changeNum != null)
                               Text(
                                 '${changeNum >= 0 ? '▲' : '▼'} ${changeNum.abs().toStringAsFixed(0)}% vs prev',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 12.5,
-                                  color: changeNum >= 0
-                                      ? AppColors.successGreen
-                                      : AppColors.negativeRed,
-                                ),
+                                style: t.caption.copyWith(color: c.heroText),
                               ),
                           ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (period == 'today') ...[
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: onEditGoal,
+                    child: Column(
+                      children: [
+                        if (useFestiveComponents)
+                          WreathGoalRing(
+                            progress: pct / 100.0,
+                            goalReached: home.goalReached,
+                            size: 84,
+                            centerChild: Text(
+                              '${pct.round()}%',
+                              style: t.tabularMetric.copyWith(
+                                fontSize: 15,
+                                color: c.heroText,
+                              ),
+                            ),
+                          )
+                        else
+                          SizedBox(
+                            width: 86,
+                            height: 86,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 86,
+                                  height: 86,
+                                  child: CircularProgressIndicator(
+                                    value: pct / 100.0,
+                                    strokeWidth: 6,
+                                    backgroundColor: c.heroText.withValues(alpha: 0.25),
+                                    color: home.goalReached ? c.income : c.heroText,
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${pct.round()}%',
+                                      style: t.tabularMetric.copyWith(
+                                        fontSize: 14,
+                                        color: c.heroText,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 4),
+                        Text(
+                          home.goalReached
+                              ? AppStrings.goalDone
+                              : 'Goal ${MoneyFormatter.formatInr(home.dailyGoalPaise)}',
+                          style: t.caption.copyWith(color: c.heroText, fontSize: 11),
                         ),
                       ],
                     ),
                   ),
-                  if (period == 'today') ...[
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: onEditGoal,
-                      child: Column(
-                        children: [
-                          if (useFestiveComponents)
-                            WreathGoalRing(
-                              progress: pct / 100.0,
-                              goalReached: home.goalReached,
-                              size: 76,
-                              centerChild: Text(
-                                '${pct.round()}%',
-                                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12),
-                              ),
-                            )
-                          else
-                            SizedBox(
-                              width: 72,
-                              height: 72,
-                              child: Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  CircularProgressIndicator(
-                                    value: pct / 100.0,
-                                    strokeWidth: 7,
-                                    backgroundColor:
-                                        Theme.of(context).dividerColor.withValues(alpha: 0.25),
-                                    color: home.goalReached
-                                        ? AppColors.successGreen
-                                        : AppColors.primaryRed,
-                                  ),
-                                  Text(
-                                    '${pct.round()}%',
-                                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(height: 4),
-                          Text(
-                            home.goalReached
-                                ? AppStrings.goalDone
-                                : 'Goal ${MoneyFormatter.formatInr(home.dailyGoalPaise)}',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ],
-              ),
-              if (period != 'today') ...[
-                const SizedBox(height: 10),
-                if (useFestiveComponents)
-                  CandyCaneProgressBar(value: pct / 100.0, height: 8)
-                else
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: pct / 100.0,
-                      minHeight: 7,
-                      backgroundColor: Theme.of(context).dividerColor.withValues(alpha: 0.22),
-                      color: home.goalReached ? AppColors.successGreen : AppColors.primaryRed,
-                    ),
-                  ),
-                const SizedBox(height: 4),
-                Text(
-                  'Pace: ${MoneyFormatter.formatInr(home.earnedPaise)} of ${MoneyFormatter.formatInr(home.goalTargetForPeriodPaise)} goal (${home.daysElapsed} of ${home.totalDaysInPeriod} days)',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
               ],
-              const Divider(height: 18),
-              Row(
+            ),
+            if (period != 'today') ...[
+              const SizedBox(height: 10),
+              if (useFestiveComponents)
+                CandyCaneProgressBar(value: pct / 100.0, height: 8)
+              else
+                ClipRRect(
+                  borderRadius: r.pillRadius,
+                  child: LinearProgressIndicator(
+                    value: pct / 100.0,
+                    minHeight: 7,
+                    backgroundColor: c.heroScrim,
+                    color: home.goalReached ? c.income : c.heroText,
+                  ),
+                ),
+              const SizedBox(height: 4),
+              Text(
+                'Pace: ${MoneyFormatter.formatInr(home.earnedPaise)} of ${MoneyFormatter.formatInr(home.goalTargetForPeriodPaise)} goal (${home.daysElapsed} of ${home.totalDaysInPeriod} days)',
+                style: t.caption.copyWith(color: c.heroText),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.only(top: 8),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: c.heroText.withValues(alpha: 0.22)),
+                ),
+              ),
+              child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      '${AppStrings.earned}: ${MoneyFormatter.formatInr(home.earnedPaise, showPlusSign: true)}',
-                      style: AppTheme.tabularAmountStyle.copyWith(
-                        fontSize: 13,
-                        color: AppColors.successGreen,
-                      ),
+                      period == 'today' && !home.goalReached && shortfallPaise > 0
+                          ? '${MoneyFormatter.formatInr(shortfallPaise)} short of today\'s goal'
+                          : 'Prev period: ${MoneyFormatter.formatInr(home.previousHeadlineAmountPaise)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.caption.copyWith(color: c.heroText),
                     ),
                   ),
-                  Expanded(
-                    child: Text(
-                      '${AppStrings.spent}: -${MoneyFormatter.formatInr(home.spentPaise)}',
-                      textAlign: TextAlign.end,
-                      style: AppTheme.tabularAmountStyle.copyWith(
-                        fontSize: 13,
-                        color: AppColors.negativeRed,
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 78,
+                    height: 20,
+                    child: CustomPaint(
+                      painter: _HeroSparklinePainter(
+                        lineColor: c.heroText,
+                        dotColor: c.income,
+                        ratio: (pct / 100.0).clamp(0.15, 1.0),
                       ),
                     ),
                   ),
                 ],
               ),
-              if (home.mondayRecap != null) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.successGreen.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    home.mondayRecap!,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
+            ),
+            if (home.mondayRecap != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: c.heroScrim,
+                  borderRadius: r.smRadius,
                 ),
-              ],
+                child: Text(
+                  home.mondayRecap!,
+                  style: t.caption.copyWith(color: c.heroText),
+                ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _HeroSparklinePainter extends CustomPainter {
+  final Color lineColor;
+  final Color dotColor;
+  final double ratio;
+
+  const _HeroSparklinePainter({
+    required this.lineColor,
+    required this.dotColor,
+    required this.ratio,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final pts = <Offset>[
+      Offset(2, size.height * 0.80),
+      Offset(size.width * 0.18, size.height * 0.56),
+      Offset(size.width * 0.36, size.height * 0.68),
+      Offset(size.width * 0.54, size.height * 0.36),
+      Offset(size.width * 0.72, size.height * 0.48),
+      Offset(size.width - 4, size.height * (1.0 - ratio * 0.82)),
+    ];
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 1; i < pts.length; i++) {
+      path.lineTo(pts[i].dx, pts[i].dy);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = lineColor
+        ..strokeWidth = 2.0
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(pts.last, 3.2, Paint()..color = dotColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HeroSparklinePainter old) =>
+      old.ratio != ratio || old.lineColor != lineColor;
 }
 
 class _TodayDutyCard extends StatelessWidget {
@@ -1039,6 +1100,8 @@ class _TodayDutyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
     final dutyOpen = home.todayDutyState == 'in_progress';
     final dutyClosed = home.todayDutyState == 'closed';
     final tallyStatus = home.todayTallyStatus ?? 'no_data';
@@ -1046,12 +1109,12 @@ class _TodayDutyCard extends StatelessWidget {
         tallyStatus == 'missing' ||
         tallyStatus == 'check' ||
         tallyStatus == 'open';
-    final tallyColor = switch (tallyStatus) {
-      'matched' => AppColors.successGreen,
-      'missing' => Colors.amber.shade800,
-      'check' => AppColors.negativeRed,
-      'open' => AppColors.primaryRed,
-      _ => Theme.of(context).colorScheme.onSurfaceVariant,
+    final tallyTone = switch (tallyStatus) {
+      'matched' => RkBadgeTone.income,
+      'missing' => RkBadgeTone.warning,
+      'check' => RkBadgeTone.danger,
+      'open' => RkBadgeTone.violet,
+      _ => RkBadgeTone.neutral,
     };
 
     final hoursVal = double.tryParse(home.todayHoursWorked ?? '0') ?? 0;
@@ -1060,135 +1123,112 @@ class _TodayDutyCard extends StatelessWidget {
         ? '${home.todayDayKm} km'
         : ((double.tryParse(todayOrderKmStr) ?? 0) > 0 ? '$todayOrderKmStr km' : '--');
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Today\'s Duty',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                  ),
-                ),
-                if ((home.dueSoonTargetsCount ?? 0) > 0)
-                  Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(999),
+    return RkCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text("Today's Duty", style: t.subtitle),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  if ((home.dueSoonTargetsCount ?? 0) > 0)
+                    RkBadge(
+                      label: '${home.dueSoonTargetsCount} target due',
+                      tone: RkBadgeTone.gold,
+                      icon: AppIcons.targets,
                     ),
-                    child: Text(
-                      '${home.dueSoonTargetsCount} target due',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.amber.shade900,
+                  if (showTallyBadge)
+                    RkBadge(
+                      label: home.todayTallyLabel ?? 'No entries',
+                      tone: tallyTone,
+                      icon: tallyStatus == 'matched' ? AppIcons.check : null,
+                    )
+                  else if (dutyClosed)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
                       ),
+                      onPressed: onEditDayTotal,
+                      child: const Text('Edit day total', style: TextStyle(fontSize: 12)),
                     ),
-                  ),
-                if (showTallyBadge)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: tallyColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      home.todayTallyLabel ?? 'No entries',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: tallyColor,
-                      ),
-                    ),
-                  )
-                else if (dutyClosed)
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
-                    onPressed: onEditDayTotal,
-                    child: const Text('Edit day total', style: TextStyle(fontSize: 12)),
-                  ),
-              ],
-            ),
-            if (home.todayTallyNote != null &&
-                home.todayTallyNote!.isNotEmpty &&
-                tallyStatus == 'day_entry_only') ...[
-              const SizedBox(height: 4),
-              Text(
-                home.todayTallyNote!,
-                style: Theme.of(context).textTheme.bodySmall,
+                ],
               ),
             ],
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _MiniStat(label: 'Orders', value: '${home.todayOrdersCount ?? 0}', color: Theme.of(context).colorScheme.onSurface),
-                _MiniStat(label: 'Km', value: kmText, color: Theme.of(context).colorScheme.onSurface),
-                _MiniStat(
-                  label: 'Hours',
-                  value: hoursVal > 0 ? '${hoursVal.toStringAsFixed(hoursVal % 1 == 0 ? 0 : 1)}h' : '--',
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                _MiniStat(
-                  label: 'Per order',
-                  value: home.todayPerOrderPaise != null
-                      ? MoneyFormatter.formatInr(home.todayPerOrderPaise!)
-                      : '--',
-                  color: AppColors.successGreen,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onAddOrder,
-                    icon: const Icon(Icons.delivery_dining_outlined, size: 18),
-                    label: const Text(AppStrings.addOrderTitle),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: dutyOpen ? onEndDuty : onStartDuty,
-                    icon: Icon(
-                      dutyOpen ? Icons.stop_circle_outlined : Icons.play_circle_outline,
-                      size: 18,
-                    ),
-                    label: Text(
-                      dutyOpen ? AppStrings.endDutyTitle : AppStrings.startDutyTitle,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (dutyClosed && showTallyBadge) ...[
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: onEditDayTotal,
-                  icon: const Icon(Icons.edit_outlined, size: 15),
-                  label: const Text('Edit day total', style: TextStyle(fontSize: 12.5)),
-                ),
-              ),
-            ],
+          ),
+          if (home.todayTallyNote != null &&
+              home.todayTallyNote!.isNotEmpty &&
+              tallyStatus == 'day_entry_only') ...[
+            const SizedBox(height: 4),
+            Text(home.todayTallyNote!, style: t.caption),
           ],
-        ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _MiniStat(label: 'Orders', value: '${home.todayOrdersCount ?? 0}', color: c.textPrimary),
+              _MiniStat(label: 'Km', value: kmText, color: c.textPrimary),
+              _MiniStat(
+                label: 'Hours',
+                value: hoursVal > 0 ? '${hoursVal.toStringAsFixed(hoursVal % 1 == 0 ? 0 : 1)}h' : '--',
+                color: c.textPrimary,
+              ),
+              _MiniStat(
+                label: 'Per order',
+                value: home.todayPerOrderPaise != null
+                    ? MoneyFormatter.formatInr(home.todayPerOrderPaise!)
+                    : '--',
+                color: c.incomeInk,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: RkButton(
+                  label: AppStrings.addOrderTitle,
+                  variant: RkButtonVariant.outline,
+                  icon: AppIcons.parcel,
+                  compact: true,
+                  onPressed: onAddOrder,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: RkButton(
+                  label: dutyOpen ? AppStrings.endDutyTitle : AppStrings.startDutyTitle,
+                  variant: RkButtonVariant.calm,
+                  icon: AppIcons.bike,
+                  compact: true,
+                  onPressed: dutyOpen ? onEndDuty : onStartDuty,
+                ),
+              ),
+            ],
+          ),
+          if (dutyClosed && showTallyBadge) ...[
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: onEditDayTotal,
+                icon: const Icon(AppIcons.edit, size: 15),
+                label: const Text('Edit day total', style: TextStyle(fontSize: 12.5)),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1218,80 +1258,77 @@ class _QuickAddCardState extends State<_QuickAddCard> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
     final maxQuickAdds = widget.config?.limits.maxQuickAdds ?? 8;
     final visible = _expanded ? widget.quickAdds : widget.quickAdds.take(4).toList();
     final hasMore = widget.quickAdds.length > 4;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  AppStrings.quickAdd,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                Text(
-                  '${widget.quickAdds.length}/$maxQuickAdds',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ...visible.map((qa) {
-                  final style = CategoriesHelper.styleFor(qa.category, widget.config);
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => widget.onTapQuickAdd(qa),
-                    onLongPress: () => widget.onLongPressQuickAdd(qa),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Theme.of(context).dividerColor.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(style.icon, size: 18, color: style.color),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${qa.label} ${MoneyFormatter.formatInr(qa.amountPaise)}',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
+    return RkCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(AppStrings.quickAdd, style: t.subtitle),
+              Text('${widget.quickAdds.length}/$maxQuickAdds', style: t.caption),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ...visible.map((qa) {
+                final style = CategoriesHelper.styleFor(qa.category, widget.config);
+                final icon = AppIcons.forCategory(
+                  CategoriesHelper.effectiveCategories(widget.config)
+                      .where((cat) => cat.slug == qa.category)
+                      .firstOrNull
+                      ?.icon,
+                );
+                return InkWell(
+                  borderRadius: r.smRadius,
+                  onTap: () => widget.onTapQuickAdd(qa),
+                  onLongPress: () => widget.onLongPressQuickAdd(qa),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: c.surfaceRaised,
+                      borderRadius: r.smRadius,
+                      border: Border.all(color: c.outline),
                     ),
-                  );
-                }),
-                if (hasMore)
-                  ActionChip(
-                    label: Text(_expanded ? 'Less' : 'More (+${widget.quickAdds.length - 4})'),
-                    onPressed: () => setState(() => _expanded = !_expanded),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 17, color: style.color),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${qa.label} ${MoneyFormatter.formatInr(qa.amountPaise)}',
+                          style: t.label,
+                        ),
+                      ],
+                    ),
                   ),
-                if (widget.quickAdds.length < maxQuickAdds)
-                  ActionChip(
-                    avatar: const Icon(Icons.add, size: 18),
-                    label: const Text(AppStrings.newQuickAdd),
-                    onPressed: widget.onTapNew,
-                  ),
-              ],
-            ),
-          ],
-        ),
+                );
+              }),
+              if (hasMore)
+                ActionChip(
+                  label: Text(_expanded ? 'Less' : 'More (+${widget.quickAdds.length - 4})'),
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                ),
+              if (widget.quickAdds.length < maxQuickAdds)
+                ActionChip(
+                  avatar: const Icon(AppIcons.add, size: 17),
+                  label: const Text(AppStrings.newQuickAdd),
+                  onPressed: widget.onTapNew,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1310,159 +1347,154 @@ class _HomeFuelCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
     final lastM = double.tryParse(fuel.lastMileage ?? '');
     final avgM = double.tryParse(fuel.averageMileage ?? '');
     final delta = (lastM != null && avgM != null) ? lastM - avgM : null;
     final calibrated = fuel.calibrationStatus == 'ready' && avgM != null;
     final fillsProgress = (fuel.fullFillsCount ?? 0).clamp(0, 2);
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return RkCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.local_gas_station_outlined, color: AppColors.primaryRed),
-                  const SizedBox(width: 8),
-                  const Expanded(
-                    child: Text(
-                      AppStrings.fuelAndMileageTitle,
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
-                    ),
-                  ),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
-                    onPressed: onUpdateOdometer,
-                    child: const Text('Update odo'),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
+              Icon(AppIcons.fuel, color: c.aquaInk, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(AppStrings.fuelAndMileageTitle, style: t.subtitle),
               ),
-              const SizedBox(height: 8),
-              if (!calibrated) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.warmAmber.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline, size: 18, color: AppColors.warmAmber),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Need 2 full fills ($fillsProgress of 2 done) to show real km/l mileage.',
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
-                const SizedBox(height: 8),
-              ],
-              Row(
+                onPressed: onUpdateOdometer,
+                child: const Text('Update odo'),
+              ),
+              Icon(AppIcons.chevronRight, size: 18, color: c.textMuted),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (!calibrated) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: c.badgeBackground(c.warningInk),
+                borderRadius: r.smRadius,
+              ),
+              child: Row(
                 children: [
+                  Icon(AppIcons.info, size: 17, color: c.warningInk),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Last fill', style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Text(
-                              lastM != null ? '${lastM.toStringAsFixed(1)} km/l' : '--',
-                              style: AppTheme.tabularAmountStyle.copyWith(fontSize: 16),
-                            ),
-                            if (delta != null) ...[
-                              const SizedBox(width: 4),
-                              Icon(
-                                delta >= 0 ? Icons.arrow_upward : Icons.arrow_downward,
-                                size: 14,
-                                color: delta >= 0
-                                    ? AppColors.successGreen
-                                    : AppColors.negativeRed,
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Avg mileage', style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: 2),
-                        Text(
-                          avgM != null ? '${avgM.toStringAsFixed(1)} km/l' : '--',
-                          style: AppTheme.tabularAmountStyle.copyWith(
-                            fontSize: 16,
-                            color: AppColors.successGreen,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Petrol (7d)', style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: 2),
-                        Text(
-                          MoneyFormatter.formatInr(fuel.fuelCostThisWeekPaise ?? 0),
-                          style: AppTheme.tabularAmountStyle.copyWith(
-                            fontSize: 16,
-                            color: AppColors.negativeRed,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Need 2 full fills ($fillsProgress of 2 done) to show real km/l mileage.',
+                      style: t.caption.copyWith(color: c.textPrimary),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                children: [
-                  if (fuel.kmSinceLastFill != null)
-                    Text(
-                      'Since last fill: ${fuel.kmSinceLastFill} km',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  if (fuel.estimatedRangeKm != null)
-                    Text(
-                      'Est. range: ~${fuel.estimatedRangeKm} km',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: fuel.lowRangeWarning == true ? AppColors.negativeRed : null,
-                            fontWeight: fuel.lowRangeWarning == true ? FontWeight.w700 : null,
+            ),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Last fill', style: t.caption),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            lastM != null ? '${lastM.toStringAsFixed(1)} km/l' : '--',
+                            style: t.tabularMetric,
                           ),
+                          if (delta != null) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              AppIcons.earnings,
+                              size: 14,
+                              color: delta >= 0 ? c.incomeInk : c.spendInk,
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  if ((fuel.unlinkedPetrolCount ?? 0) > 0)
-                    Text(
-                      '${fuel.unlinkedPetrolCount} petrol spend needs odo →',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.primaryRed,
-                            fontWeight: FontWeight.w700,
-                          ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Avg mileage', style: t.caption),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        avgM != null ? '${avgM.toStringAsFixed(1)} km/l' : '--',
+                        style: t.tabularMetric.copyWith(color: c.incomeInk),
+                      ),
                     ),
-                ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Petrol (7d)', style: t.caption),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '-${MoneyFormatter.formatInr(fuel.fuelCostThisWeekPaise ?? 0)}',
+                        style: t.tabularMetric.copyWith(color: c.spendInk),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              if (fuel.kmSinceLastFill != null)
+                Text('Since last fill: ${fuel.kmSinceLastFill} km', style: t.caption),
+              if (fuel.estimatedRangeKm != null)
+                Text(
+                  'Est. range: ~${fuel.estimatedRangeKm} km',
+                  style: t.caption.copyWith(
+                    color: fuel.lowRangeWarning == true ? c.destructive : c.aquaInk,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              if ((fuel.unlinkedPetrolCount ?? 0) > 0)
+                Text(
+                  '${fuel.unlinkedPetrolCount} petrol spend needs odo →',
+                  style: t.caption.copyWith(color: c.flameInk, fontWeight: FontWeight.w700),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1489,59 +1521,54 @@ class _SwipeableInsightsCardState extends State<_SwipeableInsightsCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Insight',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                if (widget.insights.length > 1)
-                  Text(
-                    '${_index + 1}/${widget.insights.length}  •  Swipe',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: 44,
-              child: PageView.builder(
-                controller: _ctrl,
-                itemCount: widget.insights.length,
-                onPageChanged: (i) => setState(() => _index = i),
-                itemBuilder: (_, idx) {
-                  final ins = widget.insights[idx];
-                  final accent = switch (ins.tone) {
-                    'positive' => AppColors.successGreen,
-                    'warning' => AppColors.primaryRed,
-                    _ => Colors.blue,
-                  };
-                  return Row(
-                    children: [
-                      Icon(Icons.lightbulb_outline, size: 18, color: accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          ins.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
-                        ),
+    final c = context.rkColors;
+    final t = context.rkType;
+
+    return RkCard(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Insight', style: t.label),
+              if (widget.insights.length > 1)
+                Text('${_index + 1}/${widget.insights.length}  •  Swipe', style: t.caption),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 44,
+            child: PageView.builder(
+              controller: _ctrl,
+              itemCount: widget.insights.length,
+              onPageChanged: (i) => setState(() => _index = i),
+              itemBuilder: (_, idx) {
+                final ins = widget.insights[idx];
+                final accent = switch (ins.tone) {
+                  'positive' => c.incomeInk,
+                  'warning' => c.warningInk,
+                  _ => c.aquaInk,
+                };
+                return Row(
+                  children: [
+                    Icon(AppIcons.utilities, size: 18, color: accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ins.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.body.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600),
                       ),
-                    ],
-                  );
-                },
-              ),
+                    ),
+                  ],
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -1560,15 +1587,20 @@ class _MiniStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.rkType;
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(label, style: t.caption),
           const SizedBox(height: 2),
-          Text(
-            value,
-            style: AppTheme.tabularAmountStyle.copyWith(color: color, fontSize: 15),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: t.tabularMetric.copyWith(color: color, fontSize: 15),
+            ),
           ),
         ],
       ),
@@ -1625,7 +1657,7 @@ class _EditGoalDialogState extends State<_EditGoalDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+            Text(_error!, style: TextStyle(color: context.rkColors.destructive)),
           ],
         ],
       ),
@@ -1751,7 +1783,7 @@ class _QuickAddFormDialogState extends ConsumerState<_QuickAddFormDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+              Text(_error!, style: TextStyle(color: context.rkColors.destructive)),
             ],
           ],
         ),

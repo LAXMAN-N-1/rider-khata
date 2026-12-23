@@ -13,6 +13,7 @@ class FestiveSplashBody extends StatefulWidget {
   final EventTheme event;
   final String? firstName;
   final String? error;
+  final bool isWakingServer;
   final VoidCallback onRetry;
   final VoidCallback onFinishedOrSkipped;
 
@@ -21,6 +22,7 @@ class FestiveSplashBody extends StatefulWidget {
     required this.event,
     this.firstName,
     this.error,
+    this.isWakingServer = false,
     required this.onRetry,
     required this.onFinishedOrSkipped,
   });
@@ -171,9 +173,26 @@ class _FestiveSplashBodyState extends State<FestiveSplashBody>
                               onPressed: widget.onRetry,
                               child: const Text(AppStrings.retry),
                             ),
+                          ] else if (widget.isWakingServer) ...[
+                            const SizedBox(
+                              width: 150,
+                              child: LinearProgressIndicator(
+                                minHeight: 4,
+                                color: ChristmasColors.gold,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              AppStrings.wakingUpServer,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: ChristmasColors.snow.withValues(alpha: 0.9),
+                              ),
+                            ),
                           ] else
                             Text(
-                              'Tap anywhere to continue',
+                              AppStrings.tapAnywhereToContinue,
                               style: TextStyle(
                                 fontSize: 12,
                                 color: ChristmasColors.snow.withValues(alpha: 0.65),

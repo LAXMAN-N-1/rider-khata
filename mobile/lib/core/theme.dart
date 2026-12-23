@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:rider_khata/design/app_motion.dart';
+import 'package:rider_khata/design/app_theme_builder.dart';
 import 'package:rider_khata/events/event_theme.dart';
 
 class AppColors {
@@ -35,10 +37,42 @@ class AppTheme {
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
-  static ThemeData light({EventTheme? event}) => _buildTheme(Brightness.light, event: event);
-  static ThemeData dark({EventTheme? event}) => _buildTheme(Brightness.dark, event: event);
+  static ThemeData light({
+    EventTheme? event,
+    bool highContrast = false,
+    AnimationTier animationTier = AnimationTier.balanced,
+  }) =>
+      _buildTheme(
+        Brightness.light,
+        event: event,
+        highContrast: highContrast,
+        animationTier: animationTier,
+      );
 
-  static ThemeData _buildTheme(Brightness brightness, {EventTheme? event}) {
+  static ThemeData dark({
+    EventTheme? event,
+    bool highContrast = false,
+    AnimationTier animationTier = AnimationTier.balanced,
+  }) =>
+      _buildTheme(
+        Brightness.dark,
+        event: event,
+        highContrast: highContrast,
+        animationTier: animationTier,
+      );
+
+  static ThemeData _buildTheme(
+    Brightness brightness, {
+    EventTheme? event,
+    bool highContrast = false,
+    AnimationTier animationTier = AnimationTier.balanced,
+  }) {
+    final v2Theme = AppThemeBuilder.build(
+      brightness: brightness,
+      event: event,
+      highContrast: highContrast,
+      animationTier: animationTier,
+    );
     final isDark = brightness == Brightness.dark;
     final palette = event?.paletteFor(brightness);
     final primary = palette?.accentPrimary ??
@@ -186,6 +220,7 @@ class AppTheme {
             bodyColor: text,
             displayColor: text,
           ),
+      extensions: v2Theme.extensions.values,
     );
   }
 }

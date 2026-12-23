@@ -107,3 +107,50 @@ def test_delete_me_requires_password_and_removes_user(client: TestClient) -> Non
 
     after_me = client.get("/api/v1/me", headers=headers)
     assert after_me.status_code == 401
+
+
+def test_me_preferences_merge_and_reject_unknown_keys(client: TestClient) -> None:
+    headers = _register_and_headers(client, phone="9123456783")
+
+    initial = client.get("/api/v1/me", headers=headers)
+    assert initial.status_code == 200
+    assert initial.json()["preferences"] == {}
+
+    patch1 = client.put(
+        "/api/v1/me",
+        headers=headers,
+        json={
+            "preferences": {
+                "style": "regular",
+                "mode": "dark",
+                "high_contrast": False,
+                "animation_tier": "balanced",
+                "ride_buddy_enabled": True,
+                "ride_buddy_frequency": "sometimes",
+                "sounds_enabled": False,
+                "haptics_enabled": True,
+            }
+        },
+    )
+    assert patch1.status_code == 200
+    assert patch1.json()["preferences"]["style"] == "regular"
+    assert patch1.json()["preferences"]["mode"] == "dark"
+
+    # Second partial update merges rather than wiping prior keys
+    patch2 = client.put(
+        "/api/v1/me",
+        headers=headers,
+        json={"preferences": {"mode": "light", "high_contrast": True}},
+    )
+    assert patch2.status_code == 200
+    prefs = patch2.json()["preferences"]
+    assert prefs["mode"] == "light"
+    assert prefs["high_contrast"] is True
+    assert prefs["style"] == "regular"
+
+    bad = client.put(
+        "/api/v1/me",
+        headers=headers,
+        json={"preferences": {"unknown_key": 123}},
+    )
+    assert bad.status_code == 422

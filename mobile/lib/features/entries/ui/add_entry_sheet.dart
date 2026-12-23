@@ -8,8 +8,8 @@ import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/custom_category_dialog.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
 import 'package:rider_khata/features/home/providers/dashboard_provider.dart';
@@ -28,11 +28,8 @@ Future<void> showAddEntrySheet(
   FuelLogOut? editingFuelLog,
   UnlinkedPetrolSpendOut? linkingUnlinkedSpend,
 }) {
-  return showModalBottomSheet<void>(
+  return showRkSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (ctx) => ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(ctx).height * 0.90,
@@ -110,6 +107,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   String? _lastFuelEditSource; // 'amount' | 'litres' | 'rate'
 
   bool _submitting = false;
+  bool _savedCheck = false;
   String? _serverError;
   String? _incomeFieldError;
   String? _setAsideFieldError;
@@ -504,22 +502,35 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       }
 
       refreshAllLedgerData(ref);
-      if (mounted) {
-        final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.editingIncome != null ? AppStrings.entryUpdated : AppStrings.entrySaved,
-            ),
-          ),
-        );
-      }
+      HapticFeedback.mediumImpact();
+      await _showSavedCheckAndPop(
+        widget.editingIncome != null ? AppStrings.entryUpdated : AppStrings.entrySaved,
+      );
     } on ApiException catch (e) {
       if (mounted) setState(() => _serverError = e.detail);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  Future<void> _showSavedCheckAndPop(String message) async {
+    if (!mounted) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final delay = context.rkMotion.resolve(
+      context.rkMotion.standard,
+      reduceMotion: reduce,
+    );
+    if (delay > Duration.zero) {
+      setState(() {
+        _submitting = false;
+        _savedCheck = true;
+      });
+      await Future<void>.delayed(delay);
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _saveSpend() async {
@@ -583,19 +594,12 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
               ),
             );
         refreshAllLedgerData(ref);
-        if (mounted) {
-          final messenger = ScaffoldMessenger.of(context);
-          Navigator.of(context).pop();
-          messenger.showSnackBar(
-            SnackBar(
-              content: Text(
-                savedLog.mileageKmPerL != null
-                    ? 'Petrol saved • Mileage: ${savedLog.mileageKmPerL} km/l'
-                    : 'Petrol & fuel log saved',
-              ),
-            ),
-          );
-        }
+        HapticFeedback.mediumImpact();
+        await _showSavedCheckAndPop(
+          savedLog.mileageKmPerL != null
+              ? 'Petrol saved • Mileage: ${savedLog.mileageKmPerL} km/l'
+              : 'Petrol & fuel log saved',
+        );
       } on ApiException catch (e) {
         if (mounted) setState(() => _serverError = e.detail);
       } finally {
@@ -635,17 +639,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       }
 
       refreshAllLedgerData(ref);
-      if (mounted) {
-        final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.editingSpend != null ? AppStrings.entryUpdated : AppStrings.entrySaved,
-            ),
-          ),
-        );
-      }
+      HapticFeedback.mediumImpact();
+      await _showSavedCheckAndPop(
+        widget.editingSpend != null ? AppStrings.entryUpdated : AppStrings.entrySaved,
+      );
     } on ApiException catch (e) {
       if (mounted) setState(() => _serverError = e.detail);
     } finally {
@@ -733,29 +730,26 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           ref.read(fuelSummaryProvider).valueOrNull?.lifetimeAvgMileage;
       final avgVal = double.tryParse(avgStr ?? '');
       refreshAllLedgerData(ref);
-      if (mounted) {
-        final messenger = ScaffoldMessenger.of(context);
-        Navigator.of(context).pop();
-        String msg;
-        if (saved.mileageKmPerL != null) {
-          final m = double.tryParse(saved.mileageKmPerL!) ?? 0;
-          if (avgVal != null && avgVal > 0) {
-            final diff = m - avgVal;
-            final arrow = diff >= 0 ? '▲' : '▼';
-            msg =
-                'Fuel logged • ${saved.mileageKmPerL} km/l ($arrow ${diff.abs().toStringAsFixed(1)} vs avg)';
-          } else {
-            msg = 'Fuel logged • Mileage: ${saved.mileageKmPerL} km/l';
-          }
-        } else if (!saved.isFullTank) {
-          msg = 'Partial fill logged — mileage updates on next full tank';
+      HapticFeedback.mediumImpact();
+      String msg;
+      if (saved.mileageKmPerL != null) {
+        final m = double.tryParse(saved.mileageKmPerL!) ?? 0;
+        if (avgVal != null && avgVal > 0) {
+          final diff = m - avgVal;
+          final arrow = diff >= 0 ? '▲' : '▼';
+          msg =
+              'Fuel logged • ${saved.mileageKmPerL} km/l ($arrow ${diff.abs().toStringAsFixed(1)} vs avg)';
         } else {
-          msg = widget.editingFuelLog != null
-              ? 'Fuel fill updated'
-              : 'Baseline saved! Add one more full-tank fill to see mileage.';
+          msg = 'Fuel logged • Mileage: ${saved.mileageKmPerL} km/l';
         }
-        messenger.showSnackBar(SnackBar(content: Text(msg)));
+      } else if (!saved.isFullTank) {
+        msg = 'Partial fill logged — mileage updates on next full tank';
+      } else {
+        msg = widget.editingFuelLog != null
+            ? 'Fuel fill updated'
+            : 'Baseline saved! Add one more full-tank fill to see mileage.';
       }
+      await _showSavedCheckAndPop(msg);
     } on ApiException catch (e) {
       if (mounted) setState(() => _serverError = e.detail);
     } finally {
@@ -864,6 +858,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final typ = context.rkType;
+    final r = context.rkRadii;
+
     final config = ref.watch(authProvider).config;
     final spendItems = ref.watch(spendsListProvider).valueOrNull?.items ?? const <SpendOut>[];
     final usageCounts = <String, int>{};
@@ -884,7 +882,6 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Header: compact Toggle + Date chip (no "Log Entry" heading)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: Row(
@@ -897,57 +894,45 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                           : (widget.editingFuelLog != null
                               ? AppStrings.editFuelTitle
                               : AppStrings.editSpendTitle),
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                      style: typ.title,
                     ),
                   )
                 else
                   Expanded(
-                    child: SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment<int>(
-                          value: 0,
-                          label: Text(AppStrings.addIncomeTab),
-                        ),
-                        ButtonSegment<int>(
-                          value: 1,
-                          label: Text(AppStrings.addSpendTab),
-                        ),
-                        ButtonSegment<int>(
-                          value: 2,
-                          label: Text(AppStrings.addFuelTab),
-                        ),
+                    child: RkSegmentedBar<int>(
+                      expanded: true,
+                      options: const [
+                        RkSegmentOption<int>(value: 0, label: AppStrings.addIncomeTab),
+                        RkSegmentOption<int>(value: 1, label: AppStrings.addSpendTab),
+                        RkSegmentOption<int>(value: 2, label: AppStrings.addFuelTab),
                       ],
-                      selected: {_segment},
-                      onSelectionChanged: _submitting
-                          ? null
-                          : (sel) => setState(() {
-                                _segment = sel.first;
-                                _serverError = null;
-                                _incomeFieldError = null;
-                                _spendFieldError = null;
-                                _categoryFieldError = null;
-                                _fuelFieldError = null;
-                              }),
+                      selected: _segment,
+                      onChanged: (next) {
+                        if (_submitting) return;
+                        setState(() {
+                          _segment = next;
+                          _serverError = null;
+                          _incomeFieldError = null;
+                          _spendFieldError = null;
+                          _categoryFieldError = null;
+                          _fuelFieldError = null;
+                        });
+                      },
                     ),
                   ),
                 const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_today_outlined, size: 15),
-                  label: Text(
-                    IstDateHelper.formatFriendlyDate(dateStr),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
-                  onPressed: _submitting ? null : _pickDate,
+                RkChip(
+                  icon: AppIcons.calendar,
+                  selected: false,
+                  label: IstDateHelper.formatFriendlyDate(dateStr),
+                  onTap: _submitting ? null : _pickDate,
                 ),
                 if (_isEditing)
                   IconButton(
                     tooltip: AppStrings.delete,
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                     onPressed: _submitting ? null : _confirmAndDelete,
-                    icon: const Icon(Icons.delete_outline, color: AppColors.negativeRed),
+                    icon: Icon(AppIcons.delete, color: c.destructive),
                   ),
               ],
             ),
@@ -963,21 +948,18 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryRed.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.primaryRed),
+                        color: c.badgeBackground(c.destructive),
+                        borderRadius: r.smRadius,
+                        border: Border.all(color: c.destructive),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline, color: AppColors.primaryRed, size: 18),
+                          Icon(AppIcons.alert, color: c.destructive, size: 18),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               _serverError!,
-                              style: const TextStyle(
-                                color: AppColors.primaryRed,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: typ.label.copyWith(color: c.destructive),
                             ),
                           ),
                         ],
@@ -1024,20 +1006,17 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
-                        color: AppColors.successGreen.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(12),
+                        color: c.badgeBackground(c.incomeInk),
+                        borderRadius: r.smRadius,
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Total earned',
-                            style: TextStyle(fontWeight: FontWeight.w600),
-                          ),
+                          Text('Total earned', style: typ.label.copyWith(color: c.textPrimary)),
                           Text(
                             MoneyFormatter.formatInr(_liveIncomeTotalPaise, showPlusSign: true),
-                            style: AppTheme.tabularAmountStyle.copyWith(
-                              color: AppColors.successGreen,
+                            style: typ.tabularMetric.copyWith(
+                              color: c.incomeInk,
                               fontSize: 18,
                             ),
                           ),
@@ -1049,13 +1028,13 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                       child: ExpansionTile(
                         tilePadding: EdgeInsets.zero,
-                        title: const Text(
+                        title: Text(
                           'More details',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                          style: typ.label.copyWith(color: c.textPrimary),
                         ),
-                        subtitle: const Text(
+                        subtitle: Text(
                           'Orders, hours, note & set aside',
-                          style: TextStyle(fontSize: 12),
+                          style: typ.caption,
                         ),
                         children: [
                           const SizedBox(height: 6),
@@ -1100,10 +1079,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                             inputFormatters: [
                               FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d?)?')),
                             ],
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Odometer now (optional)',
                               suffixText: 'km',
-                              prefixIcon: Icon(Icons.speed_outlined),
+                              prefixIcon: Icon(AppIcons.speed),
                             ),
                           ),
                           if (!_isEditing) _buildSetAsideSection(),
@@ -1125,9 +1104,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                     Wrap(
                       spacing: 8,
                       children: _spendQuickRupees.map((amt) {
-                        return ActionChip(
-                          label: Text('${MoneyFormatter.currencySymbol}$amt'),
-                          onPressed: _submitting
+                        return RkChip(
+                          selected: false,
+                          label: '${MoneyFormatter.currencySymbol}$amt',
+                          onTap: _submitting
                               ? null
                               : () {
                                   _spendAmountCtrl.text =
@@ -1137,15 +1117,12 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                       }).toList(),
                     ),
                     const SizedBox(height: 10),
-                    Text(
-                      AppStrings.categoryLabel,
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
+                    Text(AppStrings.categoryLabel, style: typ.label),
                     if (_categoryFieldError != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         _categoryFieldError!,
-                        style: const TextStyle(color: AppColors.primaryRed, fontSize: 12.5),
+                        style: typ.caption.copyWith(color: c.destructive),
                       ),
                     ],
                     const SizedBox(height: 8),
@@ -1165,23 +1142,23 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                       _categoryFieldError = null;
                                     }),
                             avatar: Icon(
-                              CategoriesHelper.iconForName(cat.icon),
+                              AppIcons.forCategory(cat.icon),
                               size: 18,
-                              color: selected ? Colors.white : color,
+                              color: selected ? c.heroText : color,
                             ),
                             label: Text(cat.name),
                             materialTapTargetSize: MaterialTapTargetSize.padded,
                             selectedColor: color,
-                            labelStyle: TextStyle(
-                              color: selected ? Colors.white : null,
-                              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                            labelStyle: typ.label.copyWith(
+                              color: selected ? c.heroText : c.textPrimary,
                             ),
                           );
                         }),
-                        ActionChip(
-                          avatar: const Icon(Icons.add, size: 18),
-                          label: const Text('+ Custom'),
-                          onPressed: _submitting ? null : _createCustomCategory,
+                        RkChip(
+                          icon: AppIcons.add,
+                          selected: false,
+                          label: '+ Custom',
+                          onTap: _submitting ? null : _createCustomCategory,
                         ),
                       ],
                     ),
@@ -1215,7 +1192,10 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           Container(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             width: double.infinity,
-            child: FilledButton(
+            child: RkButton(
+              label: AppStrings.save,
+              loading: _submitting,
+              succeeded: _savedCheck,
               onPressed: (_submitting || !canSave)
                   ? null
                   : switch (_segment) {
@@ -1223,13 +1203,6 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                       1 => _saveSpend,
                       _ => _saveFuel,
                     },
-              child: _submitting
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                    )
-                  : const Text(AppStrings.save),
             ),
           ),
         ],
@@ -1248,6 +1221,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   }
 
   Widget _buildSetAsideSection() {
+    final c = context.rkColors;
+    final typ = context.rkType;
+    final r = context.rkRadii;
     final targets = ref.watch(targetsListProvider).valueOrNull ?? const <TargetOut>[];
     final active = targets
         .where((t) => t.status == 'active' && t.remainingPaise > 0)
@@ -1278,9 +1254,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         const SizedBox(height: 8),
         DropdownButtonFormField<String?>(
           initialValue: validSelection,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Pick target',
-            prefixIcon: Icon(Icons.savings_outlined),
+            prefixIcon: Icon(AppIcons.savings),
           ),
           items: [
             const DropdownMenuItem<String?>(
@@ -1315,15 +1291,17 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             spacing: 8,
             children: [
               if (tenPercentWhole > 0)
-                ActionChip(
-                  label: Text('10% (${MoneyFormatter.formatInr(tenPercentWhole * 100)})'),
-                  onPressed: () => _setAsideAmountCtrl.text =
+                RkChip(
+                  selected: false,
+                  label: '10% (${MoneyFormatter.formatInr(tenPercentWhole * 100)})',
+                  onTap: () => _setAsideAmountCtrl.text =
                       MoneyFormatter.groupIndianDigits('$tenPercentWhole'),
                 ),
               if (fullNetWhole > 0)
-                ActionChip(
-                  label: Text('Full net (${MoneyFormatter.formatInr(fullNetWhole * 100)})'),
-                  onPressed: () => _setAsideAmountCtrl.text =
+                RkChip(
+                  selected: false,
+                  label: 'Full net (${MoneyFormatter.formatInr(fullNetWhole * 100)})',
+                  onTap: () => _setAsideAmountCtrl.text =
                       MoneyFormatter.groupIndianDigits('$fullNetWhole'),
                 ),
             ],
@@ -1334,18 +1312,18 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.amber.shade700),
+              color: c.badgeBackground(c.warningInk),
+              borderRadius: r.smRadius,
+              border: Border.all(color: c.warningInk),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.warning_amber_outlined, color: Colors.amber, size: 18),
-                SizedBox(width: 8),
+                Icon(AppIcons.alert, color: c.warningInk, size: 18),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'This is more than your net profit, but you can still save it.',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    style: typ.label.copyWith(color: c.textPrimary),
                   ),
                 ),
               ],
@@ -1435,6 +1413,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   }
 
   Widget _buildFuelFormSection() {
+    final c = context.rkColors;
+    final typ = context.rkType;
+    final r = context.rkRadii;
     final dashFuel = ref.watch(dashboardTodayProvider).valueOrNull?.fuel;
     final sumFuel = ref.watch(fuelSummaryProvider).valueOrNull;
     final lastOdo = double.tryParse(
@@ -1494,13 +1475,13 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           inputFormatters: [
             FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d?)?')),
           ],
-          style: AppTheme.tabularAmountStyle.copyWith(fontSize: 20),
+          style: typ.tabularMetric.copyWith(fontSize: 20),
           decoration: InputDecoration(
             labelText: 'Odometer reading (km)',
             suffixText: 'km',
             helperText: lastOdo != null ? 'Last reading: ${lastOdo.toStringAsFixed(1)} km' : null,
             errorText: _fuelFieldError,
-            prefixIcon: const Icon(Icons.speed_outlined),
+            prefixIcon: Icon(AppIcons.speed),
           ),
         ),
         if (lowerThanLast || _fuelOdoReset) ...[
@@ -1508,15 +1489,15 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(10),
+              color: c.badgeBackground(c.warningInk),
+              borderRadius: r.smRadius,
             ),
             child: CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text(
+              title: Text(
                 'Odometer replaced / reset (starts a new mileage chain)',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: typ.caption.copyWith(color: c.textPrimary, fontWeight: FontWeight.w600),
               ),
               value: _fuelOdoReset,
               onChanged: (v) => setState(() => _fuelOdoReset = v ?? false),
@@ -1532,7 +1513,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                 keyboardType: TextInputType.number,
                 textInputAction: TextInputAction.next,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                style: typ.tabularMetric.copyWith(fontSize: 17),
                 decoration: InputDecoration(
                   labelText: 'Amount (${MoneyFormatter.currencySymbol})',
                   prefixText: '${MoneyFormatter.currencySymbol} ',
@@ -1548,7 +1529,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'^\d{0,2}(\.\d{0,2})?')),
                 ],
-                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                style: typ.tabularMetric.copyWith(fontSize: 17),
                 decoration: const InputDecoration(
                   labelText: 'Litres',
                   suffixText: 'L',
@@ -1568,7 +1549,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'^\d{0,3}(\.\d{0,2})?')),
                 ],
-                style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                style: typ.tabularMetric.copyWith(fontSize: 17),
                 decoration: InputDecoration(
                   labelText: 'Rate (${MoneyFormatter.currencySymbol}/L)',
                   prefixText: '${MoneyFormatter.currencySymbol} ',
@@ -1579,7 +1560,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             Expanded(
               child: SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Full tank', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                title: Text('Full tank', style: typ.label.copyWith(color: c.textPrimary)),
                 value: _fuelFullTank,
                 onChanged: (v) => setState(() => _fuelFullTank = v),
               ),
@@ -1590,31 +1571,31 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           const SizedBox(height: 6),
           Text(
             'Rate differs by ₹${(rate - lastRate).abs().toStringAsFixed(0)}/L from last fill — check rate.',
-            style: const TextStyle(color: AppColors.warmAmber, fontSize: 12.5, fontWeight: FontWeight.w600),
+            style: typ.caption.copyWith(color: c.warningInk, fontWeight: FontWeight.w600),
           ),
         ],
         if (missedFillJump) ...[
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Distance jump looks large — did you skip logging a fill?',
-            style: TextStyle(color: AppColors.warmAmber, fontSize: 12.5, fontWeight: FontWeight.w600),
+            style: typ.caption.copyWith(color: c.warningInk, fontWeight: FontWeight.w600),
           ),
         ],
         const SizedBox(height: 10),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: AppColors.successGreen.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(12),
+            color: c.badgeBackground(c.incomeInk),
+            borderRadius: r.smRadius,
           ),
           child: Row(
             children: [
-              const Icon(Icons.local_gas_station_outlined, color: AppColors.successGreen, size: 18),
+              Icon(AppIcons.fuel, color: c.incomeInk, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   previewText,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  style: typ.caption.copyWith(color: c.textPrimary, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -1675,6 +1656,7 @@ class _MoneyField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.rkType;
     return TextField(
       key: errorKey,
       controller: controller,
@@ -1684,8 +1666,8 @@ class _MoneyField extends StatelessWidget {
       onSubmitted: onSubmitted,
       inputFormatters: [formatter],
       style: largeFont
-          ? AppTheme.tabularAmountStyle.copyWith(fontSize: 22)
-          : AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+          ? t.tabularHero.copyWith(fontSize: 22)
+          : t.tabularMetric.copyWith(fontSize: 17),
       decoration: InputDecoration(
         labelText: label,
         prefixText: '${MoneyFormatter.currencySymbol} ',

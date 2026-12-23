@@ -10,8 +10,9 @@ import 'package:rider_khata/core/categories_helper.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/notifications/notification_service.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
+import 'package:rider_khata/design/design.dart';
+import 'package:rider_khata/design/appearance_controller.dart';
 import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/fuel/providers/fuel_provider.dart';
@@ -28,9 +29,14 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final auth = ref.watch(authProvider);
     final user = auth.user;
-    final themeMode = ref.watch(themeModeProvider);
+    final appearance = ref.watch(appearanceProvider);
+    final scheduledEvent = ref.watch(eventControllerProvider).scheduledEvent;
+    final activeStyle = appearance.effectiveStyle(scheduledEvent);
     final period = ref.watch(reportPeriodProvider);
     final summaryAsync = ref.watch(reportSummaryProvider);
+    final c = context.rkColors;
+    final t = context.rkType;
+    final s = context.rkSpacing;
 
     return Scaffold(
       appBar: AppBar(
@@ -41,119 +47,104 @@ class ProfileScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          padding: EdgeInsets.fromLTRB(s.md, s.xs, s.md, s.scrollBottomClearance),
           children: [
             if (user != null) ...[
-              _SectionHeading('Account'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              user.name,
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Edit profile',
-                            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                            onPressed: () => _editProfile(context, ref, user),
-                            icon: const Icon(Icons.edit_outlined),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text('Mobile: +91 ${user.phone} (read-only)'),
-                      const SizedBox(height: 4),
-                      Text('Zomato ID: ${user.zomatoId}'),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${AppStrings.dailyGoal}: ${MoneyFormatter.formatInr(user.dailyGoalPaise)}',
-                        style: AppTheme.tabularAmountStyle.copyWith(
-                          color: AppColors.successGreen,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            _SectionHeading('Report & Export'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+              const _SectionHeading('Account'),
+              RkCard(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            'Summary',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
+                          child: Text(user.name, style: t.title),
                         ),
-                        SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: 'week', label: Text('Weekly')),
-                            ButtonSegment(value: 'month', label: Text('Monthly')),
-                          ],
-                          selected: {period},
-                          onSelectionChanged: (sel) =>
-                              ref.read(reportPeriodProvider.notifier).state = sel.first,
+                        IconButton(
+                          tooltip: 'Edit profile',
+                          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                          onPressed: () => _editProfile(context, ref, user),
+                          icon: const Icon(AppIcons.edit, size: 19),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    summaryAsync.when(
-                      loading: () => const Center(child: CircularProgressIndicator()),
-                      error: (err, _) => Row(
-                        children: [
-                          Expanded(child: Text(err.toString())),
-                          TextButton(
-                            onPressed: () => refreshAllLedgerData(ref),
-                            child: const Text(AppStrings.retry),
-                          ),
-                        ],
-                      ),
-                      data: (rep) => _ReportSummaryContent(
-                        report: rep,
-                        config: auth.config,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => showExportReportSheet(context),
-                      icon: const Icon(Icons.picture_as_pdf_outlined),
-                      label: const Text('Export report (PDF / CSV)'),
+                    const SizedBox(height: 4),
+                    Text('Mobile: +91 ${user.phone} (read-only)', style: t.caption),
+                    const SizedBox(height: 4),
+                    Text('Partner ID: ${user.zomatoId}', style: t.caption),
+                    const SizedBox(height: 10),
+                    RkBadge(
+                      label:
+                          '${AppStrings.dailyGoal}: ${MoneyFormatter.formatInr(user.dailyGoalPaise)}',
+                      tone: RkBadgeTone.income,
+                      icon: AppIcons.targets,
                     ),
                   ],
                 ),
               ),
+              SizedBox(height: s.md),
+            ],
+            const _SectionHeading('Report & Export'),
+            RkCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Summary', style: t.subtitle),
+                      ),
+                      RkSegmentedBar<String>(
+                        selected: period,
+                        onChanged: (next) =>
+                            ref.read(reportPeriodProvider.notifier).state = next,
+                        options: const [
+                          RkSegmentOption(value: 'week', label: 'Weekly'),
+                          RkSegmentOption(value: 'month', label: 'Monthly'),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  summaryAsync.when(
+                    loading: () => const RkSkeletonBox(width: double.infinity, height: 84),
+                    error: (err, _) => RkEmptyState(
+                      icon: AppIcons.alert,
+                      isError: true,
+                      title: 'Could not load summary',
+                      message: err.toString(),
+                      actionLabel: AppStrings.retry,
+                      onAction: () => refreshAllLedgerData(ref),
+                    ),
+                    data: (rep) => _ReportSummaryContent(
+                      report: rep,
+                      config: auth.config,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  RkButton(
+                    label: 'Export report (PDF / CSV)',
+                    variant: RkButtonVariant.outline,
+                    icon: AppIcons.spends,
+                    compact: true,
+                    onPressed: () => showExportReportSheet(context),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: s.md),
             if (user != null && !kIsWeb) ...[
-              _SectionHeading('Reminder'),
-              Card(
+              const _SectionHeading('Reminder'),
+              RkCard(
+                padding: EdgeInsets.zero,
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.notifications_active_outlined),
+                      leading: Icon(AppIcons.bell, color: c.violet),
                       title: const Text('Daily reminder'),
                       subtitle: Text(
                         user.reminderEnabled
-                            ? 'Scheduled at ${IstDateHelper.format12Hour(user.reminderTime)} — tap to change time'
+                            ? 'Scheduled at ${IstDateHelper.format12Hour(user.reminderTime)} — tap to change'
                             : 'Off',
                       ),
                       onTap: () => _pickReminderTime(context, ref, user),
@@ -199,10 +190,10 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                     const Divider(height: 1),
                     ListTile(
-                      leading: const Icon(Icons.music_note_outlined),
+                      leading: Icon(AppIcons.soundOn, color: c.aquaInk),
                       title: const Text('Test soft duty chime'),
                       subtitle: const Text('Fires a gentle 5-second test notification'),
-                      trailing: const Icon(Icons.play_arrow_outlined),
+                      trailing: const Icon(AppIcons.chevronRight),
                       onTap: () async {
                         final notif = ref.read(notificationServiceProvider);
                         final ok = await notif.requestPermissionWithRationale(context);
@@ -223,48 +214,75 @@ class ProfileScreen extends ConsumerWidget {
                     if (defaultTargetPlatform != TargetPlatform.iOS) ...[
                       const Divider(height: 1),
                       ListTile(
-                        leading: const Icon(Icons.battery_saver_outlined),
+                        leading: Icon(AppIcons.shield, color: c.warningInk),
                         title: const Text('Reminders not ringing?'),
                         subtitle: const Text('Exact alarms, battery & autostart guide'),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: const Icon(AppIcons.chevronRight),
                         onTap: () => context.push('/battery-guide'),
                       ),
                     ],
                   ],
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: s.md),
             ],
-            _SectionHeading('Preferences'),
-            Card(
+            const _SectionHeading('Preferences'),
+            RkCard(
+              padding: EdgeInsets.zero,
               child: Column(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.category_outlined),
+                    leading: Icon(AppIcons.trophy, color: c.goldInk),
+                    title: const Text('Achievements & Badges'),
+                    subtitle: const Text('View milestones, streaks & share cards'),
+                    trailing: const Icon(AppIcons.chevronRight),
+                    onTap: () => context.push('/achievements'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(AppIcons.appearance, color: c.violet),
+                    title: const Text('Appearance'),
+                    subtitle: Text(
+                      '${activeStyle.label} • ${appearance.themeMode.name[0].toUpperCase()}${appearance.themeMode.name.substring(1)} • Ride buddy ${appearance.rideBuddyEnabled ? 'on' : 'off'}',
+                    ),
+                    trailing: const Icon(AppIcons.chevronRight),
+                    onTap: () => context.push('/appearance'),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(AppIcons.spends, color: c.aquaInk),
                     title: const Text('Spend categories'),
                     subtitle: Text(
                       '${CategoriesHelper.effectiveCategories(auth.config).length} active categories',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(AppIcons.chevronRight),
                     onTap: () => context.push('/manage-categories'),
                   ),
                   const Divider(height: 1),
                   ListTile(
-                    leading: const Icon(Icons.two_wheeler_outlined),
+                    leading: Icon(AppIcons.bike, color: c.incomeInk),
                     title: const Text(AppStrings.vehicleSettingsTitle),
                     subtitle: Text(
                       ref.watch(vehicleProvider).valueOrNull?.name ?? 'My bike',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(AppIcons.chevronRight),
                     onTap: () => showVehicleSettingsSheet(context, ref),
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(AppIcons.sparkles, color: c.goldInk),
+                    title: const Text(AppStrings.onboardingTourTitle),
+                    subtitle: const Text('Replay quick intro & notification tips'),
+                    trailing: const Icon(AppIcons.chevronRight),
+                    onTap: () => context.push('/onboarding'),
                   ),
                   if (!kReleaseMode) ...[
                     const Divider(height: 1),
                     ListTile(
-                      leading: const Icon(Icons.dns_outlined),
+                      leading: Icon(AppIcons.systemMode, color: c.textMuted),
                       title: const Text('Server connection'),
                       subtitle: Text(ref.watch(serverUrlProvider)),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const Icon(AppIcons.chevronRight),
                       onTap: () async {
                         final changed = await showServerUrlDialog(context, ref);
                         if (changed == true) {
@@ -273,101 +291,94 @@ class ProfileScreen extends ConsumerWidget {
                       },
                     ),
                   ],
-                  if (ref.watch(eventControllerProvider).scheduledEvent != null) ...[
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.park_outlined),
-                      title: const Text(AppStrings.festiveThemeTitle),
-                      subtitle: const Text(AppStrings.festiveThemeSubtitle),
-                      value: ref.watch(eventControllerProvider).festiveThemeEnabled,
-                      onChanged: (val) => ref
-                          .read(eventControllerProvider.notifier)
-                          .setFestiveThemeEnabled(val),
-                    ),
-                    const Divider(height: 1),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.music_note_outlined),
-                      title: const Text(AppStrings.festiveSoundsTitle),
-                      subtitle: const Text(AppStrings.festiveSoundsSubtitle),
-                      value: ref.watch(eventControllerProvider).festiveSoundsEnabled,
-                      onChanged: (val) => ref
-                          .read(eventControllerProvider.notifier)
-                          .setFestiveSoundsEnabled(val),
-                    ),
-                  ],
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          AppStrings.themeLabel,
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        const SizedBox(height: 10),
-                        SegmentedButton<ThemeMode>(
-                          segments: const [
-                            ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                            ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                            ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-                          ],
-                          selected: {themeMode},
-                          onSelectionChanged: (sel) =>
-                              ref.read(themeModeProvider.notifier).setThemeMode(sel.first),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            _SectionHeading('Account & Danger Zone', color: AppColors.negativeRed),
-            Card(
+            SizedBox(height: s.md),
+            _SectionHeading('Account & Danger Zone', color: c.destructive),
+            RkCard(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.password_outlined),
-                    title: const Text('Change password'),
-                    onTap: () => _showChangePasswordDialog(context),
+                  RkButton(
+                    label: 'Change password',
+                    variant: RkButtonVariant.outline,
+                    icon: AppIcons.edit,
+                    compact: true,
+                    onPressed: () => _showChangePasswordDialog(context),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.logout_outlined),
-                    title: const Text(AppStrings.logout),
-                    onTap: () => ref.read(authProvider.notifier).logout(),
+                  SizedBox(height: s.xs),
+                  RkButton(
+                    label: AppStrings.logout,
+                    variant: RkButtonVariant.destructive,
+                    icon: AppIcons.logout,
+                    compact: true,
+                    onPressed: () => _confirmLogout(context, ref, allDevices: false),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.phonelink_erase_outlined),
-                    title: const Text(AppStrings.logoutAll),
-                    onTap: () => ref.read(authProvider.notifier).logout(allDevices: true),
+                  SizedBox(height: s.xs),
+                  RkButton(
+                    label: AppStrings.logoutAll,
+                    variant: RkButtonVariant.destructive,
+                    icon: AppIcons.logout,
+                    compact: true,
+                    onPressed: () => _confirmLogout(context, ref, allDevices: true),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.delete_forever_outlined, color: AppColors.negativeRed),
-                    title: const Text(
-                      'Delete account',
-                      style: TextStyle(color: AppColors.negativeRed),
-                    ),
-                    onTap: () => _showDeleteAccountDialog(context),
+                  SizedBox(height: s.xs),
+                  RkButton(
+                    label: 'Delete account',
+                    variant: RkButtonVariant.destructive,
+                    icon: AppIcons.delete,
+                    compact: true,
+                    onPressed: () => _showDeleteAccountDialog(context),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: s.md),
             Text(
               '${AppStrings.appName} v${AppEnv.appVersion}',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: t.caption,
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _confirmLogout(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool allDevices,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(allDevices ? 'Logout everywhere?' : 'Logout?'),
+        content: Text(
+          allDevices
+              ? 'This will sign out all phones using your account.'
+              : 'Your synced entries remain safely backed up on the server.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(AppStrings.cancel),
+          ),
+          RkButton(
+            label: AppStrings.logout,
+            variant: RkButtonVariant.destructive,
+            icon: AppIcons.logout,
+            fullWidth: false,
+            compact: true,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.read(authProvider.notifier).logout(allDevices: allDevices);
+    }
   }
 
   Future<void> _pickReminderTime(
@@ -473,6 +484,8 @@ class _ReportSummaryContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
     final topCatStyle = report.topSpendCategory == null
         ? null
         : CategoriesHelper.styleFor(report.topSpendCategory!.category, config);
@@ -483,23 +496,23 @@ class _ReportSummaryContent extends StatelessWidget {
       children: [
         Text(
           '${IstDateHelper.formatFriendlyDate(report.fromDate)} – ${IstDateHelper.formatFriendlyDate(report.toDate)}',
-          style: Theme.of(context).textTheme.bodySmall,
+          style: t.caption,
         ),
         const SizedBox(height: 10),
         _ReportRow(
           label: 'Income',
           value: MoneyFormatter.formatInr(report.income.totalPaise, showPlusSign: true),
-          color: AppColors.successGreen,
+          color: c.incomeInk,
         ),
         _ReportRow(
           label: 'Spend',
           value: '-${MoneyFormatter.formatInr(report.spendTotalPaise)}',
-          color: AppColors.primaryRed,
+          color: c.spendInk,
         ),
         _ReportRow(
           label: 'Net Profit',
           value: MoneyFormatter.formatInr(report.netProfitPaise, showPlusSign: true),
-          color: report.netProfitPaise >= 0 ? AppColors.successGreen : AppColors.primaryRed,
+          color: report.netProfitPaise >= 0 ? c.incomeInk : c.spendInk,
         ),
         _ReportRow(
           label: 'Saved to targets',
@@ -529,7 +542,7 @@ class _ReportSummaryContent extends StatelessWidget {
             value: MoneyFormatter.formatInr(
               report.fuel!.petrolBoughtPaise ?? report.fuel!.fuelCostPaise ?? 0,
             ),
-            color: AppColors.negativeRed,
+            color: c.spendInk,
           ),
           if (report.fuel!.fuelUsedCostPaise != null)
             _ReportRow(
@@ -541,7 +554,7 @@ class _ReportSummaryContent extends StatelessWidget {
             _ReportRow(
               label: 'Avg mileage',
               value: '${report.fuel!.averageMileage} km/l',
-              color: AppColors.successGreen,
+              color: c.incomeInk,
             ),
           if (report.fuel!.earningsPerKmPaise != null)
             _ReportRow(
@@ -550,7 +563,7 @@ class _ReportSummaryContent extends StatelessWidget {
                 report.fuel!.earningsPerKmPaise!,
                 showDecimals: true,
               ),
-              color: AppColors.successGreen,
+              color: c.incomeInk,
             ),
           if (report.fuel!.incomeAfterFuelPaise != null)
             _ReportRow(
@@ -584,22 +597,15 @@ class _ReportSummaryContent extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: report.insights.map((ins) {
-              final accent = switch (ins.tone) {
-                'positive' => AppColors.successGreen,
-                'warning' => AppColors.primaryRed,
-                _ => Colors.blue,
+              final tone = switch (ins.tone) {
+                'positive' => RkBadgeTone.income,
+                'warning' => RkBadgeTone.warning,
+                _ => RkBadgeTone.aqua,
               };
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: accent.withValues(alpha: 0.35)),
-                ),
-                child: Text(
-                  ins.title,
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: accent),
-                ),
+              return RkBadge(
+                label: ins.title,
+                tone: tone,
+                icon: AppIcons.utilities,
               );
             }).toList(),
           ),
@@ -618,20 +624,19 @@ class _ReportRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.rkType;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(
-            child: Text(label),
-          ),
+          Expanded(child: Text(label, style: t.body)),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: AppTheme.tabularAmountStyle.copyWith(color: color),
+              style: t.tabularMetric.copyWith(fontSize: 14, color: color),
             ),
           ),
         ],
@@ -786,7 +791,7 @@ class _ChangePasswordDialogState extends ConsumerState<_ChangePasswordDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+            Text(_error!, style: TextStyle(color: context.rkColors.destructive)),
           ],
         ],
       ),
@@ -863,7 +868,7 @@ class _DeleteAccountDialogState extends ConsumerState<_DeleteAccountDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.primaryRed)),
+            Text(_error!, style: TextStyle(color: context.rkColors.destructive)),
           ],
         ],
       ),

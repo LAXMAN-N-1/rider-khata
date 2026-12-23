@@ -1,3 +1,4 @@
+from app.models.achievement import Achievement
 from app.models.category import SpendCategoryModel
 from app.models.income import DuplicateIncomeBackup, IncomeEntry
 from app.models.order import Order
@@ -8,6 +9,7 @@ from app.models.user import User
 from app.models.vehicle import FuelLog, OdometerReading, Vehicle
 
 __all__ = [
+    "Achievement",
     "DuplicateIncomeBackup",
     "FuelLog",
     "IncomeEntry",

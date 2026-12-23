@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Rider Khata API",
-    "version": "1.0.0"
+    "version": "1.4.0"
   },
   "paths": {
     "/health": {
@@ -2482,8 +2482,116 @@
           "targets"
         ],
         "summary": "List Targets",
-        "description": "List active and completed targets with live progress calculations.",
+        "description": "List active and completed targets ordered by status, pause state, priority, and deadline.",
         "operationId": "list_targets_api_v1_targets_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Archived"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TargetOut"
+                  },
+                  "title": "Response List Targets Api V1 Targets Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Create Target",
+        "description": "Create a new loan, EMI, recurring monthly EMI, or savings target.",
+        "operationId": "create_target_api_v1_targets_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/order": {
+      "put": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Reorder Targets",
+        "description": "Persist priority ordering across the rider's targets.",
+        "operationId": "reorder_targets_api_v1_targets_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2494,7 +2602,17 @@
                     "$ref": "#/components/schemas/TargetOut"
                   },
                   "type": "array",
-                  "title": "Response List Targets Api V1 Targets Get"
+                  "title": "Response Reorder Targets Api V1 Targets Order Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2505,19 +2623,68 @@
             "HTTPBearer": []
           }
         ]
-      },
+      }
+    },
+    "/api/v1/targets/smart-set-aside/preview": {
       "post": {
         "tags": [
           "targets"
         ],
-        "summary": "Create Target",
-        "description": "Create a new loan, EMI, or savings target.",
-        "operationId": "create_target_api_v1_targets_post",
+        "summary": "Preview Smart Set Aside",
+        "description": "Preview an automatic split across active unpaused targets.",
+        "operationId": "preview_smart_set_aside_api_v1_targets_smart_set_aside_preview_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TargetCreate"
+                "$ref": "#/components/schemas/SmartSetAsideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmartSetAsidePreviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/targets/smart-set-aside": {
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Commit Smart Set Aside",
+        "description": "Atomically save a multi-target set-aside split (auto or user-edited allocations).",
+        "operationId": "commit_smart_set_aside_api_v1_targets_smart_set_aside_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SmartSetAsideRequest"
               }
             }
           },
@@ -2529,7 +2696,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TargetOut"
+                  "items": {
+                    "$ref": "#/components/schemas/ContributionOut"
+                  },
+                  "type": "array",
+                  "title": "Response Commit Smart Set Aside Api V1 Targets Smart Set Aside Post"
                 }
               }
             }
@@ -2637,6 +2808,251 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/pause": {
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Pause Target",
+        "description": "Pause a target without deleting history.",
+        "operationId": "pause_target_api_v1_targets__target_id__pause_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/resume": {
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Resume Target",
+        "description": "Resume a previously paused target.",
+        "operationId": "resume_target_api_v1_targets__target_id__resume_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/archive": {
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Archive Target",
+        "description": "Archive a completed or shelved target out of the main view.",
+        "operationId": "archive_target_api_v1_targets__target_id__archive_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/unarchive": {
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Unarchive Target",
+        "description": "Restore an archived target back into the main Targets list.",
+        "operationId": "unarchive_target_api_v1_targets__target_id__unarchive_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/targets/{target_id}/mark-paid": {
+      "post": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Mark Target Paid",
+        "description": "Complete current target balance OR advance a recurring monthly EMI to next cycle.",
+        "operationId": "mark_target_paid_api_v1_targets__target_id__mark_paid_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2762,6 +3178,73 @@
       }
     },
     "/api/v1/targets/{target_id}/contributions/{contribution_id}": {
+      "put": {
+        "tags": [
+          "targets"
+        ],
+        "summary": "Update Contribution",
+        "description": "Update a contribution's amount or date and sync target completion status.",
+        "operationId": "update_contribution_api_v1_targets__target_id__contributions__contribution_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Target Id"
+            }
+          },
+          {
+            "name": "contribution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contribution Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContributionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContributionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "targets"
@@ -4059,6 +4542,117 @@
         }
       }
     },
+    "/api/v1/achievements": {
+      "get": {
+        "tags": [
+          "achievements"
+        ],
+        "summary": "Get Achievements",
+        "description": "List all catalog achievements with unlocked status and locked progress.",
+        "operationId": "get_achievements_api_v1_achievements_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AchievementOut"
+                  },
+                  "type": "array",
+                  "title": "Response Get Achievements Api V1 Achievements Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/achievements/pending": {
+      "get": {
+        "tags": [
+          "achievements"
+        ],
+        "summary": "Get Pending Achievements",
+        "description": "List unlocked achievements that have not yet been celebrated/acknowledged.",
+        "operationId": "get_pending_achievements_api_v1_achievements_pending_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AchievementOut"
+                  },
+                  "type": "array",
+                  "title": "Response Get Pending Achievements Api V1 Achievements Pending Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/achievements/{achievement_id}/seen": {
+      "post": {
+        "tags": [
+          "achievements"
+        ],
+        "summary": "Ack Achievement Seen",
+        "description": "Mark an earned achievement as seen so it does not celebrate twice.",
+        "operationId": "ack_achievement_seen_api_v1_achievements__achievement_id__seen_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "achievement_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Achievement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchievementOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/app/version": {
       "get": {
         "tags": [
@@ -4111,6 +4705,116 @@
   },
   "components": {
     "schemas": {
+      "AchievementOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "small",
+              "medium",
+              "big"
+            ],
+            "title": "Tier"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "icon_key": {
+            "type": "string",
+            "title": "Icon Key"
+          },
+          "unlocked": {
+            "type": "boolean",
+            "title": "Unlocked"
+          },
+          "earned_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Earned At"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seen At"
+          },
+          "current_value": {
+            "type": "integer",
+            "title": "Current Value"
+          },
+          "target_value": {
+            "type": "integer",
+            "title": "Target Value"
+          },
+          "progress_percent": {
+            "type": "integer",
+            "title": "Progress Percent"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": ""
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "description",
+          "tier",
+          "category",
+          "icon_key",
+          "unlocked",
+          "current_value",
+          "target_value",
+          "progress_percent"
+        ],
+        "title": "AchievementOut"
+      },
       "AppConfigOut": {
         "properties": {
           "version": {
@@ -4721,6 +5425,40 @@
           "created_at"
         ],
         "title": "ContributionOut"
+      },
+      "ContributionUpdate": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "contribution_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contribution Date"
+          }
+        },
+        "type": "object",
+        "title": "ContributionUpdate"
       },
       "CurrencyConfigOut": {
         "properties": {
@@ -9544,6 +10282,164 @@
         ],
         "title": "SmartInsightOut"
       },
+      "SmartSetAsideAllocationInput": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_id",
+          "amount"
+        ],
+        "title": "SmartSetAsideAllocationInput"
+      },
+      "SmartSetAsideItem": {
+        "properties": {
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "target_name": {
+            "type": "string",
+            "title": "Target Name"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "remaining_after": {
+            "type": "string",
+            "title": "Remaining After"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_id",
+          "target_name",
+          "amount",
+          "remaining_after",
+          "reason"
+        ],
+        "title": "SmartSetAsideItem"
+      },
+      "SmartSetAsidePreviewOut": {
+        "properties": {
+          "total_amount": {
+            "type": "string",
+            "title": "Total Amount"
+          },
+          "allocated_total": {
+            "type": "string",
+            "title": "Allocated Total"
+          },
+          "unallocated_amount": {
+            "type": "string",
+            "title": "Unallocated Amount"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/SmartSetAsideItem"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_amount",
+          "allocated_total",
+          "unallocated_amount",
+          "allocations"
+        ],
+        "title": "SmartSetAsidePreviewOut"
+      },
+      "SmartSetAsideRequest": {
+        "properties": {
+          "total_amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5000000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Total Amount"
+          },
+          "contribution_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Contribution Date"
+          },
+          "income_entry_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Entry Id"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "allocations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SmartSetAsideAllocationInput"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_amount"
+        ],
+        "title": "SmartSetAsideRequest"
+      },
       "SpendAnalysisOut": {
         "properties": {
           "period": {
@@ -10054,6 +10950,53 @@
               }
             ],
             "title": "Deadline"
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Priority",
+            "default": 0
+          },
+          "icon_key": {
+            "type": "string",
+            "maxLength": 32,
+            "title": "Icon Key",
+            "default": "flag"
+          },
+          "recurrence": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly"
+            ],
+            "title": "Recurrence",
+            "default": "none"
+          },
+          "recurrence_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence Day"
+          },
+          "next_due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due Date"
           }
         },
         "type": "object",
@@ -10063,6 +11006,24 @@
           "total_amount"
         ],
         "title": "TargetCreate"
+      },
+      "TargetOrderRequest": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "TargetOrderRequest"
       },
       "TargetOut": {
         "properties": {
@@ -10143,6 +11104,96 @@
               "completed"
             ],
             "title": "Status"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority",
+            "default": 0
+          },
+          "paused_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused At"
+          },
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "icon_key": {
+            "type": "string",
+            "title": "Icon Key",
+            "default": "flag"
+          },
+          "recurrence": {
+            "type": "string",
+            "enum": [
+              "none",
+              "monthly"
+            ],
+            "title": "Recurrence",
+            "default": "none"
+          },
+          "recurrence_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence Day"
+          },
+          "next_due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due Date"
+          },
+          "pace_status": {
+            "type": "string",
+            "enum": [
+              "ahead",
+              "on_track",
+              "tight",
+              "over",
+              "paused",
+              "completed"
+            ],
+            "title": "Pace Status",
+            "default": "on_track"
+          },
+          "due_days_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Days Remaining"
           },
           "created_at": {
             "type": "string",
@@ -10250,6 +11301,71 @@
               }
             ],
             "title": "Deadline"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "icon_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon Key"
+          },
+          "recurrence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "monthly"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence"
+          },
+          "recurrence_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence Day"
+          },
+          "next_due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Due Date"
           }
         },
         "type": "object",
@@ -10512,6 +11628,18 @@
               }
             ],
             "title": "Reminder Time"
+          },
+          "preferences": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferences"
           }
         },
         "type": "object",
@@ -10548,6 +11676,11 @@
             "type": "string",
             "format": "time",
             "title": "Reminder Time"
+          },
+          "preferences": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Preferences"
           },
           "created_at": {
             "type": "string",

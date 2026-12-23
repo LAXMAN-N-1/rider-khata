@@ -9,7 +9,7 @@ import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/km_expression.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
 
@@ -24,11 +24,8 @@ Future<void> showAddOrderSheet(
   OrderOut? editingOrder,
   String? initialDate,
 }) {
-  return showModalBottomSheet<void>(
+  return showRkSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (_) => AddOrderSheet(
       editingOrder: editingOrder,
       initialDate: initialDate,
@@ -63,12 +60,15 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
   final _pickupFocus = FocusNode();
   final _dropFocus = FocusNode();
   final _totalKmFocus = FocusNode();
+  final _tipFocus = FocusNode();
 
   late DateTime _selectedDate;
   int _orderCount = 1; // 1=Single, 2=Double, 3=Triple (unless bulk)
   String _kmMode = 'split'; // 'split' | 'total'
   String _kind = 'delivered';
   bool _submitting = false;
+  bool _savedCheck = false;
+  bool _showKeypad = false;
   String? _fieldError;
   String? _serverError;
 
@@ -112,9 +112,11 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     _pickupKmCtrl.addListener(_onChanged);
     _dropKmCtrl.addListener(_onChanged);
     _totalKmCtrl.addListener(_onChanged);
+    _payoutFocus.addListener(_onFocusChanged);
     _pickupFocus.addListener(_onFocusChanged);
     _dropFocus.addListener(_onFocusChanged);
     _totalKmFocus.addListener(_onFocusChanged);
+    _tipFocus.addListener(_onFocusChanged);
   }
 
   Future<void> _loadLastPrefs() async {
@@ -181,6 +183,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     _pickupFocus.dispose();
     _dropFocus.dispose();
     _totalKmFocus.dispose();
+    _tipFocus.dispose();
     super.dispose();
   }
 
@@ -198,18 +201,35 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
     return null;
   }
 
+  TextEditingController get _activeKeypadController {
+    if (_totalKmFocus.hasFocus) return _totalKmCtrl;
+    if (_pickupFocus.hasFocus) return _pickupKmCtrl;
+    if (_dropFocus.hasFocus) return _dropKmCtrl;
+    if (_tipFocus.hasFocus) return _tipCtrl;
+    return _payoutCtrl;
+  }
+
+  void _focusNextNumeric() {
+    if (_payoutFocus.hasFocus) {
+      (_kmMode == 'total' ? _totalKmFocus : _pickupFocus).requestFocus();
+    } else if (_pickupFocus.hasFocus) {
+      _dropFocus.requestFocus();
+    } else if (_dropFocus.hasFocus || _totalKmFocus.hasFocus) {
+      _tipFocus.requestFocus();
+    } else {
+      FocusScope.of(context).unfocus();
+      setState(() => _showKeypad = false);
+    }
+  }
+
   void _insertPlusIntoActiveKm() {
     final ctrl = _activeKmController;
     if (ctrl == null) return;
-    final text = ctrl.text;
-    if (text.isEmpty || text.endsWith('+')) return;
-    final sel = ctrl.selection;
-    final insertAt = sel.isValid ? sel.start : text.length;
-    if (insertAt == 0 || text[insertAt - 1] == '+') return;
-    final updated = '${text.substring(0, insertAt)}+${text.substring(insertAt)}';
-    ctrl.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: insertAt + 1),
+    RkKeypadControllerHelper.insertText(
+      ctrl,
+      '+',
+      allowPlus: true,
+      allowDecimal: true,
     );
   }
 
@@ -359,6 +379,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
       }
 
       refreshAllLedgerData(ref);
+      HapticFeedback.mediumImpact();
       if (!mounted) return;
 
       if (addAnother && widget.editingOrder == null) {
@@ -386,6 +407,19 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
         return;
       }
 
+      final reduce = MediaQuery.disableAnimationsOf(context);
+      final feedbackDelay = context.rkMotion.resolve(
+        context.rkMotion.standard,
+        reduceMotion: reduce,
+      );
+      if (feedbackDelay > Duration.zero) {
+        setState(() {
+          _submitting = false;
+          _savedCheck = true;
+        });
+        await Future<void>.delayed(feedbackDelay);
+      }
+      if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).pop();
       messenger.showSnackBar(
@@ -473,10 +507,14 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final typ = context.rkType;
+    final r = context.rkRadii;
+
     final dateStr = IstDateHelper.formatYyyyMmDd(_selectedDate);
     final dayAsync = ref.watch(dayMetricsProvider(dateStr));
     final day = dayAsync.valueOrNull;
-    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomInset = _showKeypad ? 0.0 : MediaQuery.viewInsetsOf(context).bottom;
     final isEditing = widget.editingOrder != null;
     final hasLastKm = !isEditing &&
         ((_lastPickupKm != null && (double.tryParse(_lastPickupKm!) ?? 0) > 0) ||
@@ -493,6 +531,9 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
         : null;
     final showLiveSummary = totalTripPaise > 0 || totalKm > 0;
     final kmHasFocus = _pickupFocus.hasFocus || _dropFocus.hasFocus || _totalKmFocus.hasFocus;
+    final sameAsLastLabel = _lastKmMode == 'total'
+        ? '${AppStrings.sameAsLastLabel} (${_lastTripCount}x • ${_lastDropKm ?? '0'} km)'
+        : '${AppStrings.sameAsLastLabel} (${_lastTripCount}x • ${_lastPickupKm ?? '0'} + ${_lastDropKm ?? '0'} km)';
 
     return Padding(
       padding: EdgeInsets.only(bottom: bottomInset),
@@ -513,19 +554,31 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                           isEditing ? AppStrings.editOrderTitle : AppStrings.addOrderTitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                          style: typ.title,
                         ),
                       ),
                       const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Toggle rider keypad',
+                        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                        onPressed: () {
+                          if (!_showKeypad) FocusScope.of(context).unfocus();
+                          setState(() => _showKeypad = !_showKeypad);
+                        },
+                        icon: Icon(
+                          AppIcons.keyboard,
+                          color: _showKeypad ? c.violet : c.textMuted,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       Flexible(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: ActionChip(
-                            avatar: const Icon(Icons.calendar_today_outlined, size: 15),
-                            label: Text(IstDateHelper.formatFriendlyDate(dateStr)),
-                            onPressed: _submitting ? null : _pickDate,
+                          child: RkChip(
+                            icon: AppIcons.calendar,
+                            selected: false,
+                            label: IstDateHelper.formatFriendlyDate(dateStr),
+                            onTap: _submitting ? null : _pickDate,
                           ),
                         ),
                       ),
@@ -541,10 +594,10 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                   ],
                   if (day != null && (day.tally.ordersCountSum ?? 0) > 0) ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: AppColors.successGreen.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(10),
+                        color: c.badgeBackground(c.incomeInk),
+                        borderRadius: r.smRadius,
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -552,7 +605,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                           Expanded(
                             child: Text(
                               'Running day orders: ${day.tally.ordersCountSum}',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              style: typ.label.copyWith(color: c.textPrimary),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -562,10 +615,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                               (day.tally.ordersPayoutSumPaise ?? 0) +
                                   (day.tally.ordersTipSumPaise ?? 0),
                             ),
-                            style: AppTheme.tabularAmountStyle.copyWith(
-                              color: AppColors.successGreen,
-                              fontSize: 14,
-                            ),
+                            style: typ.tabularMetric.copyWith(color: c.incomeInk),
                           ),
                         ],
                       ),
@@ -575,11 +625,11 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                   TextField(
                     controller: _payoutCtrl,
                     focusNode: _payoutFocus,
-                    autofocus: !isEditing,
-                    keyboardType: TextInputType.number,
+                    autofocus: !isEditing && !_showKeypad,
+                    keyboardType: _showKeypad ? TextInputType.none : TextInputType.number,
                     textInputAction: TextInputAction.next,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 24),
+                    style: typ.tabularHero.copyWith(fontSize: 24),
                     decoration: InputDecoration(
                       labelText: AppStrings.tripPayoutLabel,
                       hintText: AppStrings.tripPayoutHint,
@@ -594,9 +644,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                       Expanded(
                         child: Text(
                           'Trip distance (supports + e.g. 2.1+1.4)',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
+                          style: typ.caption.copyWith(fontWeight: FontWeight.w600),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -606,10 +654,7 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text(
-                                AppStrings.totalKmOnlyLabel,
-                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                              ),
+                              Text(AppStrings.totalKmOnlyLabel, style: typ.label),
                               const SizedBox(width: 4),
                               Switch.adaptive(
                                 value: _kmMode == 'total',
@@ -637,10 +682,12 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                     TextField(
                       controller: _totalKmCtrl,
                       focusNode: _totalKmFocus,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: _showKeypad
+                          ? TextInputType.none
+                          : const TextInputType.numberWithOptions(decimal: true),
                       textInputAction: TextInputAction.next,
                       inputFormatters: [KmExpressionInputFormatter(maxKm: 80.0)],
-                      style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                      style: typ.tabularMetric.copyWith(fontSize: 17),
                       decoration: InputDecoration(
                         labelText: AppStrings.totalKmLabel,
                         suffixText: _totalKmEval.isExpression &&
@@ -657,11 +704,12 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                           child: TextField(
                             controller: _pickupKmCtrl,
                             focusNode: _pickupFocus,
-                            keyboardType:
-                                const TextInputType.numberWithOptions(decimal: true),
+                            keyboardType: _showKeypad
+                                ? TextInputType.none
+                                : const TextInputType.numberWithOptions(decimal: true),
                             textInputAction: TextInputAction.next,
                             inputFormatters: [KmExpressionInputFormatter(maxKm: 30.0)],
-                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                            style: typ.tabularMetric.copyWith(fontSize: 17),
                             decoration: InputDecoration(
                               labelText: AppStrings.pickupKmLabel,
                               suffixText: _pickupEval.isExpression &&
@@ -677,11 +725,12 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                           child: TextField(
                             controller: _dropKmCtrl,
                             focusNode: _dropFocus,
-                            keyboardType:
-                                const TextInputType.numberWithOptions(decimal: true),
+                            keyboardType: _showKeypad
+                                ? TextInputType.none
+                                : const TextInputType.numberWithOptions(decimal: true),
                             textInputAction: TextInputAction.next,
                             inputFormatters: [KmExpressionInputFormatter(maxKm: 80.0)],
-                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                            style: typ.tabularMetric.copyWith(fontSize: 17),
                             decoration: InputDecoration(
                               labelText: AppStrings.dropKmLabel,
                               suffixText: _dropEval.isExpression &&
@@ -699,13 +748,12 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: ActionChip(
-                        avatar: const Icon(Icons.replay_outlined, size: 16),
-                        label: Text(
-                          _lastKmMode == 'total'
-                              ? '${AppStrings.sameAsLastLabel} (${_lastTripCount}x • ${_lastDropKm ?? '0'} km)'
-                              : '${AppStrings.sameAsLastLabel} (${_lastTripCount}x • ${_lastPickupKm ?? '0'} + ${_lastDropKm ?? '0'} km)',
-                        ),
+                      child: RkButton(
+                        label: sameAsLastLabel,
+                        icon: AppIcons.repeat,
+                        variant: RkButtonVariant.outline,
+                        compact: true,
+                        fullWidth: false,
                         onPressed: _applySameAsLast,
                       ),
                     ),
@@ -713,13 +761,14 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _tipCtrl,
-                    keyboardType: TextInputType.number,
+                    focusNode: _tipFocus,
+                    keyboardType: _showKeypad ? TextInputType.none : TextInputType.number,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) {
                       if (_isValid && !_submitting) _save(addAnother: false);
                     },
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: AppTheme.tabularAmountStyle.copyWith(fontSize: 17),
+                    style: typ.tabularMetric.copyWith(fontSize: 17),
                     decoration: InputDecoration(
                       labelText: 'Tip (optional)',
                       prefixText: '${MoneyFormatter.currencySymbol} ',
@@ -728,13 +777,11 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                   if (showLiveSummary) ...[
                     const SizedBox(height: 10),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
-                        ),
+                        color: c.badgeBackground(c.violet),
+                        borderRadius: r.smRadius,
+                        border: Border.all(color: c.violet.withValues(alpha: 0.32)),
                       ),
                       child: Wrap(
                         spacing: 8,
@@ -743,31 +790,31 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                         children: [
                           Text(
                             '$effectiveCount ${effectiveCount == 1 ? 'order' : 'orders'}',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                            style: typ.label.copyWith(color: c.textPrimary),
                           ),
                           Text(
                             '• ${MoneyFormatter.formatInr(totalTripPaise)} total',
-                            style: AppTheme.tabularAmountStyle.copyWith(fontSize: 13),
+                            style: typ.tabularMetric.copyWith(fontSize: 13),
                           ),
                           if (effectiveCount > 1 && payoutPaise > 0)
                             Text(
                               '• ${MoneyFormatter.formatInr(perOrderPaise)} per order',
-                              style: AppTheme.tabularAmountStyle.copyWith(
+                              style: typ.tabularMetric.copyWith(
                                 fontSize: 13,
-                                color: AppColors.successGreen,
+                                color: c.incomeInk,
                               ),
                             ),
                           if (totalKm > 0)
                             Text(
                               '• ${totalKm.toStringAsFixed(1)} km',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                              style: typ.label.copyWith(color: c.textPrimary),
                             ),
                           if (payPerKmPaise != null)
                             Text(
                               '• ${MoneyFormatter.formatInr(payPerKmPaise)} per km',
-                              style: AppTheme.tabularAmountStyle.copyWith(
+                              style: typ.tabularMetric.copyWith(
                                 fontSize: 13,
-                                color: Theme.of(context).colorScheme.primary,
+                                color: c.violet,
                               ),
                             ),
                         ],
@@ -778,9 +825,9 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                     data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                     child: ExpansionTile(
                       tilePadding: EdgeInsets.zero,
-                      title: const Text(
+                      title: Text(
                         'More details (restaurant, note, type)',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                        style: typ.label.copyWith(color: c.textPrimary),
                       ),
                       children: [
                         TextField(
@@ -816,7 +863,18 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                   ),
                   if (_serverError != null) ...[
                     const SizedBox(height: 6),
-                    Text(_serverError!, style: const TextStyle(color: AppColors.primaryRed)),
+                    Row(
+                      children: [
+                        Icon(AppIcons.alert, size: 16, color: c.destructive),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            _serverError!,
+                            style: typ.caption.copyWith(color: c.destructive),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -828,21 +886,21 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                 ? Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton.icon(
+                        child: RkButton(
+                          label: AppStrings.delete,
+                          icon: AppIcons.delete,
+                          variant: RkButtonVariant.destructive,
                           onPressed: _submitting ? null : _deleteOrder,
-                          icon: const Icon(Icons.delete_outline, color: AppColors.primaryRed),
-                          label: const Text(
-                            AppStrings.delete,
-                            style: TextStyle(color: AppColors.primaryRed),
-                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: FilledButton(
+                        child: RkButton(
+                          label: AppStrings.save,
+                          loading: _submitting,
+                          succeeded: _savedCheck,
                           onPressed:
                               (_submitting || !_isValid) ? null : () => _save(addAnother: false),
-                          child: const Text(AppStrings.save),
                         ),
                       ),
                     ],
@@ -850,56 +908,72 @@ class _AddOrderSheetState extends ConsumerState<AddOrderSheet> {
                 : Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
+                        child: RkButton(
+                          label: 'Save & add another',
+                          variant: RkButtonVariant.outline,
                           onPressed:
                               (_submitting || !_isValid) ? null : () => _save(addAnother: true),
-                          child: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('Save & add another', maxLines: 1),
-                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: FilledButton(
+                        child: RkButton(
+                          label: AppStrings.save,
+                          loading: _submitting,
+                          succeeded: _savedCheck,
                           onPressed:
                               (_submitting || !_isValid) ? null : () => _save(addAnother: false),
-                          child: _submitting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(AppStrings.save),
                         ),
                       ),
                     ],
                   ),
           ),
-          if (kmHasFocus)
+          if (kmHasFocus && !_showKeypad)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+                color: c.surfaceRaised,
+                border: Border(top: BorderSide(color: c.outline)),
               ),
               child: Row(
                 children: [
-                  FilledButton.tonalIcon(
+                  RkButton(
+                    label: '+ Add stop km',
+                    icon: AppIcons.add,
+                    variant: RkButtonVariant.calm,
+                    compact: true,
+                    fullWidth: false,
                     onPressed: _insertPlusIntoActiveKm,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('+ Add stop km'),
                   ),
                   const Spacer(),
-                  TextButton(
+                  RkButton(
+                    label: 'Done',
+                    variant: RkButtonVariant.ghost,
+                    compact: true,
+                    fullWidth: false,
                     onPressed: () => FocusScope.of(context).unfocus(),
-                    child: const Text('Done'),
                   ),
                 ],
+              ),
+            ),
+          if (_showKeypad)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: RkKeypad(
+                activeController: _activeKeypadController,
+                allowPlus: kmHasFocus,
+                allowDecimal: kmHasFocus,
+                canSave: _isValid && !_submitting,
+                onNext: _focusNextNumeric,
+                onDone: () {
+                  if (_isValid && !_submitting) {
+                    _save(addAnother: false);
+                  } else {
+                    setState(() => _showKeypad = false);
+                  }
+                },
+                onSave: () => _save(addAnother: false),
               ),
             ),
         ],
@@ -919,12 +993,17 @@ class _MultiOrderSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.rkColors;
+    final t = context.rkType;
+    final r = context.rkRadii;
+    final m = context.rkMotion;
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final options = <(int, String)>[
       (1, AppStrings.singleOrderLabel),
       (2, AppStrings.doubleOrderLabel),
       (3, AppStrings.tripleOrderLabel),
     ];
-    final primary = Theme.of(context).colorScheme.primary;
+
     return Row(
       children: options.map((opt) {
         final count = opt.$1;
@@ -934,19 +1013,17 @@ class _MultiOrderSelector extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.only(right: count < 3 ? 6 : 0),
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: r.smRadius,
               onTap: () => onSelect(count),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
+                duration: m.resolve(m.quick, reduceMotion: reduce),
                 constraints: const BoxConstraints(minHeight: 54),
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 decoration: BoxDecoration(
-                  color: selected
-                      ? primary.withValues(alpha: 0.14)
-                      : Theme.of(context).cardTheme.color,
-                  borderRadius: BorderRadius.circular(14),
+                  color: selected ? c.badgeBackground(c.violet) : c.surfaceRaised,
+                  borderRadius: r.smRadius,
                   border: Border.all(
-                    color: selected ? primary : Theme.of(context).dividerColor,
+                    color: selected ? c.violet : c.outline,
                     width: selected ? 1.6 : 1,
                   ),
                 ),
@@ -960,9 +1037,9 @@ class _MultiOrderSelector extends StatelessWidget {
                         (_) => Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 1),
                           child: Icon(
-                            Icons.inventory_2_outlined,
+                            AppIcons.parcel,
                             size: 15,
-                            color: selected ? primary : null,
+                            color: selected ? c.violet : c.textMuted,
                           ),
                         ),
                       ),
@@ -973,10 +1050,9 @@ class _MultiOrderSelector extends StatelessWidget {
                       child: Text(
                         label,
                         maxLines: 1,
-                        style: TextStyle(
+                        style: t.label.copyWith(
                           fontSize: 12.5,
-                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                          color: selected ? primary : null,
+                          color: selected ? c.violet : c.textPrimary,
                         ),
                       ),
                     ),

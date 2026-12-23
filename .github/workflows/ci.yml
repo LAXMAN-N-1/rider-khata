@@ -64,6 +64,10 @@ jobs:
           cache: true
       - name: Flutter pub get
         run: flutter pub get
+      - name: Design token hex guard
+        run: bash ../scripts/check_design_tokens.sh
+      - name: Dart format check (design & widgetbook)
+        run: dart format --output=none --set-exit-if-changed lib/design lib/widgetbook
       - name: Flutter analyze
         run: flutter analyze --no-fatal-infos
       - name: Flutter test

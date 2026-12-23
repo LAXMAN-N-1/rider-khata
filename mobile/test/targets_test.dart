@@ -460,7 +460,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bike Loan'), findsOneWidget);
-    await tester.tap(find.text(AppStrings.setAsideMoney));
+    final setAsideBtn = find.text(AppStrings.setAsideMoney);
+    await tester.ensureVisible(setAsideBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(setAsideBtn);
     await tester.pumpAndSettle();
 
     await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '200');

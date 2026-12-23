@@ -246,6 +246,7 @@ class EventController extends StateNotifier<EventState> {
   }
 
   Future<void> setFestiveThemeEnabled(bool enabled) async {
+    if (!mounted || state.festiveThemeEnabled == enabled) return;
     state = state.copyWith(festiveThemeEnabled: enabled);
     _recompute();
     if (_persistPrefs) {
@@ -257,6 +258,7 @@ class EventController extends StateNotifier<EventState> {
   }
 
   Future<void> setFestiveSoundsEnabled(bool enabled) async {
+    if (!mounted || state.festiveSoundsEnabled == enabled) return;
     state = state.copyWith(festiveSoundsEnabled: enabled);
     if (_persistPrefs) {
       try {
@@ -270,7 +272,9 @@ class EventController extends StateNotifier<EventState> {
   void recomputeForTest() => _recompute();
 
   void _recompute() {
+    if (!mounted) return;
     _expiryTimer?.cancel();
+    _expiryTimer = null;
     final now = effectiveNowUtc();
 
     EventTheme? scheduled;
@@ -299,6 +303,9 @@ class EventController extends StateNotifier<EventState> {
       clearActive: active == null,
     );
 
+    if (!mounted) return;
+    _expiryTimer?.cancel();
+    _expiryTimer = null;
     if (scheduled != null && activeEndUtc != null) {
       final remaining = activeEndUtc.difference(now) + const Duration(milliseconds: 50);
       if (remaining > Duration.zero && remaining <= const Duration(days: 20)) {

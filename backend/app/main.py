@@ -10,6 +10,7 @@ from app.core.db import get_db
 from app.core.errors import AppError, register_exception_handlers
 from app.core.rate_limit import limiter
 from app.routers import (
+    achievements,
     app_info,
     auth,
     categories,
@@ -36,7 +37,7 @@ def create_app() -> FastAPI:
         )
     application = FastAPI(
         title=settings.app_name,
-        version="1.0.0",
+        version="1.4.0",
         docs_url="/docs",
         redoc_url="/redoc",
     )
@@ -82,6 +83,7 @@ def create_app() -> FastAPI:
     application.include_router(reports.router, prefix=settings.api_v1_prefix)
     application.include_router(dashboard.router, prefix=settings.api_v1_prefix)
     application.include_router(fuel.router, prefix=settings.api_v1_prefix)
+    application.include_router(achievements.router, prefix=settings.api_v1_prefix)
     application.include_router(app_info.router, prefix=settings.api_v1_prefix)
 
     return application

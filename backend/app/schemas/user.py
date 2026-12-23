@@ -1,5 +1,6 @@
 from datetime import datetime, time
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -28,6 +29,7 @@ class UserOut(BaseModel):
     daily_goal: Decimal
     reminder_enabled: bool
     reminder_time: time
+    preferences: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 
@@ -76,6 +78,38 @@ class UpdateMeRequest(BaseModel):
     daily_goal: Decimal | None = Field(default=None, gt=0, le=Decimal("99999.00"))
     reminder_enabled: bool | None = None
     reminder_time: time | None = None
+    preferences: dict[str, Any] | None = None
+
+    @field_validator("preferences")
+    @classmethod
+    def validate_preferences(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v is None:
+            return None
+        if len(v) > 32:
+            raise ValueError("Preferences object exceeds maximum key count")
+        allowed_keys = {
+            "style",
+            "mode",
+            "high_contrast",
+            "animation_tier",
+            "ride_buddy_enabled",
+            "ride_buddy_frequency",
+            "sounds_enabled",
+            "haptics_enabled",
+            "celebrations_enabled",
+            "seen_event_ids",
+            "last_seen_event_ended",
+            "onboarding_done",
+            "set_aside_mode",
+            "set_aside_value",
+        }
+        cleaned: dict[str, Any] = {}
+        for key, val in v.items():
+            k = str(key).strip()
+            if k not in allowed_keys:
+                raise ValueError(f"Unsupported preference key: {k}")
+            cleaned[k] = val
+        return cleaned
 
     @field_validator("name")
     @classmethod

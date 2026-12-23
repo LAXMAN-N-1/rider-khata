@@ -8,8 +8,10 @@ import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
 import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/design/mascot/ride_buddy_controller.dart';
 import 'package:rider_khata/features/orders/providers/orders_provider.dart';
 import 'package:rider_khata/features/spends/providers/spends_provider.dart';
+import 'package:rider_khata/features/targets/ui/smart_set_aside_sheet.dart';
 
 const _uuid = Uuid();
 
@@ -94,6 +96,7 @@ class _StartDutySheetState extends ConsumerState<_StartDutySheet> {
             ),
           );
       refreshAllLedgerData(ref);
+      ref.read(rideBuddyProvider.notifier).triggerPostDutyVisit();
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(
@@ -342,10 +345,28 @@ class _EndDutySheetState extends ConsumerState<_EndDutySheet> {
             ),
           );
       refreshAllLedgerData(ref);
+      ref.read(rideBuddyProvider.notifier).triggerPostDutyVisit();
       if (mounted) {
         Navigator.of(context).pop();
+        final netP = res.netProfitPaise ?? 0;
+        final earnP = res.earningsPaise ?? 0;
+        final suggestedPaise = ((netP > 0 ? netP : earnP) * 0.2).round();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Day saved • ${res.tally.badgeLabel ?? 'Updated'}')),
+          SnackBar(
+            content: Text('Day saved • ${res.tally.badgeLabel ?? 'Updated'}'),
+            action: suggestedPaise >= 10000
+                ? SnackBarAction(
+                    label: 'Set aside',
+                    onPressed: () {
+                      showSmartSetAsideSheet(
+                        context,
+                        suggestedAmountPaise: suggestedPaise,
+                        contributionDate: widget.day.date,
+                      );
+                    },
+                  )
+                : null,
+          ),
         );
       }
     } on ApiException catch (e) {

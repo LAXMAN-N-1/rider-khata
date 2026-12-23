@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/auth/ui/auth_animations.dart';
 
@@ -222,11 +222,11 @@ class _ResetAccessSheetState extends ConsumerState<ResetAccessSheet> {
                   icon: _onCodeStep
                       ? Icons.mark_email_read_rounded
                       : Icons.lock_reset_rounded,
-                  gradientColors: const [
-                    Color(0xFF4F7CFF),
-                    Color(0xFF7B61FF),
+                  gradientColors: [
+                    context.rkColors.heroStart,
+                    context.rkColors.heroEnd,
                   ],
-                  glowColor: const Color(0xFF6B68FF),
+                  glowColor: context.rkColors.violet,
                   reduceMotion: reduceMotion,
                 ),
               ),
@@ -284,7 +284,7 @@ class _ResetAccessSheetState extends ConsumerState<ResetAccessSheet> {
                                 _infoText!,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: AppColors.successGreen,
+                                  color: context.rkColors.incomeInk,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
                                 ),
@@ -296,8 +296,8 @@ class _ResetAccessSheetState extends ConsumerState<ResetAccessSheet> {
                               child: Text(
                                 _errorText!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppColors.negativeRed,
+                                style: TextStyle(
+                                  color: context.rkColors.destructive,
                                   fontWeight: FontWeight.w600,
                                   fontSize: 13,
                                 ),
@@ -373,8 +373,8 @@ class _ResetAccessSheetState extends ConsumerState<ResetAccessSheet> {
                             Text(
                               _errorText!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.negativeRed,
+                              style: TextStyle(
+                                color: context.rkColors.destructive,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
                               ),

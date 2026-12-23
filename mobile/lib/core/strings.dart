@@ -8,6 +8,12 @@ class AppStrings {
 
   // Splash & Update
   static const String checkingAccount = 'Checking your account...';
+  static const String wakingUpServer =
+      'Waking up the server — this can take up to a minute';
+  static const String serverWakeFailed =
+      'Still trying to connect. Tap Try Again when you have a clear signal.';
+  static const String tryAgain = 'Try Again';
+  static const String tapAnywhereToContinue = 'Tap anywhere to continue';
   static const String updateRequiredTitle = 'Update Required';
   static const String updateRequiredBody =
       'Please update Rider Khata to the latest version to continue.';
@@ -168,4 +174,88 @@ class AppStrings {
   static const String festiveThemeSubtitle = 'Christmas lights, snow & holiday colours';
   static const String festiveSoundsTitle = 'Festive sounds';
   static const String festiveSoundsSubtitle = 'Soft jingle when daily goal is reached';
+
+  // Onboarding
+  static const String onboardingTourTitle = '30-second Rider Tour';
+  static const String onboardingSkip = 'Skip';
+  static const String onboardingNext = 'Next';
+  static const String onboardingEnableNotifications = 'Allow Duty Reminders';
+  static const String onboardingFinish = 'Start Riding';
+
+  // Ride Buddy (42 curated rider-to-rider lines across 7 calm categories)
+  static const String buddyTapHint = 'Tap bike for another note';
+  static const String buddyDismissHint = 'Dismiss buddy';
+
+  static const List<String> buddyGreetingMessages = [
+    'Hi {name}, ready to roll?',
+    'Smooth roads ahead, {name}. Have a steady shift!',
+    'Fresh day on the meter, {name}. Ride at your own pace.',
+    'Hey {name}, glad to ride along today.',
+    'Cool breeze, clear lane — let us take it one order at a time.',
+    'Back on the road, {name}. Keep it steady and stress-free.',
+  ];
+
+  static const List<String> buddyGoalPaceMessages = [
+    'Steady doubles keep your per-km average climbing.',
+    'Every logged order tightens your daily pace number.',
+    'Small runs add up faster than you think by nightfall.',
+    'Good rhythm today — steady orders beat rushing.',
+    'One calm shift at a time puts your daily goal in reach.',
+    'Even a quiet hour brings you closer to today’s target.',
+  ];
+
+  static const List<String> buddyStreakMessages = [
+    'Your logging streak is building clean weekly insights.',
+    'Consistent days make your week summary crystal clear.',
+    'Order mix tracking helps you spot your best-paying trips.',
+    'Keep stacking clean days — your numbers tell the real story.',
+    'Day-by-day logs take seconds and keep every rupee accounted.',
+    'Solid streak, {name}. Small habits win the week.',
+  ];
+
+  static const List<String> buddyEndDutyMessages = [
+    'Finished your last drop? Close your day when you park.',
+    'A quick end-duty check compares orders with Zomato’s total.',
+    'Log closing odometer before locking the handle — takes 10 seconds.',
+    'Ready to wrap up? Match today’s tally before dinner.',
+    'All drops done? Save your closing day entry to lock your net.',
+    'Before calling it a night, tap End Duty to see dead km and net.',
+  ];
+
+  static const List<String> buddyFuelCareMessages = [
+    'Check tyre air once a week — it protects mileage quietly.',
+    'Full-tank fills give the sharpest km/l readout on your bike card.',
+    'Pause for warm water or chai when waiting between rushes.',
+    'Gentle throttle off the signal saves more fuel than you expect.',
+    'Keep that petrol bill under 5 seconds with Quick Add + odo.',
+    'Smooth braking helps both your brake pads and mileage.',
+  ];
+
+  static const List<String> buddyMilestoneMessages = [
+    'Daily goal done, {name}! Great hustle on the road today.',
+    'Clean numbers today — maybe set a slice aside for a target.',
+    'Strong finish! Your weekly net bar just stepped up.',
+    'Goal reached! Take a breather before the late rush.',
+    'Target money saved today stays yours for tomorrow.',
+    'Top pace today, {name} — proud of that clean khata.',
+  ];
+
+  static const List<String> buddyRoadSafetyMessages = [
+    'Helmet strap tight and mirrors set before pulling out.',
+    'Slow into blind turns — no delivery fee beats getting home safe.',
+    'Stay visible in dim lanes with a clean headlamp.',
+    'Keep an extra bike length behind autos in evening traffic.',
+    'Wet patch ahead? Brake straight, never mid-lean.',
+    'Stretch your wrists at red lights — long shifts add up.',
+  ];
+
+  static List<String> get buddyCategoryAllMessages => [
+    ...buddyGreetingMessages,
+    ...buddyGoalPaceMessages,
+    ...buddyStreakMessages,
+    ...buddyEndDutyMessages,
+    ...buddyFuelCareMessages,
+    ...buddyMilestoneMessages,
+    ...buddyRoadSafetyMessages,
+  ];
 }

@@ -35,6 +35,7 @@ from app.schemas.fuel import (
     round_2,
 )
 from app.schemas.spend import round_money
+from app.services.achievements import evaluate_user_achievements
 from app.services.crud import get_owned_or_404
 from app.services.day_metrics import get_unlinked_petrol_spends
 from app.services.fuel import (
@@ -219,6 +220,7 @@ def create_fuel_log(
         raise
 
     db.refresh(log)
+    evaluate_user_achievements(db, current_user)
     _, meta_by_id, _ = compute_vehicle_fuel_analytics(db, current_user.id, vehicle)
     return fuel_log_to_out(log, meta_by_id.get(log.id))
 
@@ -307,6 +309,7 @@ def update_fuel_log(
 
     db.commit()
     db.refresh(log)
+    evaluate_user_achievements(db, current_user)
     _, meta_by_id, _ = compute_vehicle_fuel_analytics(db, current_user.id, vehicle)
     return fuel_log_to_out(log, meta_by_id.get(log.id))
 
@@ -323,6 +326,7 @@ def confirm_fuel_log(
     db.add(log)
     db.commit()
     db.refresh(log)
+    evaluate_user_achievements(db, current_user)
     vehicle = resolve_user_vehicle(db, current_user.id, log.vehicle_id)
     _, meta_by_id, _ = compute_vehicle_fuel_analytics(db, current_user.id, vehicle)
     return fuel_log_to_out(log, meta_by_id.get(log.id))
@@ -393,6 +397,7 @@ def restore_fuel_log(
             db.add(spend)
     db.commit()
     db.refresh(log)
+    evaluate_user_achievements(db, current_user)
     vehicle = resolve_user_vehicle(db, current_user.id, log.vehicle_id)
     _, meta_by_id, _ = compute_vehicle_fuel_analytics(db, current_user.id, vehicle)
     return fuel_log_to_out(log, meta_by_id.get(log.id))
@@ -530,4 +535,5 @@ def create_odometer_reading(
                 return OdometerReadingOut.model_validate(existing)
         raise
     db.refresh(reading)
+    evaluate_user_achievements(db, current_user)
     return OdometerReadingOut.model_validate(reading)

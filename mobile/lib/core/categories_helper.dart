@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:rider_khata/core/api/generated_models.dart';
+import 'package:rider_khata/design/app_icons.dart';
 
 class CategoryStyle {
   final String slug;
@@ -389,52 +390,7 @@ class CategoriesHelper {
     );
   }
 
-  static IconData iconForName(String iconName) {
-    return switch (iconName) {
-      'local_gas_station' => Icons.local_gas_station_outlined,
-      'restaurant' => Icons.restaurant_outlined,
-      'local_cafe' => Icons.local_cafe_outlined,
-      'shopping_cart' => Icons.shopping_cart_outlined,
-      'build' => Icons.build_outlined,
-      'phone_android' => Icons.phone_android_outlined,
-      'wifi' => Icons.wifi_outlined,
-      'home' => Icons.home_outlined,
-      'lightbulb' => Icons.lightbulb_outlined,
-      'account_balance' => Icons.account_balance_outlined,
-      'shield' => Icons.shield_outlined,
-      'medical_services' => Icons.medical_services_outlined,
-      'content_cut' => Icons.content_cut_outlined,
-      'shopping_bag' => Icons.shopping_bag_outlined,
-      'volunteer_activism' => Icons.volunteer_activism_outlined,
-      'handshake' => Icons.handshake_outlined,
-      'movie' => Icons.movie_outlined,
-      'directions_bus' => Icons.directions_bus_outlined,
-      'confirmation_number' => Icons.confirmation_number_outlined,
-      'smoking_rooms' => Icons.smoking_rooms_outlined,
-      'card_giftcard' => Icons.card_giftcard_outlined,
-      'menu_book' => Icons.menu_book_outlined,
-      'local_florist' => Icons.local_florist_outlined,
-      'more_horiz' => Icons.more_horiz_outlined,
-      'local_parking' => Icons.local_parking_outlined,
-      'two_wheeler' => Icons.two_wheeler_outlined,
-      'fastfood' => Icons.fastfood_outlined,
-      'flash_on' => Icons.flash_on_outlined,
-      'directions_car' => Icons.directions_car_outlined,
-      'tire_repair' => Icons.tire_repair_outlined,
-      'water_drop' => Icons.water_drop_outlined,
-      'cleaning_services' => Icons.cleaning_services_outlined,
-      'receipt_long' => Icons.receipt_long_outlined,
-      'credit_card' => Icons.credit_card_outlined,
-      'savings' => Icons.savings_outlined,
-      'payments' => Icons.payments_outlined,
-      'storefront' => Icons.storefront_outlined,
-      'work' => Icons.work_outlined,
-      'fitness_center' => Icons.fitness_center_outlined,
-      'sports_motorsports' => Icons.sports_motorsports_outlined,
-      'umbrella' => Icons.umbrella_outlined,
-      _ => Icons.category_outlined,
-    };
-  }
+  static IconData iconForName(String iconName) => AppIcons.forCategory(iconName);
 
   static Color parseHexColor(String hex) {
     final cleaned = hex.replaceFirst('#', '').trim();

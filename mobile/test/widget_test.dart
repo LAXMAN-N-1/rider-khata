@@ -12,6 +12,7 @@ import 'package:rider_khata/core/offline/app_database.dart';
 import 'package:rider_khata/core/offline/sync_service.dart';
 import 'package:rider_khata/core/storage/token_storage.dart';
 import 'package:rider_khata/core/strings.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/core/widgets/shimmer_skeleton.dart';
 import 'package:rider_khata/features/auth/data/auth_repository.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
@@ -386,7 +387,7 @@ void main() {
     expect(find.text('Hi, Ramesh'), findsOneWidget);
     expect(find.text('Net Profit Today'), findsOneWidget);
     expect(find.text('Goal ₹1,000'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(RkNavBar), findsOneWidget);
     expect(find.text("Today's Duty"), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

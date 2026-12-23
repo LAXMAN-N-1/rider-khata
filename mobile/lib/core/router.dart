@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:rider_khata/events/event_controller.dart';
+import 'package:rider_khata/design/appearance_controller.dart';
+import 'package:rider_khata/design/mascot/ride_buddy_controller.dart';
+import 'package:rider_khata/design/appearance_screen.dart';
 import 'package:rider_khata/events/event_theme.dart';
+import 'package:rider_khata/features/achievements/ui/achievements_screen.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 import 'package:rider_khata/features/auth/ui/login_screen.dart';
+import 'package:rider_khata/features/auth/ui/onboarding_screen.dart';
 import 'package:rider_khata/features/auth/ui/register_screen.dart';
 import 'package:rider_khata/features/auth/ui/splash_screen.dart';
 import 'package:rider_khata/features/fuel/ui/fuel_screen.dart';
@@ -17,7 +21,60 @@ class _RouterRefreshNotifier extends ChangeNotifier {
   _RouterRefreshNotifier(Ref ref) {
     ref.listen<AuthState>(authProvider, (_, _) => notifyListeners());
     ref.listen<bool>(splashDoneProvider, (_, _) => notifyListeners());
-    ref.listen<EventTheme?>(activeEventProvider, (_, _) => notifyListeners());
+    ref.listen<EventTheme?>(effectiveStyleEventProvider, (_, _) => notifyListeners());
+  }
+}
+
+/// Tracks modal sheets, dialogs, and pushed sub-routes so [RideBuddyOverlay]
+/// suppresses itself cleanly whenever another surface covers the main tabs.
+class RideBuddyRouteObserver extends NavigatorObserver {
+  final Ref _ref;
+  RideBuddyRouteObserver(this._ref);
+
+  bool _isOverlayRoute(Route<dynamic>? route) {
+    if (route == null) return false;
+    if (route is PopupRoute) return true;
+    final name = route.settings.name;
+    return name == '/fuel' ||
+        name == '/appearance' ||
+        name == '/battery-guide' ||
+        name == '/manage-categories' ||
+        name == '/achievements' ||
+        name == '/onboarding';
+  }
+
+  void _delta(int amount) {
+    Future.microtask(() {
+      try {
+        final ctrl = _ref.read(rkOverlayRouteCountProvider.notifier);
+        ctrl.state = (ctrl.state + amount).clamp(0, 99);
+      } catch (_) {
+        // Container may already be disposed in tests.
+      }
+    });
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_isOverlayRoute(route)) _delta(1);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_isOverlayRoute(route)) _delta(-1);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (_isOverlayRoute(route)) _delta(-1);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final removed = _isOverlayRoute(oldRoute) ? -1 : 0;
+    final added = _isOverlayRoute(newRoute) ? 1 : 0;
+    final net = removed + added;
+    if (net != 0) _delta(net);
   }
 }
 
@@ -27,15 +84,15 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/splash',
     refreshListenable: refreshNotifier,
+    observers: [RideBuddyRouteObserver(ref)],
     redirect: (context, state) {
       final authState = ref.read(authProvider);
-      final activeEvent = ref.read(activeEventProvider);
       final splashDone = ref.read(splashDoneProvider);
-      final holdFestiveSplash =
-          activeEvent?.hasEffect(EventEffect.festiveSplash) == true && !splashDone;
       final location = state.matchedLocation;
 
-      if (authState.status == AuthStatus.loading || holdFestiveSplash) {
+      if (authState.status == AuthStatus.loading ||
+          authState.isWakingServer ||
+          !splashDone) {
         return location == '/splash' ? null : '/splash';
       }
 
@@ -88,6 +145,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/fuel',
         builder: (context, state) => const FuelScreen(),
+      ),
+      GoRoute(
+        path: '/appearance',
+        builder: (context, state) => const AppearanceScreen(),
+      ),
+      GoRoute(
+        path: '/achievements',
+        builder: (context, state) => const AchievementsScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingScreen(),
       ),
     ],
   );

@@ -7,9 +7,9 @@ import 'package:go_router/go_router.dart';
 import 'package:rider_khata/core/api/api_client.dart';
 import 'package:rider_khata/core/formatters.dart';
 import 'package:rider_khata/core/strings.dart';
-import 'package:rider_khata/core/theme.dart';
 import 'package:rider_khata/core/widgets/brand_logo.dart';
 import 'package:rider_khata/core/widgets/server_url_dialog.dart';
+import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/events/christmas/festive_widgets.dart';
 import 'package:rider_khata/events/event_controller.dart';
 import 'package:rider_khata/events/event_theme.dart';
@@ -131,6 +131,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final phoneDigits = _phoneController.text.length;
     final phoneReady = PhoneHelper.normalizeOrNull(_phoneController.text) != null;
 
+    final c = context.rkColors;
+    final t = context.rkType;
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -146,26 +149,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ],
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: cs.primary.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.two_wheeler_rounded, size: 15, color: cs.primary),
-                          const SizedBox(width: 6),
-                          Text(
-                            AppStrings.appName,
-                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.primary,
-                                ),
-                          ),
-                        ],
-                      ),
+                    RkBadge(
+                      label: AppStrings.appName,
+                      tone: RkBadgeTone.violet,
+                      icon: AppIcons.bike,
                     ),
                     const Spacer(),
                     if (!kReleaseMode)
@@ -173,7 +160,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         tooltip: 'Server URL',
                         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                         onPressed: () => showServerUrlDialog(context, ref),
-                        icon: const Icon(Icons.dns_outlined),
+                        icon: const Icon(AppIcons.systemMode),
                       ),
                   ],
                 ),
@@ -186,11 +173,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       size: 74,
                       radius: 22,
                       reduceMotion: reduceMotion,
-                      gradientColors: [
-                        cs.primary,
-                        Color.lerp(cs.primary, const Color(0xFF6B68FF), 0.45)!,
-                      ],
-                      glowColor: cs.primary,
+                      gradientColors: [c.heroStart, c.heroEnd],
+                      glowColor: c.heroStart,
                       child: showSantaHat
                           ? const SantaHatLogo(size: 52, radius: 14)
                           : const RiderKhataLogo(size: 52, radius: 14),
@@ -211,7 +195,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             fontFamily: activeEvent.displayFontFamily,
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
-                            color: cs.primary,
+                            color: c.flameInk,
                           ),
                         ),
                         const SizedBox(height: 4),
@@ -219,17 +203,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Text(
                         AppStrings.loginTitle,
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style: t.title,
                       ),
                       const SizedBox(height: 6),
                       Text(
                         AppStrings.loginSubtitle,
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: cs.onSurface.withValues(alpha: 0.72),
-                            ),
+                        style: t.body.copyWith(color: c.textMuted),
                       ),
                     ],
                   ),
@@ -242,21 +222,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryRed.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.primaryRed),
+                        color: c.badgeBackground(c.destructive),
+                        borderRadius: context.rkRadii.smRadius,
+                        border: Border.all(color: c.destructive),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline, color: AppColors.primaryRed),
+                          Icon(AppIcons.alert, color: c.destructive, size: 18),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               visibleError,
-                              style: const TextStyle(
-                                color: AppColors.primaryRed,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: t.label.copyWith(color: c.destructive),
                             ),
                           ),
                         ],
@@ -302,19 +279,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: phoneReady
-                                        ? AppColors.successGreen.withValues(alpha: 0.14)
-                                        : cs.outlineVariant.withValues(alpha: 0.30),
-                                    borderRadius: BorderRadius.circular(99),
+                                        ? c.badgeBackground(c.incomeInk)
+                                        : c.surfaceRaised,
+                                    borderRadius: context.rkRadii.pillRadius,
                                   ),
                                   child: Text(
                                     phoneReady ? '10/10 ✓' : '$phoneDigits/10',
-                                    style: TextStyle(
+                                    style: t.caption.copyWith(
                                       fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: phoneReady
-                                          ? AppColors.successGreen
-                                          : cs.onSurface.withValues(alpha: 0.65),
-                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                      color: phoneReady ? c.incomeInk : c.textMuted,
                                     ),
                                   ),
                                 ),
@@ -418,8 +391,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                                 ? FontWeight.w600
                                                 : FontWeight.w500,
                                             color: _pinError != null
-                                                ? AppColors.negativeRed
-                                                : cs.onSurface.withValues(alpha: 0.65),
+                                                ? c.destructive
+                                                : c.textMuted,
                                           ),
                                         ),
                                       ],
@@ -510,7 +483,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               color: cs.onSurface.withValues(alpha: 0.65),
                             ),
                       ),
-                      const SizedBox(height: 14),
+                      TextButton.icon(
+                        onPressed: _submitting ? null : () => context.push('/onboarding'),
+                        icon: const Icon(AppIcons.sparkles, size: 16),
+                        label: const Text(AppStrings.onboardingTourTitle),
+                      ),
+                      const SizedBox(height: 6),
                       Text(
                         '${AppStrings.appName} v${AppEnv.appVersion}',
                         textAlign: TextAlign.center,
