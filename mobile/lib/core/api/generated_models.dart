@@ -23,6 +23,7 @@ class ApiPaths {
   static const String quickAdds = '/api/v1/quick-adds';
   static const String categories = '/api/v1/categories';
   static const String targets = '/api/v1/targets';
+  static const String achievements = '/api/v1/achievements';
   static const String reportsSummary = '/api/v1/reports/summary';
   static const String reportsIncomeAnalysis = '/api/v1/reports/income-analysis';
   static const String reportsSpendAnalysis = '/api/v1/reports/spend-analysis';

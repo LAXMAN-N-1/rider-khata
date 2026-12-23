@@ -1,6 +1,8 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/features/auth/providers/auth_provider.dart';
 
 enum AchievementTier {
@@ -81,28 +83,42 @@ class AchievementsRepository {
   AchievementsRepository(this._client);
 
   Future<List<AchievementItem>> listAll() async {
-    final res = await _client.dio.get<List<dynamic>>('/achievements');
-    final rows = res.data ?? const [];
-    return rows
-        .whereType<Map<String, dynamic>>()
-        .map(AchievementItem.fromJson)
-        .toList();
+    try {
+      final res = await _client.dio.get<List<dynamic>>(ApiPaths.achievements);
+      final rows = res.data ?? const [];
+      return rows
+          .whereType<Map<String, dynamic>>()
+          .map(AchievementItem.fromJson)
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
   }
 
   Future<List<AchievementItem>> listPending() async {
-    final res = await _client.dio.get<List<dynamic>>('/achievements/pending');
-    final rows = res.data ?? const [];
-    return rows
-        .whereType<Map<String, dynamic>>()
-        .map(AchievementItem.fromJson)
-        .toList();
+    try {
+      final res = await _client.dio.get<List<dynamic>>(
+        '${ApiPaths.achievements}/pending',
+      );
+      final rows = res.data ?? const [];
+      return rows
+          .whereType<Map<String, dynamic>>()
+          .map(AchievementItem.fromJson)
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
   }
 
   Future<AchievementItem> markSeen(String achievementId) async {
-    final res = await _client.dio.post<Map<String, dynamic>>(
-      '/achievements/$achievementId/seen',
-    );
-    return AchievementItem.fromJson(res.data!);
+    try {
+      final res = await _client.dio.post<Map<String, dynamic>>(
+        '${ApiPaths.achievements}/$achievementId/seen',
+      );
+      return AchievementItem.fromJson(res.data!);
+    } on DioException catch (e) {
+      throw ApiException.fromDio(e);
+    }
   }
 }
 

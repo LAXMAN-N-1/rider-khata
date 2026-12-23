@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rider_khata/core/api/api_client.dart';
+import 'package:rider_khata/core/api/generated_models.dart';
 import 'package:rider_khata/design/appearance_controller.dart';
 import 'package:rider_khata/design/design.dart';
 import 'package:rider_khata/features/achievements/data/achievements_repository.dart';
@@ -369,6 +371,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('100 Orders Club'), findsOneWidget);
       expect(find.text('Daily Goal Hit'), findsNothing);
+    });
+
+    test('AchievementsRepository uses /api/v1/achievements prefix and maps DioException cleanly', () async {
+      final client = _dummyClient();
+      final seenPaths = <String>[];
+      client.dio.interceptors.clear();
+      client.dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            seenPaths.add(options.path);
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                response: Response(
+                  requestOptions: options,
+                  statusCode: 404,
+                  data: {'detail': 'Achievement not found', 'code': 'not_found'},
+                ),
+                type: DioExceptionType.badResponse,
+              ),
+            );
+          },
+        ),
+      );
+
+      final repo = AchievementsRepository(client);
+      await expectLater(
+        repo.listAll(),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.statusCode, 'statusCode', 404)
+              .having((e) => e.detail, 'detail', 'Achievement not found'),
+        ),
+      );
+      expect(seenPaths.single, ApiPaths.achievements);
+      expect(ApiPaths.achievements, '/api/v1/achievements');
     });
   });
 }
