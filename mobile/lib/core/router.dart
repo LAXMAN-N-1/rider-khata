@@ -58,11 +58,20 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/login',
-        builder: (context, state) => const LoginScreen(),
+        pageBuilder: (context, state) => _authTransitionPage(
+          context: context,
+          state: state,
+          child: const LoginScreen(),
+        ),
       ),
       GoRoute(
         path: '/register',
-        builder: (context, state) => const RegisterScreen(),
+        pageBuilder: (context, state) => _authTransitionPage(
+          context: context,
+          state: state,
+          child: const RegisterScreen(),
+          fromRight: true,
+        ),
       ),
       GoRoute(
         path: '/home',
@@ -83,3 +92,35 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+Page<void> _authTransitionPage({
+  required BuildContext context,
+  required GoRouterState state,
+  required Widget child,
+  bool fromRight = false,
+}) {
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration:
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
+    reverseTransitionDuration:
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (reduceMotion) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+      );
+      final offset = Tween<Offset>(
+        begin: Offset(fromRight ? 0.08 : -0.08, 0),
+        end: Offset.zero,
+      ).animate(curved);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(position: offset, child: child),
+      );
+    },
+  );
+}

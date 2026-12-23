@@ -31,6 +31,19 @@ class AppStrings {
   static const String passwordLabel = 'Password';
   static const String passwordHint = 'Minimum 6 characters';
   static const String confirmPasswordLabel = 'Confirm password';
+  static const String passwordModeLabel = 'Password';
+  static const String pinModeLabel = '6-Box PIN';
+  static const String pinBoxHint = 'Enter your 6-digit password / PIN';
+  static const String forgotPasswordAction = 'Forgot password?';
+  static const String resetAccessTitle = 'Reset your access';
+  static const String resetAccessSubtitle =
+      'Verify with the 6-digit temporary code issued by your admin';
+  static const String resetPhoneSubtitle =
+      'Enter your registered 10-digit mobile number to request a temporary reset code';
+  static const String verifyResetCodeButton = 'Verify & Sign In';
+  static const String sendResetRequestButton = 'Prepare Reset Request';
+  static const String copyAdminRequest = 'Copy request message';
+  static const String copiedAdminRequest = 'Request copied! Send it to your group admin.';
 
   static const String loginButton = 'Login';
   static const String registerButton = 'Create Account';

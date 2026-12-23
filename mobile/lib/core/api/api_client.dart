@@ -15,7 +15,7 @@ class AppEnv {
 
   static const String appVersion = String.fromEnvironment(
     'APP_VERSION',
-    defaultValue: '1.3.1',
+    defaultValue: '1.3.2',
   );
 }
 
